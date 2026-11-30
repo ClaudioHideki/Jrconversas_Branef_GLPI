@@ -179,7 +179,8 @@ class GlpiHistoricalSentimentTest < GlpiIntegrationTest
     assert_equal ['ITILFollowup/101', 'ITILFollowup/104'], result.fetch(:source_window).fetch(:references)
     assert_equal [[77, 'customer'], [900, 'unknown']], result.fetch(:author_records).pluck(:author_id, :role)
     conversation = result.fetch(:conversation)
-    assert_equal payloads.first.fetch(:messages), conversation.map { |row| row.slice(:id, :role, :content) }
+    conversation_messages = conversation.map { |row| row.slice(:id, :role, :content) }
+    assert_equal payloads.first.fetch(:messages), conversation_messages
     assert_equal [77, 900], conversation.pluck(:author_id)
     assert_equal [false, false], conversation.pluck(:truncated)
     assert_equal '2026-10-01T00:00:00Z', Time.iso8601(conversation.first.fetch(:occurred_at)).utc.iso8601
