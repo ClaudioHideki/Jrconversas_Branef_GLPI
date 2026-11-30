@@ -30,14 +30,16 @@ class JrcDomainCommands::Scope
 
     configurations = JrcServiceDesk::IntakeConfiguration.where(account_id: @account.id, inbox_id: inbox.id, enabled: true)
     available += %w[service_desk_intake service_desk_status] if configurations.exists?(current: true)
-    available << 'service_desk_ura_inactivity' if intake_protocol == '3' && ura_pilot?(inbox, configurations)
+    available << 'service_desk_ura_inactivity' if ura_pilot?(intake_protocol, inbox, configurations)
     available << 'service_desk_handoff' if %w[2 3].include?(intake_protocol)
     available
   end
 
   private
 
-  def ura_pilot?(inbox, configurations)
+  def ura_pilot?(protocol, inbox, configurations)
+    return false unless protocol == '3'
+
     account_id, inbox_id, config_id, contact_id = ENV.fetch('BRANEF_URA_INACTIVITY_TEST_SCOPE', '').split('/')
     return false unless account_id == @account.id.to_s && inbox_id == inbox.id.to_s && contact_id.present?
 

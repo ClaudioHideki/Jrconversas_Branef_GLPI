@@ -80,7 +80,7 @@ class IntakeReadinessContractTest < IntakeSourceContractTest
   end
 
   def test_planned_intake_distinguishes_a_fallback_status_from_a_template_rule
-    form, template, build, context = planned_status_fixture
+    form, template, build = planned_status_fixture
     fallback = build.call
     assert_equal 1, fallback.fetch(:predefined).fetch('status')
     assert form.planned_intake_status_allowed?(fallback)
@@ -91,6 +91,12 @@ class IntakeReadinessContractTest < IntakeSourceContractTest
     refute form.planned_intake_status_allowed?(build.call)
     template[:predefined]['status'] = 3
     assert form.planned_intake_status_allowed?(build.call)
+  end
+
+  def test_planned_status_requires_the_task_capability
+    form, template, build, context = planned_status_fixture
+    template[:predefined]['status'] = 3
+    template[:hidden] << 'status'
     context.define_singleton_method(:capability?) { |_capability| false }
     refute form.planned_intake_status_allowed?(build.call)
   end

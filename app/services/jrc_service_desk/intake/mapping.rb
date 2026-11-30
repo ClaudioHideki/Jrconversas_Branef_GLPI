@@ -30,9 +30,10 @@ class JrcServiceDesk::Intake::Mapping
 
   def validate_creation_policy!(value)
     raise ArgumentError, 'intake_sla_conflict' if value.key?('sla') && value.key?('slas')
+
     validate_planned_status!(value) if value.key?('status')
 
-    if (value.key?('slas') || value.key?('request_type_id')) && value['creation_attributes'] != true
+    if value.keys.intersect?(%w[slas request_type_id]) && value['creation_attributes'] != true
       raise ArgumentError, 'intake_creation_attributes_required'
     end
 

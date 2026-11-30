@@ -28,10 +28,10 @@ class JrcServiceDesk::Intake::UraInactivity
   end
 
   def self.admit!(authority, conversation, args)
-    Admission.new(authority, conversation, args).call
+    AdmissionCommand.new(authority, conversation, args).call
   end
 
-  class Admission
+  class AdmissionCommand
     def initialize(authority, conversation, args)
       @authority = authority
       @account = authority.account

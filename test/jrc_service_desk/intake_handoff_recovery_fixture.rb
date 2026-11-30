@@ -3,6 +3,11 @@
 module IntakeHandoffRecoveryFixture
   private
 
+  def assert_single_planned_ticket
+    assert_equal 1, (@remote.writes.count { |verb, type, *_| verb == :post && type == 'Ticket' })
+    assert_equal 3, @remote.writes.first.last.fetch('status')
+  end
+
   def rejected_handoff
     demand = reject_original_delivery
     prepare_recovery_source

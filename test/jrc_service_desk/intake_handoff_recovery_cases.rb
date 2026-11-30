@@ -14,8 +14,7 @@ module IntakeHandoffRecoveryCases
       twice = Array.new(2) { recover(demand, actor) }
       assert_equal %w[confirmed confirmed], (twice.map { |receipt| receipt[:state] })
     end
-    assert_equal 1, (@remote.writes.count { |verb, type, *_| verb == :post && type == 'Ticket' })
-    assert_equal 3, @remote.writes.first.last.fetch('status')
+    assert_single_planned_ticket
     assert_recovery_identity(demand, actor, original_source)
     assert @conversation.reload.resolved?
     assert_equal @team.id, @conversation.team_id

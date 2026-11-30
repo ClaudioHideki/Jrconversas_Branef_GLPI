@@ -97,9 +97,13 @@ class IntakeUraInactivityIntegrationTest < IntakeDeliveryTest
     assert demand.remote_id
     assert_nil demand.completion_cause
     assert @conversation.reload.pending?
-    assert_equal(1, @remote.writes.count { |verb, type, *_| verb == :post && type == 'Ticket' })
-    assert_equal(1, @remote.writes.count { |verb, type, *_| verb == :post && type == 'ITILSolution' })
+    assert_single_post('Ticket')
+    assert_single_post('ITILSolution')
     assert_equal false, @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('content').include?('Solucionado')
+  end
+
+  def assert_single_post(itemtype)
+    assert_equal(1, @remote.writes.count { |verb, type, *_| verb == :post && type == itemtype })
   end
 
   def test_an_unselected_mandatory_category_prevents_creation
