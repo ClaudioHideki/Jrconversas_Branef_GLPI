@@ -38,9 +38,9 @@ on:
         type: string
         required: false
       component:
-        description: Construir a aplicacao Branef com integracao GLPI
+        description: Componente da Branef a construir e validar
         type: choice
-        options: [app]
+        options: [app, nico-runtime]
         default: app
         required: true
 
