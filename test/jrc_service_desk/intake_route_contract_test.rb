@@ -68,7 +68,8 @@ class IntakeRouteContractTest < Minitest::Test
     assert_equal 3, mapping.attributes.fetch('status')
     @route['status'] = 6
     assert_raises(ArgumentError) { JrcServiceDesk::Intake::Mapping.new(@demand) }
-    @route.merge!('status' => 3, 'creation_attributes' => false)
+    @route['status'] = 3
+    @route['creation_attributes'] = false
     assert_raises(ArgumentError) { JrcServiceDesk::Intake::Mapping.new(@demand) }
   end
 

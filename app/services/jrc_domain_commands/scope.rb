@@ -26,21 +26,23 @@ class JrcDomainCommands::Scope
 
   def commands(inbox:, intake_protocol: nil)
     available = crm? ? JrcDomainCommands::Request::COMMANDS.dup : []
-    configuration = JrcServiceDesk::IntakeConfiguration.find_by(account_id: @account.id, inbox_id: inbox.id, current: true, enabled: true)
-    if %w[1 2 3].include?(intake_protocol) && service_desk?
-      available += %w[service_desk_intake service_desk_status] if configuration
-      account_id, inbox_id, config_id, contact_id = ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'].to_s.split('/')
-      if intake_protocol == '3' && account_id == @account.id.to_s && inbox_id == inbox.id.to_s && contact_id.present? &&
-         JrcServiceDesk::IntakeConfiguration.where(account_id: @account.id, inbox_id: inbox.id, id: config_id, enabled: true,
-                                                   remote_writes_enabled: true).where("mappings ? 'ura_inactivity_test'").exists?
-        available << 'service_desk_ura_inactivity'
-      end
-      available << 'service_desk_handoff' if %w[2 3].include?(intake_protocol)
-    end
+    return available unless %w[1 2 3].include?(intake_protocol) && service_desk?
+
+    configurations = JrcServiceDesk::IntakeConfiguration.where(account_id: @account.id, inbox_id: inbox.id, enabled: true)
+    available += %w[service_desk_intake service_desk_status] if configurations.exists?(current: true)
+    available << 'service_desk_ura_inactivity' if intake_protocol == '3' && ura_pilot?(inbox, configurations)
+    available << 'service_desk_handoff' if %w[2 3].include?(intake_protocol)
     available
   end
 
   private
+
+  def ura_pilot?(inbox, configurations)
+    account_id, inbox_id, config_id, contact_id = ENV.fetch('BRANEF_URA_INACTIVITY_TEST_SCOPE', '').split('/')
+    return false unless account_id == @account.id.to_s && inbox_id == inbox.id.to_s && contact_id.present?
+
+    configurations.where("mappings ? 'ura_inactivity_test'").exists?(id: config_id, remote_writes_enabled: true)
+  end
 
   def authorize_actor!(command)
     raise Pundit::NotAuthorizedError unless JrcBroker::Configuration.enabled? && @account.feature_enabled?('jrc_broker')

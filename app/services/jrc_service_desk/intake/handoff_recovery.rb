@@ -16,9 +16,7 @@ class JrcServiceDesk::Intake::HandoffRecovery
 
   def identity!
     context = JrcServiceDesk::OperationalContext.new(@operator_context)
-    valid = context.account&.id == @demand.account_id && context.administrator? && context.account.active? &&
-            context.user.active_for_authentication? && context.user.confirmed? && context.capability?(:tickets_view_all) &&
-            context.capability?(:conversations_link) && context.capability?(:tasks_manage)
+    valid = active_operator?(context) && %i[tickets_view_all conversations_link tasks_manage].all? { |action| context.capability?(action) }
     raise Pundit::NotAuthorizedError unless valid
 
     context.to_h
@@ -36,9 +34,7 @@ class JrcServiceDesk::Intake::HandoffRecovery
   end
 
   def verify_local!
-    eligible = @demand.state == 'rejected' && @demand.error_code == 'intake_not_authorized' && @demand.remote_id.nil? &&
-               @demand.delivery_receipts.empty? && @demand.lifecycle_state == 'active' && @demand.source_context['handoff_operation_id'].present?
-    raise JrcServiceDesk::Glpi::Error.new('intake_recovery_not_eligible', 409) unless eligible
+    raise JrcServiceDesk::Glpi::Error.new('intake_recovery_not_eligible', 409) unless unsent_rejected_handoff?
 
     command_key = "intake/#{@demand.episode_key}/ticket"
     prior = JrcServiceDesk::GlpiCommand.exists?(account_id: @demand.account_id, idempotency_key: command_key)
@@ -47,19 +43,12 @@ class JrcServiceDesk::Intake::HandoffRecovery
   end
 
   def verify_source!(client, entity_id)
-    profile = client.get('getActiveProfile/').fetch('active_profile')
-    entities = client.get('getActiveEntities/').fetch('active_entity').fetch('active_entities')
-    # GLPI 10 Ticket::READALL. A limited requester search cannot establish absence.
-    scoped = entities.is_a?(Array) && entities.any? { |row| row.is_a?(Hash) && row['id'].to_s == entity_id.to_s }
-    unless scoped && profile.is_a?(Hash) && profile.fetch('ticket').to_s.match?(/\A\d+\z/) && profile.fetch('ticket').to_i.anybits?(1024)
+    unless reads_all_tickets?(client) && active_entity?(client, entity_id)
       raise JrcServiceDesk::Glpi::Error.new('intake_recovery_scope_unverified', 409)
     end
-    field = client.get('listSearchOptions/Ticket/').find do |id, option|
-      id.to_s.match?(/\A[1-9]\d*\z/) && option.is_a?(Hash) && option['table'] == 'glpi_tickets' && option['field'] == 'content'
-    end
-    raise JrcServiceDesk::Glpi::Error.new('intake_recovery_scope_unverified', 409) unless field
 
-    [0, 1].each { |deleted| verify_absence!(client, entity_id, field.first, deleted) }
+    field_id = content_search_field!(client)
+    [0, 1].each { |deleted| verify_absence!(client, entity_id, field_id, deleted) }
   end
 
   def receipt(access)
@@ -72,6 +61,37 @@ class JrcServiceDesk::Intake::HandoffRecovery
   private
 
   def marker_digest = Digest::SHA256.hexdigest(@marker)
+
+  def active_operator?(context)
+    context.account&.id == @demand.account_id && context.administrator? && context.account.active? &&
+      context.user.active_for_authentication? && context.user.confirmed?
+  end
+
+  def unsent_rejected_handoff?
+    @demand.state == 'rejected' && @demand.error_code == 'intake_not_authorized' && @demand.remote_id.nil? &&
+      @demand.delivery_receipts.empty? && @demand.lifecycle_state == 'active' && @demand.source_context['handoff_operation_id'].present?
+  end
+
+  # GLPI 10 Ticket::READALL. A limited requester search cannot establish absence.
+  def reads_all_tickets?(client)
+    profile = client.get('getActiveProfile/').fetch('active_profile')
+    rights = profile.fetch('ticket') if profile.is_a?(Hash)
+    rights.to_s.match?(/\A\d+\z/) && rights.to_i.anybits?(1024)
+  end
+
+  def active_entity?(client, entity_id)
+    entities = client.get('getActiveEntities/').fetch('active_entity').fetch('active_entities')
+    entities.is_a?(Array) && entities.any? { |row| row.is_a?(Hash) && row['id'].to_s == entity_id.to_s }
+  end
+
+  def content_search_field!(client)
+    field = client.get('listSearchOptions/Ticket/').find do |id, option|
+      id.to_s.match?(/\A[1-9]\d*\z/) && option.is_a?(Hash) && option.values_at('table', 'field') == %w[glpi_tickets content]
+    end
+    raise JrcServiceDesk::Glpi::Error.new('intake_recovery_scope_unverified', 409) unless field
+
+    field.first
+  end
 
   def verify_absence!(client, entity_id, field, deleted)
     criteria = [{ 'field' => 80, 'searchtype' => 'equals', 'value' => entity_id },

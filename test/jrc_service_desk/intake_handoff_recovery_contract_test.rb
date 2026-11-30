@@ -17,7 +17,9 @@ class IntakeHandoffRecoveryContractTest < Minitest::Test
                    'listSearchOptions/Ticket/' => { '21' => { 'table' => 'glpi_tickets', 'field' => 'content' } } }
     @searches = []
     @pages = [{ 'totalcount' => 0 }, { 'totalcount' => 0, 'data' => [] }]
-    responses, searches, pages = @responses, @searches, @pages
+    responses = @responses
+    searches = @searches
+    pages = @pages
     @client = Object.new
     @client.define_singleton_method(:get) do |path, parameters = {}|
       next responses.fetch(path) unless path == 'search/Ticket/'
@@ -29,9 +31,9 @@ class IntakeHandoffRecoveryContractTest < Minitest::Test
 
   def test_proves_absence_in_both_collections_with_the_pinned_marker_and_entity
     @recovery.verify_source!(@client, 14)
-    assert_equal [0, 1], @searches.map { |query| query.fetch('is_deleted') }
+    assert_equal [0, 1], (@searches.map { |query| query.fetch('is_deleted') })
     @searches.each do |query|
-      assert_equal [14, 'CONFIRM-TEST-123'], query.fetch('criteria').map { |criterion| criterion.fetch('value') }
+      assert_equal [14, 'CONFIRM-TEST-123'], (query.fetch('criteria').map { |criterion| criterion.fetch('value') })
     end
   end
 

@@ -80,14 +80,7 @@ class IntakeReadinessContractTest < IntakeSourceContractTest
   end
 
   def test_planned_intake_distinguishes_a_fallback_status_from_a_template_rule
-    form = JrcServiceDesk::Glpi::TicketForm.new
-    context = Object.new
-    context.define_singleton_method(:capability?) { |capability| capability == :tasks_manage }
-    access = Struct.new(:context, :connection).new(context, Struct.new(:id, :lock_version).new(1, 0))
-    form.instance_variable_set(:@access, access)
-    form.instance_variable_set(:@entity, 11)
-    template = { id: 1, revision: 'v1', required: [], hidden: [], predefined: {}, unsupported: [] }
-    build = -> { form.send(:build, template, 'category', 2, 0, { 'id' => 6 }) }
+    form, template, build, context = planned_status_fixture
     fallback = build.call
     assert_equal 1, fallback.fetch(:predefined).fetch('status')
     assert form.planned_intake_status_allowed?(fallback)
@@ -100,6 +93,18 @@ class IntakeReadinessContractTest < IntakeSourceContractTest
     assert form.planned_intake_status_allowed?(build.call)
     context.define_singleton_method(:capability?) { |_capability| false }
     refute form.planned_intake_status_allowed?(build.call)
+  end
+
+  def planned_status_fixture
+    form = JrcServiceDesk::Glpi::TicketForm.new
+    context = Object.new
+    context.define_singleton_method(:capability?) { |capability| capability == :tasks_manage }
+    access = Struct.new(:context, :connection).new(context, Struct.new(:id, :lock_version).new(1, 0))
+    form.instance_variable_set(:@access, access)
+    form.instance_variable_set(:@entity, 11)
+    template = { id: 1, revision: 'v1', required: [], hidden: [], predefined: {}, unsupported: [] }
+    build = -> { form.send(:build, template, 'category', 2, 0, { 'id' => 6 }) }
+    [form, template, build, context]
   end
 
   def test_recursive_calendar_does_not_require_ancestor_ticket_access

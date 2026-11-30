@@ -22,22 +22,8 @@ class JrcDomainCommands::Request
   end
 
   def self.validate_intake(value)
-    if value['command'] == 'service_desk_ura_inactivity'
-      keys = %w[command configuration_id configuration_revision episode_key]
-      if value.key?('mirror')
-        keys << 'mirror'
-        mirror = value['mirror']
-        valid_mirror = mirror.is_a?(Hash) && mirror.keys.sort == %w[admitted_at_ms id] && valid_owner?(mirror['admitted_at_ms']) &&
-                       JrcServiceDesk::Intake::Submission::UUID.match?(mirror['id'].to_s)
-        raise ArgumentError, 'intake_mirror' unless valid_mirror
-      end
-      raise ArgumentError, 'domain_keys' unless value.keys.sort == keys
-      valid = %w[configuration_id configuration_revision].all? { |name| valid_owner?(value[name]) } &&
-              JrcServiceDesk::Intake::Submission::UUID.match?(value['episode_key'].to_s)
-      raise ArgumentError, 'intake_configuration' unless valid
+    return validate_ura_inactivity(value) if value['command'] == 'service_desk_ura_inactivity'
 
-      return value
-    end
     validate_intake_keys(value)
     valid_episode = value['episode_key'].is_a?(String) && JrcServiceDesk::Intake::Submission::UUID.match?(value['episode_key'])
     raise ArgumentError, 'intake_episode' unless valid_episode
@@ -46,6 +32,26 @@ class JrcDomainCommands::Request
     validate_intake_fields(value)
     validate_handoff(value) if value['command'] == 'service_desk_handoff'
     value
+  end
+
+  def self.validate_ura_inactivity(value)
+    keys = %w[command configuration_id configuration_revision episode_key]
+    if value.key?('mirror')
+      validate_mirror(value.fetch('mirror'))
+      keys << 'mirror'
+    end
+    raise ArgumentError, 'domain_keys' unless value.keys.sort == keys
+
+    ids_valid = %w[configuration_id configuration_revision].all? { |key| valid_owner?(value[key]) }
+    raise ArgumentError, 'intake_configuration' unless ids_valid && JrcServiceDesk::Intake::Submission::UUID.match?(value['episode_key'].to_s)
+
+    value
+  end
+
+  def self.validate_mirror(mirror)
+    valid = mirror.is_a?(Hash) && mirror.keys.sort == %w[admitted_at_ms id] && valid_owner?(mirror['admitted_at_ms']) &&
+            JrcServiceDesk::Intake::Submission::UUID.match?(mirror['id'].to_s)
+    raise ArgumentError, 'intake_mirror' unless valid
   end
 
   def self.validate_intake_keys(value)

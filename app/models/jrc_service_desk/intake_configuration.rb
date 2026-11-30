@@ -32,18 +32,22 @@ class JrcServiceDesk::IntakeConfiguration < JrcServiceDesk::AccountRecord
 
   def validate_mappings!
     raise ArgumentError unless mappings.is_a?(Hash) && (mappings.keys - %w[routes requesters notifications classification ura_inactivity_test]).empty?
-    if mappings.key?('ura_inactivity_test')
-      raise ArgumentError if current?
 
-      JrcServiceDesk::Intake::UraInactivity.route!(mappings.fetch('ura_inactivity_test'))
-    end
-
+    validate_ura_mapping! if mappings.key?('ura_inactivity_test')
     JrcServiceDesk::Intake::Classification.new(mappings['classification'])
-
     %w[routes requesters].each do |key|
-      rows = mappings.fetch(key, [])
-      raise ArgumentError unless rows.is_a?(Array) && rows.size <= 1000 && rows.all?(Hash)
+      validate_mapping_rows!(mappings.fetch(key, []))
     end
+  end
+
+  def validate_ura_mapping!
+    raise ArgumentError if current?
+
+    JrcServiceDesk::Intake::UraInactivity.route!(mappings.fetch('ura_inactivity_test'))
+  end
+
+  def validate_mapping_rows!(rows)
+    raise ArgumentError unless rows.is_a?(Array) && rows.size <= 1000 && rows.all?(Hash)
   end
 
   def snapshot_is_immutable

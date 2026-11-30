@@ -54,11 +54,7 @@ class JrcServiceDesk::Intake::Submission
     existing = JrcServiceDesk::IntakeDemand.lock.find_by(account_id: context.account.id, episode_key: values.fetch('episode_key'))
     return replay(existing, context, target, fingerprint, values.fetch('phase')) if existing
 
-    origin = JrcServiceDesk::Intake::Origin.capture(authority: authority, context: context, conversation: target, configuration: configuration)
-    origin['handoff_operation_id'] = @handoff_operation_id if @handoff_operation_id
-    if @handoff_operation_id && JrcServiceDesk::Intake::UraInactivity.selected_contact?(target)
-      origin['ura_protocol'] = values.fetch('episode_key')
-    end
+    origin = submission_origin(authority, context, target, configuration, values.fetch('episode_key'))
     demand = JrcServiceDesk::IntakeDemand.create!(
       account: context.account, inbox: target.inbox, contact: target.contact, conversation: target,
       account_user: context.account_user, intake_configuration: configuration, episode_key: values.fetch('episode_key'),
@@ -67,6 +63,15 @@ class JrcServiceDesk::Intake::Submission
       state: state_for(configuration, values.fetch('phase'))
     )
     demand.receipt(created: true)
+  end
+
+  def submission_origin(authority, context, target, configuration, episode_key)
+    origin = JrcServiceDesk::Intake::Origin.capture(authority: authority, context: context, conversation: target, configuration: configuration)
+    return origin unless @handoff_operation_id
+
+    origin['handoff_operation_id'] = @handoff_operation_id
+    origin['ura_protocol'] = episode_key if JrcServiceDesk::Intake::UraInactivity.selected_contact?(target)
+    origin
   end
 
   def replay(existing, context, target, fingerprint, phase)

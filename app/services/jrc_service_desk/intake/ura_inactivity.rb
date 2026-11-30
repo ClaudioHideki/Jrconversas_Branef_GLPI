@@ -3,7 +3,7 @@
 class JrcServiceDesk::Intake::UraInactivity
   CAUSE = 'ura_inactivity'
   DESCRIPTION = 'O cliente ficou dez minutos sem interagir enquanto a URA aguardava uma resposta.'
-  REASON = "Solucionado por inatividade. #{DESCRIPTION}"
+  REASON = "Solucionado por inatividade. #{DESCRIPTION}".freeze
 
   def self.enabled?(configuration, conversation)
     !configuration.current? && configuration.enabled? && configuration.remote_writes_enabled? &&
@@ -13,7 +13,7 @@ class JrcServiceDesk::Intake::UraInactivity
 
   def self.selected_contact?(conversation)
     account_id, inbox_id, configuration_id, contact_id = ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'].to_s.split('/')
-    return false unless [account_id, inbox_id, contact_id] == [conversation.account_id, conversation.inbox_id, conversation.contact_id].map(&:to_s)
+    return false unless [conversation.account_id, conversation.inbox_id, conversation.contact_id].map(&:to_s) == [account_id, inbox_id, contact_id]
 
     config = JrcServiceDesk::IntakeConfiguration.find_by(id: configuration_id, account_id: account_id, inbox_id: inbox_id)
     config && enabled?(config, conversation)
@@ -28,35 +28,67 @@ class JrcServiceDesk::Intake::UraInactivity
   end
 
   def self.admit!(authority, conversation, args)
-    account = authority.account
-    config = JrcServiceDesk::IntakeConfiguration.find_by!(id: args.fetch('configuration_id'), account_id: account.id,
-      inbox_id: conversation.inbox_id, revision: args.fetch('configuration_revision'))
-    raise Pundit::NotAuthorizedError unless enabled?(config, conversation) && conversation.pending? && !conversation.team_id && !conversation.assignee_id
+    Admission.new(authority, conversation, args).call
+  end
 
-    member = account.account_users.find_by!(user_id: authority.user.id)
-    context = JrcServiceDesk::OperationalContext.new(account: account, user: authority.user, account_user: member)
-    key = args.fetch('episode_key')
-    fingerprint = JrcServiceDesk::CanonicalJson.digest(args)
-    existing = JrcServiceDesk::IntakeDemand.find_by(account_id: account.id, episode_key: key)
-    if existing
-      valid = existing.source_context['ura_inactivity'] == true && existing.conversation_id == conversation.id && existing.contact_id == conversation.contact_id &&
-              existing.intake_configuration_id == config.id && existing.account_user_id == member.id && existing.fingerprint == fingerprint
-      raise JrcServiceDesk::IdempotencyConflict unless valid
-
-      return existing.receipt
+  class Admission
+    def initialize(authority, conversation, args)
+      @authority = authority
+      @account = authority.account
+      @conversation = conversation
+      @args = args
     end
-    incoming = conversation.messages.incoming
-    last_incoming_id = incoming.maximum(:id)
-    latest = incoming.reorder(created_at: :desc, id: :desc).first
-    raise Pundit::NotAuthorizedError unless expired_input?(latest, args['mirror'])
-    origin = JrcServiceDesk::Intake::Origin.capture(authority: authority, context: context, conversation: conversation, configuration: config)
-    JrcServiceDesk::IntakeDemand.create!(
-      account: account, conversation: conversation, inbox: conversation.inbox, contact: conversation.contact, account_user: member,
-      intake_configuration: config, episode_key: key, state: 'queued', normalized_input: {},
-      fingerprint: fingerprint, source_context: origin.merge(
-        'ura_inactivity' => true, 'last_incoming_id' => last_incoming_id, 'control_revision' => conversation.jrc_effect_control_revision
+
+    def call
+      @configuration = JrcServiceDesk::IntakeConfiguration.find_by!(
+        id: @args.fetch('configuration_id'), revision: @args.fetch('configuration_revision'), account_id: @account.id,
+        inbox_id: @conversation.inbox_id
       )
-    ).receipt(created: true)
+      raise Pundit::NotAuthorizedError unless eligible?
+
+      @member = @account.account_users.find_by!(user_id: @authority.user.id)
+      @fingerprint = JrcServiceDesk::CanonicalJson.digest(@args)
+      existing = JrcServiceDesk::IntakeDemand.find_by(account_id: @account.id, episode_key: @args.fetch('episode_key'))
+      existing ? replay(existing) : create
+    end
+
+    private
+
+    def eligible?
+      JrcServiceDesk::Intake::UraInactivity.enabled?(@configuration, @conversation) && @conversation.pending? &&
+        @conversation.team_id.nil? && @conversation.assignee_id.nil?
+    end
+
+    def replay(existing)
+      identity = { conversation_id: @conversation.id, contact_id: @conversation.contact_id, intake_configuration_id: @configuration.id,
+                   account_user_id: @member.id, fingerprint: @fingerprint }
+      unless existing.source_context['ura_inactivity'] == true && existing.slice(*identity.keys) == identity.stringify_keys
+        raise JrcServiceDesk::IdempotencyConflict
+      end
+
+      existing.receipt
+    end
+
+    def source_context
+      incoming = @conversation.messages.incoming
+      watermark = incoming.maximum(:id)
+      latest = incoming.reorder(created_at: :desc, id: :desc).first
+      raise Pundit::NotAuthorizedError unless JrcServiceDesk::Intake::UraInactivity.expired_input?(latest, @args['mirror'])
+
+      context = JrcServiceDesk::OperationalContext.new(account: @account, user: @authority.user, account_user: @member)
+      origin = JrcServiceDesk::Intake::Origin.capture(
+        authority: @authority, context: context, conversation: @conversation, configuration: @configuration
+      )
+      origin.merge('ura_inactivity' => true, 'last_incoming_id' => watermark, 'control_revision' => @conversation.jrc_effect_control_revision)
+    end
+
+    def create
+      JrcServiceDesk::IntakeDemand.create!(
+        account: @account, conversation: @conversation, inbox: @conversation.inbox, contact: @conversation.contact, account_user: @member,
+        intake_configuration: @configuration, episode_key: @args.fetch('episode_key'), state: 'queued', normalized_input: {},
+        fingerprint: @fingerprint, source_context: source_context
+      ).receipt(created: true)
+    end
   end
 
   def self.expired_input?(latest, mirror)
@@ -75,45 +107,68 @@ class JrcServiceDesk::Intake::UraInactivity
   def deliver!
     @route = self.class.route!(@demand.intake_configuration.mappings.fetch('ura_inactivity_test'))
     @destination = @demand.source_context.slice('connection_id', 'connection_version').merge('entity_id' => @route.fetch('entity_id'))
-    form_version = template_version!
+    create_and_solve(template_version!)
+  rescue Pundit::NotAuthorizedError, ActiveRecord::RecordNotFound
+    finish_failure('intake_not_authorized')
+  rescue JrcServiceDesk::Glpi::Error => e
+    finish_failure(e.code)
+  rescue ArgumentError, KeyError
+    finish_failure('ura_mapping_invalid')
+  end
+
+  private
+
+  def create_and_solve(template_version)
     @demand.update!(state: 'sending')
     @command = JrcServiceDesk::Glpi::AutomationCommand.new(authorizer: -> { access! })
-    ticket = @command.create(user_context: access!.context.to_h, destination: @destination,
-      attributes: { 'name' => "Atendimento pela URA - #{@demand.episode_key}", 'content' => "Protocolo #{@demand.episode_key}. #{DESCRIPTION}",
-                    'type' => @route.fetch('type'), 'priority' => @route.fetch('priority'), 'requesttypes_id' => @route.fetch('request_type_id') },
-      idempotency_key: "intake/#{@demand.episode_key}/ticket", template_version: form_version)
+    ticket = @command.create(
+      user_context: access!.context.to_h, destination: @destination, attributes: creation_attributes,
+      idempotency_key: "intake/#{@demand.episode_key}/ticket", template_version: template_version
+    )
     record_stage('ticket', ticket)
     return finish(ticket[:state] == 'rejected' ? 'rejected' : 'indeterminate', ticket[:error_code]) unless ticket[:state] == 'succeeded'
 
     @demand.update!(remote_id: JrcServiceDesk::Input.id(ticket.fetch(:remote_id)))
-    ref = JrcServiceDesk::Glpi::Reference.new(@destination.except('connection_version').merge(
-      'account_id' => @demand.account_id, 'itemtype' => 'Ticket', 'remote_id' => @demand.remote_id
-    ))
-    before = source!(ref)
-    return finish('partial', 'ura_route_changed') unless %w[type priority requesttypes_id].all? { |key| before.fetch(key).to_i == ticket_fields[key] }
+    solve(ticket_reference)
+  end
 
-    record_link!(ref)
-    result = @command.call(user_context: access!.context.to_h, reference: ref.values, operation: 'ticket.solve',
-      attributes: { 'content' => REASON }, expected_version: before.fetch('date_mod'), idempotency_key: "intake/#{@demand.episode_key}/ura_solution")
+  def creation_attributes
+    ticket_fields.merge('name' => "Atendimento pela URA - #{@demand.episode_key}", 'content' => "Protocolo #{@demand.episode_key}. #{DESCRIPTION}")
+  end
+
+  def ticket_reference
+    identity = { 'account_id' => @demand.account_id, 'itemtype' => 'Ticket', 'remote_id' => @demand.remote_id }
+    JrcServiceDesk::Glpi::Reference.new(@destination.except('connection_version').merge(identity))
+  end
+
+  def solve(reference)
+    before = source!(reference)
+    return finish('partial', 'ura_route_changed') unless ticket_fields.all? { |key, value| before.fetch(key).to_i == value }
+
+    record_link!(reference)
+    result = @command.call(
+      user_context: access!.context.to_h, reference: reference.values, operation: 'ticket.solve', attributes: { 'content' => REASON },
+      expected_version: before.fetch('date_mod'), idempotency_key: "intake/#{@demand.episode_key}/ura_solution"
+    )
     record_stage('solution', result)
     return finish('partial', result[:error_code]) unless result[:state] == 'succeeded'
-    return finish('partial', 'ura_solution_unconfirmed') unless source!(ref)['status'].to_i == 5
+    return finish('partial', 'ura_solution_unconfirmed') unless source!(reference)['status'].to_i == 5
 
+    confirm
+  end
+
+  def confirm
     @demand.conversation.with_lock do
       identity = access!.context.to_h
       @demand.update!(state: 'confirmed', completion_cause: CAUSE, completed_at: Time.current, error_code: nil)
       JrcServiceDesk::NativeExecutionContext.with(identity) { @demand.conversation.resolved! }
     end
     @demand.receipt
-  rescue Pundit::NotAuthorizedError, ActiveRecord::RecordNotFound
-    finish(@demand.remote_id ? 'partial' : 'rejected', 'intake_not_authorized')
-  rescue JrcServiceDesk::Glpi::Error => e
-    finish(@demand.remote_id ? 'partial' : 'rejected', e.code)
-  rescue ArgumentError, KeyError
-    finish(@demand.remote_id ? 'partial' : 'rejected', 'ura_mapping_invalid')
   end
 
-  private
+  def finish_failure(code)
+    finish(@demand.remote_id ? 'partial' : 'rejected', code)
+  end
 
   def ticket_fields
     { 'type' => @route.fetch('type'), 'priority' => @route.fetch('priority'), 'requesttypes_id' => @route.fetch('request_type_id') }
@@ -122,13 +177,13 @@ class JrcServiceDesk::Intake::UraInactivity
   def template_version!
     access = access!
     JrcServiceDesk::Glpi::Client.new(access.connection).session do |client|
-      form = JrcServiceDesk::Glpi::TicketForm.new.call(access: access, client: client, filters: {
-        'entity_id' => @route.fetch('entity_id'), 'type' => @route.fetch('type'), 'category_id' => 0
-      })
+      filters = { 'entity_id' => @route.fetch('entity_id'), 'type' => @route.fetch('type'), 'category_id' => 0 }
+      form = JrcServiceDesk::Glpi::TicketForm.new.call(access: access, client: client, filters: filters)
       omitted = %w[itilcategories_id _groups_id_assign slas_id_tto slas_id_ttr]
-      if !form.fetch(:supported) || (form.fetch(:required) & omitted).any?
+      if !form.fetch(:supported) || form.fetch(:required).intersect?(omitted)
         raise JrcServiceDesk::Glpi::Error.new('ura_template_requires_classification', 422)
       end
+
       form.fetch(:version)
     end
   end
@@ -137,7 +192,8 @@ class JrcServiceDesk::Intake::UraInactivity
     conversation = @demand.conversation.reload
     origin = @demand.source_context
     valid = self.class.enabled?(@demand.intake_configuration.reload, conversation) &&
-            conversation.jrc_effect_control_revision == origin.fetch('control_revision') && conversation.messages.incoming.maximum(:id) == origin.fetch('last_incoming_id')
+            conversation.jrc_effect_control_revision == origin.fetch('control_revision') &&
+            conversation.messages.incoming.maximum(:id) == origin.fetch('last_incoming_id')
     raise Pundit::NotAuthorizedError unless valid
 
     identity = JrcServiceDesk::Intake::Origin.new(@demand).authorize!
@@ -153,8 +209,9 @@ class JrcServiceDesk::Intake::UraInactivity
       reference.record!(access: access, client: client, operational: true)
     end
     member = access!.context.account_user
-    link = JrcServiceDesk::GlpiReferenceLink.find_or_create_by!(account: @demand.account, conversation: @demand.conversation,
-      glpi_reference: record, unit_id: record.unit_id, account_user: member)
+    link = JrcServiceDesk::GlpiReferenceLink.find_or_create_by!(
+      account: @demand.account, conversation: @demand.conversation, glpi_reference: record, unit_id: record.unit_id, account_user: member
+    )
     record_stage('link', id: link.id.to_s, state: 'succeeded')
   end
 
