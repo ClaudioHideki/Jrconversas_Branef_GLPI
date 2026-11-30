@@ -54,13 +54,16 @@ class JrcServiceDesk::Intake::Submission
     existing = JrcServiceDesk::IntakeDemand.lock.find_by(account_id: context.account.id, episode_key: values.fetch('episode_key'))
     return replay(existing, context, target, fingerprint, values.fetch('phase')) if existing
 
+    origin = JrcServiceDesk::Intake::Origin.capture(authority: authority, context: context, conversation: target, configuration: configuration)
+    origin['handoff_operation_id'] = @handoff_operation_id if @handoff_operation_id
+    if @handoff_operation_id && JrcServiceDesk::Intake::UraInactivity.selected_contact?(target)
+      origin['ura_protocol'] = values.fetch('episode_key')
+    end
     demand = JrcServiceDesk::IntakeDemand.create!(
       account: context.account, inbox: target.inbox, contact: target.contact, conversation: target,
       account_user: context.account_user, intake_configuration: configuration, episode_key: values.fetch('episode_key'),
       normalized_input: normalized, fingerprint: fingerprint,
-      source_context: JrcServiceDesk::Intake::Origin.capture(authority: authority, context: context,
-                                                             conversation: target, configuration: configuration)
-                     .merge(@handoff_operation_id ? { 'handoff_operation_id' => @handoff_operation_id } : {}),
+      source_context: origin,
       state: state_for(configuration, values.fetch('phase'))
     )
     demand.receipt(created: true)

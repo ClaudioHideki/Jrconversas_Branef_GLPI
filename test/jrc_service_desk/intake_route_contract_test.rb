@@ -61,6 +61,17 @@ class IntakeRouteContractTest < Minitest::Test
     refute values.key?('slas_id_ttr')
   end
 
+  def test_planned_status_is_explicit_and_only_supported_at_creation
+    refute JrcServiceDesk::Intake::Mapping.new(@demand).attributes.key?('status')
+    @route['status'] = 3
+    mapping = JrcServiceDesk::Intake::Mapping.new(@demand)
+    assert_equal 3, mapping.attributes.fetch('status')
+    @route['status'] = 6
+    assert_raises(ArgumentError) { JrcServiceDesk::Intake::Mapping.new(@demand) }
+    @route.merge!('status' => 3, 'creation_attributes' => false)
+    assert_raises(ArgumentError) { JrcServiceDesk::Intake::Mapping.new(@demand) }
+  end
+
   def test_approved_bug_route_sends_explicit_priority_with_neutral_axes
     { 'low' => 2, 'medium' => 3, 'high' => 4, 'critical' => 6 }.each do |severity, priority|
       @selection.merge!('reason' => 'bug', 'severity' => severity, 'impact_value' => 3, 'urgency_value' => 3)

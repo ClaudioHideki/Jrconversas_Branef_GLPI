@@ -67,6 +67,26 @@ class IntakeCreationAttributesIntegrationTest < IntakeDeliveryTest
     end
   end
 
+  def test_a_planned_whatsapp_route_creates_once_with_status_three_when_the_field_is_free
+    mappings = @delivery_configuration.mappings.deep_dup
+    mappings.fetch('routes').first.merge!('creation_attributes' => true, 'request_type_id' => 8, 'status' => 3)
+    configuration = JrcServiceDesk::IntakeConfiguration.create!(
+      account: @account, inbox: @inbox, created_by_account_user: @member, revision: 3, catalogue: @catalogue,
+      mode: 'on_qualification', enabled: true, remote_writes_enabled: true, mappings: mappings
+    )
+    arguments = @arguments.merge('configuration_id' => configuration.id, 'configuration_revision' => 3, 'episode_key' => SecureRandom.uuid)
+    demand_id = JrcServiceDesk::Intake::Submission.new.call(authority: @authority, conversation: @conversation, arguments: arguments).fetch(:id)
+    @remote.rows['RequestType/8'] = { 'id' => 8, 'name' => 'WhatsApp' }
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      result = JrcServiceDesk::Intake::Delivery.new.call(demand_id: demand_id)
+      assert_equal 'confirmed', result[:state], result.inspect
+      assert_equal 3, @remote.rows.fetch("Ticket/#{result.fetch(:remote_id)}").fetch('status')
+      JrcServiceDesk::Intake::Delivery.new.call(demand_id: demand_id)
+    end
+    assert_equal 1, @remote.writes.size
+    assert_equal 3, @remote.writes.first.last.fetch('status')
+  end
+
   def test_direct_creation_rejects_first_response_sla_in_resolution_field
     @remote.rows['SLA/31'] = { 'id' => 31, 'entities_id' => 0, 'slms_id' => 40,
                                'type' => 1, 'number_time' => 4, 'definition_time' => 'hour' }

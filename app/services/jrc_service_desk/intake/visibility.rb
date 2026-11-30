@@ -20,7 +20,11 @@ class JrcServiceDesk::Intake::Visibility
     return @context.administrator? unless demand.intake_configuration.remote_writes_enabled?
 
     access = JrcServiceDesk::Glpi::Access.new(@context.to_h).ready!
-    entity = JrcServiceDesk::Intake::Mapping.new(demand).route.fetch('entity_id')
+    entity = if demand.source_context['ura_inactivity'] == true
+               JrcServiceDesk::Intake::UraInactivity.route!(demand.intake_configuration.mappings.fetch('ura_inactivity_test')).fetch('entity_id')
+             else
+               JrcServiceDesk::Intake::Mapping.new(demand).route.fetch('entity_id')
+             end
     unit = @context.unit_scope.find(access.unit_for(entity))
     @context.operational_unit_allowed?(unit)
   rescue Pundit::NotAuthorizedError, ActiveRecord::RecordNotFound, ArgumentError, KeyError, JrcServiceDesk::Glpi::Error

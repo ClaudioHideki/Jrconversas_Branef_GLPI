@@ -6,6 +6,7 @@ class JrcServiceDesk::Intake::Mapping
 
   def initialize(demand)
     @input = demand.normalized_input
+    @demand_protocol = demand.source_context['ura_protocol']
     mappings = demand.intake_configuration.mappings
     @route = resolve_route(mappings)
     @requester_id = resolve_requester(mappings, demand.contact_id) if route['requester_policy'] == 'mapped_contact'
@@ -17,7 +18,7 @@ class JrcServiceDesk::Intake::Mapping
     raise ArgumentError, 'intake_route_unmapped' unless routes.one?
 
     value = JrcServiceDesk::Input.attributes(routes.first, SELECTORS + %w[entity_id category_id group_id requester_policy sla slas
-                                                                          creation_attributes request_type_id requester_approved priority])
+                                                                          creation_attributes request_type_id requester_approved priority status])
     value['entity_id'] = JrcServiceDesk::Glpi::Identifiers.remote(value.fetch('entity_id'))
     %w[category_id group_id].each { |key| value[key] = JrcServiceDesk::Input.id(value.fetch(key)) }
     validate_creation_policy!(value)
@@ -29,6 +30,9 @@ class JrcServiceDesk::Intake::Mapping
 
   def validate_creation_policy!(value)
     raise ArgumentError, 'intake_sla_conflict' if value.key?('sla') && value.key?('slas')
+    if value.key?('status') && !(value['creation_attributes'] == true && value['status'] == 3 && value.key?('request_type_id'))
+      raise ArgumentError, 'intake_planned_status_invalid'
+    end
 
     if (value.key?('slas') || value.key?('request_type_id')) && value['creation_attributes'] != true
       raise ArgumentError, 'intake_creation_attributes_required'
@@ -80,7 +84,26 @@ class JrcServiceDesk::Intake::Mapping
       JrcServiceDesk::Glpi::IntakeSla.new.validate!(access: access, client: client, entity_id: route.fetch('entity_id'),
                                                     mapping: sla.except('expected'), expected: expected)
     end
-    validate_request_type!(client) if route['request_type_id']
+    if route.key?('status')
+      verify_initial_status!(access, client, route.fetch('status'))
+    elsif route['request_type_id']
+      validate_request_type!(client)
+    end
+  end
+
+  def verify_initial_status!(access, client, status)
+    raise JrcServiceDesk::Glpi::Error.new('intake_planned_origin_invalid', 422) unless creation_attributes? && route['request_type_id'] && status == 3
+
+    origin = validate_request_type!(client)
+    raise JrcServiceDesk::Glpi::Error.new('intake_planned_origin_invalid', 422) unless origin['name'].to_s.strip.casecmp?('WhatsApp')
+
+    filters = { 'entity_id' => route.fetch('entity_id'), 'category_id' => route.fetch('category_id'),
+                'type' => input['reason'] == 'bug' ? 1 : 2 }
+    policy = JrcServiceDesk::Glpi::TicketForm.new
+    form = policy.call(access: access, client: client, filters: filters)
+    return if policy.planned_intake_status_allowed?(form)
+
+    raise JrcServiceDesk::Glpi::Error.new('intake_status_template_conflict', 422)
   end
 
   def resolve_email_requester!(access, client)
@@ -103,7 +126,7 @@ class JrcServiceDesk::Intake::Mapping
 
   def validate_request_type!(client)
     origin = client.get("RequestType/#{route.fetch('request_type_id')}")
-    return if origin['id'].to_s == route['request_type_id'].to_s && [1, '1', true].exclude?(origin['is_deleted'])
+    return origin if origin['id'].to_s == route['request_type_id'].to_s && [1, '1', true].exclude?(origin['is_deleted'])
 
     raise JrcServiceDesk::Glpi::Error.new('intake_origin_unavailable', 422)
   end
@@ -123,13 +146,14 @@ class JrcServiceDesk::Intake::Mapping
   end
 
   def creation_values
-    values = { '_groups_id_assign' => route.fetch('group_id') }.merge(sla_attributes || {}).merge(route.slice('priority'))
+    values = { '_groups_id_assign' => route.fetch('group_id') }.merge(sla_attributes || {}).merge(route.slice('priority', 'status'))
     values['requesttypes_id'] = route['request_type_id'] if route['request_type_id']
     values
   end
 
   def content
-    "#{input.fetch('description')}\n\n#{input.fetch('identifier_type')}: #{input.fetch('identifier')}\n" \
+    protocol = @demand_protocol ? "Protocolo: #{@demand_protocol}\n\n" : ''
+    "#{protocol}#{input.fetch('description')}\n\n#{input.fetch('identifier_type')}: #{input.fetch('identifier')}\n" \
       "Email: #{input.fetch('email')}\n#{SELECTORS.map { |key| "#{key}: #{input[key]}" }.join("\n")}"
   end
 

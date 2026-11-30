@@ -2,7 +2,7 @@ require 'time'
 
 class JrcDomainCommands::Request
   COMMANDS = %w[create_lead create_task create_meeting].freeze
-  INTAKE_COMMANDS = %w[service_desk_intake service_desk_status service_desk_handoff].freeze
+  INTAKE_COMMANDS = %w[service_desk_intake service_desk_status service_desk_handoff service_desk_ura_inactivity].freeze
   PROTOCOL = 'jrc-domain-commands/1'.freeze
 
   def self.available?
@@ -22,6 +22,22 @@ class JrcDomainCommands::Request
   end
 
   def self.validate_intake(value)
+    if value['command'] == 'service_desk_ura_inactivity'
+      keys = %w[command configuration_id configuration_revision episode_key]
+      if value.key?('mirror')
+        keys << 'mirror'
+        mirror = value['mirror']
+        valid_mirror = mirror.is_a?(Hash) && mirror.keys.sort == %w[admitted_at_ms id] && valid_owner?(mirror['admitted_at_ms']) &&
+                       JrcServiceDesk::Intake::Submission::UUID.match?(mirror['id'].to_s)
+        raise ArgumentError, 'intake_mirror' unless valid_mirror
+      end
+      raise ArgumentError, 'domain_keys' unless value.keys.sort == keys
+      valid = %w[configuration_id configuration_revision].all? { |name| valid_owner?(value[name]) } &&
+              JrcServiceDesk::Intake::Submission::UUID.match?(value['episode_key'].to_s)
+      raise ArgumentError, 'intake_configuration' unless valid
+
+      return value
+    end
     validate_intake_keys(value)
     valid_episode = value['episode_key'].is_a?(String) && JrcServiceDesk::Intake::Submission::UUID.match?(value['episode_key'])
     raise ArgumentError, 'intake_episode' unless valid_episode

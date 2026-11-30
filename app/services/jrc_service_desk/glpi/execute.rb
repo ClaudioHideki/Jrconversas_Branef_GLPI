@@ -16,7 +16,7 @@ class JrcServiceDesk::Glpi::Execute
   end
 
   def call(access:, operation:, target_id:, entity_id:, attributes:, idempotency_key:, expected_version: nil, reason: nil,
-           legacy_fingerprint: nil, prepared: false, template_version: nil)
+           legacy_fingerprint: nil, prepared: false, template_version: nil, planned_intake_status: false)
     if JrcServiceDesk::Glpi::OperationCatalogue.fetch(operation)[:multipart]
       raise JrcServiceDesk::Glpi::Error.new('multipart_required', 422)
     end
@@ -27,6 +27,9 @@ class JrcServiceDesk::Glpi::Execute
     primary_creation = operation == 'ticket.create' && access.connection&.primary_source?
     contract = JrcServiceDesk::Glpi::CommandInput.new(operation: operation, target_id: target_id, entity_id: entity_id,
       attributes: attributes, expected_version: expected_version, reason: reason, prepared: prepared, partial: primary_creation)
+    if planned_intake_status && !(primary_creation && contract.input['status'] == 3 && contract.input['requesttypes_id'].to_i.positive?)
+      raise ArgumentError, 'intake_planned_origin_invalid'
+    end
     if operation == 'ticket.create' && !primary_creation &&
         (contract.template_selector_provided || template_version || contract.input.key?('status'))
       raise ArgumentError
@@ -37,6 +40,7 @@ class JrcServiceDesk::Glpi::Execute
     key = JrcServiceDesk::Input.request_key(idempotency_key)
     fingerprint = legacy_fingerprint || contract.fingerprint(access.connection.lock_version)
     fingerprint = JrcServiceDesk::CanonicalJson.digest(intent: fingerprint, template_version: template_version) if template_version
+    fingerprint = JrcServiceDesk::CanonicalJson.digest(intent: fingerprint, planned_intake_status: true) if planned_intake_status
     scope = JrcServiceDesk::GlpiCommand.where(account_id: access.context.account.id, glpi_connection: access.connection,
       account_user: access.context.account_user)
     if (existing = scope.find_by(idempotency_key: key))
@@ -50,13 +54,19 @@ class JrcServiceDesk::Glpi::Execute
       parent_type: contract.descriptor[:parent], connection_version: access.connection.lock_version,
       expected_version: expected_version, reason: reason, content_format: contract.content_format,
       request_payload: contract.input, correlation_id: SecureRandom.uuid,
-      template_policy: primary_creation ? { 'requested_version' => template_version, 'selection' => {
-        'entity_id' => contract.entity_id, 'type' => contract.input['type'],
-        'category_id' => contract.input.fetch('itilcategories_id', 0), 'template_id' => contract.template_id }.compact } : nil)
+      template_policy: primary_creation ? creation_policy(contract, template_version, planned_intake_status) : nil)
     with_object_lock(command) { perform(command, access, contract.descriptor) }
     command.reload.receipt
   rescue ActiveRecord::RecordNotUnique
     existing_receipt(scope.find_by!(idempotency_key: key), fingerprint, fresh_access(access))
+  end
+
+  private def creation_policy(contract, template_version, planned_intake_status)
+    selection = { 'entity_id' => contract.entity_id, 'type' => contract.input['type'],
+                  'category_id' => contract.input.fetch('itilcategories_id', 0), 'template_id' => contract.template_id }.compact
+    policy = { 'requested_version' => template_version, 'selection' => selection }
+    policy['planned_intake_status'] = true if planned_intake_status
+    policy
   end
 
   # Session advisory locks serialize local senders without holding an uncommitted
@@ -134,6 +144,9 @@ class JrcServiceDesk::Glpi::Execute
         origin = client.get("RequestType/#{payload['requesttypes_id']}")
         verify_id!(origin, payload['requesttypes_id'])
         raise Pundit::NotAuthorizedError if [1, '1', true].include?(origin['is_deleted'])
+        if command.template_policy&.fetch('planned_intake_status', false) && !origin['name'].to_s.strip.casecmp?('WhatsApp')
+          raise JrcServiceDesk::Glpi::Error.new('intake_planned_origin_invalid', 422)
+        end
       end
     end
     if (payload.keys & %w[begin end]).any?

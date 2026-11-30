@@ -14,3 +14,5 @@ Não marcar uma proposta como aceita sem a decisão correspondente. Preserve os 
 - [0004-prioridade-explicita-bug](0004-prioridade-explicita-bug.md): prioridade definida na rota BUG conforme retorno documental aprovado em 18/11.
 
 - [0007-nico-consumo-confirmado-limites-provedor](0007-nico-consumo-confirmado-limites-provedor.md): controle pelo provedor, teto local opcional e consumo incerto preservado.
+
+- [Recuperação de um encaminhamento rejeitado antes da abertura GLPI](20261130-intake-recuperacao-handoff.md)

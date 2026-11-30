@@ -7,7 +7,9 @@ class JrcServiceDesk::Intake::DomainCommand
                                                       arguments: arguments, operation_id: operation_id)
     end
 
-    receipt = if arguments.fetch('command') == 'service_desk_intake'
+    receipt = if arguments.fetch('command') == 'service_desk_ura_inactivity'
+                JrcServiceDesk::Intake::UraInactivity.admit!(authority, conversation, arguments)
+              elsif arguments.fetch('command') == 'service_desk_intake'
                 JrcServiceDesk::Intake::Submission.new.call(authority: authority, conversation: conversation,
                                                             arguments: arguments.except('command'))
               else

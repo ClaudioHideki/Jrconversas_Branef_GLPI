@@ -125,6 +125,7 @@ Rails.application.routes.draw do
             get 'intake/conversations/:conversation_id', to: 'intake#conversation'
             post 'intake/demands/:demand_id/notice', to: 'intake#notice'
             post 'intake/demands/:demand_id/complete', to: 'intake#complete'
+            post 'intake/demands/:demand_id/recover_handoff', to: 'intake#recover_handoff'
             scope :glpi do
               get 'context', to: 'glpi#context'
               get 'connection', to: 'glpi#configuration'

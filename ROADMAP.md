@@ -35,3 +35,7 @@ Transferência independente preparada em código e testes dirigidos: [ADR0003](d
 ### Consumo NICO — 23/11/2026
 
 Candidata isolada sobre LAB2 e6bd4cc9: registro confirmado e estimado separado, limite local opcional e observação dos limites da API. Histórico incerto preservado; sem alteração de outros ambientes. CI e implantação continuam gates próprios. Ver ADR0007.
+
+### Recuperação da abertura de Salvador — 30/11/2026
+
+A candidata conserva o episódio e atribui a tentativa de recuperação ao operador autenticado. A conciliação verifica os comandos da conta e o marcador na origem. O status 3 para WhatsApp depende do campo do modelo e da capacidade de gerenciar tarefas. A solicitação 5 exige confirmação operacional e leitura do resultado no GLPI. [Decisão de recuperação](docs/adr/20261130-intake-recuperacao-handoff.md)

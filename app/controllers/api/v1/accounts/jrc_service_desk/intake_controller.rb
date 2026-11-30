@@ -75,6 +75,20 @@ class Api::V1::Accounts::JrcServiceDesk::IntakeController < Api::V1::Accounts::J
     render json: envelope(completed: true)
   end
 
+  def recover_handoff
+    demand = authorized_demand
+    values = ::JrcServiceDesk::Input.attributes(request.request_parameters, %w[marker expected_status human_confirmation])
+    raise ArgumentError unless values['human_confirmation'] == true
+
+    result = ::JrcServiceDesk::Intake::Delivery.new.recover(demand: demand, operator_context: pundit_user,
+                                                            marker: values.fetch('marker'), expected_status: values.fetch('expected_status'))
+    render json: envelope(demand: result)
+  rescue ::JrcServiceDesk::Glpi::Error => e
+    render json: { error: e.code }, status: e.http_status
+  rescue ::JrcServiceDesk::IdempotencyConflict
+    render json: { error: 'intake_recovery_conflict' }, status: :conflict
+  end
+
   private
 
   def configuration_operation(id)

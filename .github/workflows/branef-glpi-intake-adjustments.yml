@@ -1,7 +1,7 @@
 name: Branef intake adjustments - isolated validation
 on:
   push:
-    branches: [codex/branef-glpi-ajustes-20261117, codex/branef-documentos-20261118, codex/branef-nico-provider-20261123, codex/branef-nico-groq-rate-limit-20261123]
+    branches: [codex/branef-glpi-ajustes-20261117, codex/branef-documentos-20261118, codex/branef-nico-provider-20261123, codex/branef-nico-groq-rate-limit-20261123, codex/branef-sentiment-report-parity]
   workflow_dispatch:
 permissions:
   contents: read
@@ -54,7 +54,7 @@ jobs:
         run: |
           test "$POSTGRES_DATABASE" = branef_glpi_test
           bundle exec rails db:schema:load
-          bundle exec rails db:migrate
+          bash "$GITHUB_WORKSPACE/script/branef_ci_migrate.sh"
           for suite in test/jrc_service_desk/intake_*_integration.rb; do
             bundle exec ruby "$suite"
           done

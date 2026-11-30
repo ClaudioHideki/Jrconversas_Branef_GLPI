@@ -27,9 +27,15 @@ class JrcDomainCommands::Scope
   def commands(inbox:, intake_protocol: nil)
     available = crm? ? JrcDomainCommands::Request::COMMANDS.dup : []
     configuration = JrcServiceDesk::IntakeConfiguration.find_by(account_id: @account.id, inbox_id: inbox.id, current: true, enabled: true)
-    if %w[1 2].include?(intake_protocol) && service_desk?
+    if %w[1 2 3].include?(intake_protocol) && service_desk?
       available += %w[service_desk_intake service_desk_status] if configuration
-      available << 'service_desk_handoff' if intake_protocol == '2'
+      account_id, inbox_id, config_id, contact_id = ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'].to_s.split('/')
+      if intake_protocol == '3' && account_id == @account.id.to_s && inbox_id == inbox.id.to_s && contact_id.present? &&
+         JrcServiceDesk::IntakeConfiguration.where(account_id: @account.id, inbox_id: inbox.id, id: config_id, enabled: true,
+                                                   remote_writes_enabled: true).where("mappings ? 'ura_inactivity_test'").exists?
+        available << 'service_desk_ura_inactivity'
+      end
+      available << 'service_desk_handoff' if %w[2 3].include?(intake_protocol)
     end
     available
   end

@@ -42,3 +42,8 @@ Uma tarefa deve registrar problema, escopo, critério de aceite, evidência/arqu
 
 - [ ] **GLPI-SENTIMENT-20261123:** Adaptador/API de histórico público por período implementado em candidata; executar CI e homologar outubro/novembro, sem mensagens. Ver ADR20261123-glpi-historical-sentiment.
 - [ ] **GLPI-SENTIMENT-BATCH:** Validar migração, execução Sidekiq e relatório de todas as páginas de outubro e novembro antes de homologar em produção. Ver ADR20261124-selected-ticket-sentiment.
+
+## Abertura de Salvador — 30/11/2026
+
+- [x] Implementar recuperação autenticada para um encaminhamento rejeitado antes do comando de abertura, conservar a origem e exigir conciliação de ativos e lixeira. [Decisão e contrato](docs/adr/20261130-intake-recuperacao-handoff.md)
+- [ ] Validar a identidade efetiva da credencial da URA e o vínculo da unidade, publicar a revisão autorizada da rota e conferir o protocolo único da solicitação 5 e o status após criação e atualização no GLPI.

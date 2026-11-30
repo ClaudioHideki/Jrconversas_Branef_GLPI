@@ -31,7 +31,12 @@ class JrcServiceDesk::IntakeConfiguration < JrcServiceDesk::AccountRecord
   end
 
   def validate_mappings!
-    raise ArgumentError unless mappings.is_a?(Hash) && (mappings.keys - %w[routes requesters notifications classification]).empty?
+    raise ArgumentError unless mappings.is_a?(Hash) && (mappings.keys - %w[routes requesters notifications classification ura_inactivity_test]).empty?
+    if mappings.key?('ura_inactivity_test')
+      raise ArgumentError if current?
+
+      JrcServiceDesk::Intake::UraInactivity.route!(mappings.fetch('ura_inactivity_test'))
+    end
 
     JrcServiceDesk::Intake::Classification.new(mappings['classification'])
 

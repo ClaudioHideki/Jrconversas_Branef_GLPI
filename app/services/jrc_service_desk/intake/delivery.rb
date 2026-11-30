@@ -2,20 +2,40 @@
 
 class JrcServiceDesk::Intake::Delivery
   def call(demand_id:)
+    @recovery = nil
     @demand = JrcServiceDesk::IntakeDemand.find(demand_id)
     with_delivery_lock do
       @demand.reload
       return @demand.receipt unless %w[queued sending].include?(@demand.state)
       return finish('indeterminate', 'intake_interrupted') if @demand.state == 'sending'
+      return JrcServiceDesk::Intake::UraInactivity.new(@demand).deliver! if @demand.source_context['ura_inactivity'] == true
 
-      deliver
+      deliver { perform_delivery }
+    end
+  end
+
+  def recover(demand:, operator_context:, marker:, expected_status:)
+    @demand = demand
+    with_delivery_lock do
+      @demand.reload
+      @recovery = JrcServiceDesk::Intake::HandoffRecovery.new(@demand, operator_context, marker, expected_status)
+      load_origin_and_mapping
+      if @recovery.replay?(authorize!)
+        return finish('indeterminate', 'intake_interrupted') if @demand.state == 'sending'
+
+        return @demand.receipt
+      end
+
+      @recovery.verify_local!
+      prepare!
+      deliver { send_prepared }
     end
   end
 
   private
 
   def deliver
-    perform_delivery
+    yield
   rescue Pundit::NotAuthorizedError, ActiveRecord::RecordNotFound
     finish(@demand.remote_id ? 'partial' : 'rejected', 'intake_not_authorized')
   rescue JrcServiceDesk::Glpi::Error => e
@@ -26,6 +46,10 @@ class JrcServiceDesk::Intake::Delivery
 
   def perform_delivery
     prepare!
+    send_prepared
+  end
+
+  def send_prepared
     return @demand.receipt unless create_ticket!
 
     record_link!
@@ -45,17 +69,28 @@ class JrcServiceDesk::Intake::Delivery
       raise JrcServiceDesk::Glpi::Error.new('intake_classification_required', 422)
     end
 
-    @origin = JrcServiceDesk::Intake::Origin.new(@demand)
-    @mapping = JrcServiceDesk::Intake::Mapping.new(@demand)
+    load_origin_and_mapping
     access = authorize!
-    preflight!(access)
-    @demand.update!(state: 'sending')
+    preflight!(access, recovery: @recovery)
+    if @recovery
+      @recovery.verify_local!
+      @demand.update!(state: 'sending', error_code: nil, delivery_receipts: { 'recovery' => @recovery.receipt(access) })
+    else
+      @demand.update!(state: 'sending')
+    end
     @command = JrcServiceDesk::Glpi::AutomationCommand.new(authorizer: -> { authorize! })
   end
 
+  def load_origin_and_mapping
+    @origin = JrcServiceDesk::Intake::Origin.new(@demand)
+    @mapping = JrcServiceDesk::Intake::Mapping.new(@demand)
+  end
+
   def create_ticket!
+    attributes = @mapping.attributes
+    attributes['status'] = @recovery.expected_status if @recovery
     ticket = @command.create(user_context: authorize!.context.to_h, destination: @mapping.destination,
-                             attributes: @mapping.attributes, idempotency_key: stage_key('ticket'))
+                             attributes: attributes, idempotency_key: stage_key('ticket'), planned_intake_status: attributes['status'] == 3)
     record_stage('ticket', ticket)
     unless ticket[:state] == 'succeeded'
       finish(ticket[:state] == 'rejected' ? 'rejected' : 'indeterminate', ticket[:error_code])
@@ -68,12 +103,17 @@ class JrcServiceDesk::Intake::Delivery
 
   def authorize!
     identity = @origin.authorize!
+    identity = @recovery.identity! if @recovery
     JrcServiceDesk::Glpi::Destination.new(@mapping.destination).access!(identity)
   end
 
-  def preflight!(access)
+  def preflight!(access, recovery: nil)
     JrcServiceDesk::Glpi::Client.new(access.connection).session do |client|
       @mapping.preflight!(access: access, client: client)
+      if recovery
+        @mapping.verify_initial_status!(access, client, recovery.expected_status) unless @mapping.route['status'] == recovery.expected_status
+        recovery.verify_source!(client, @mapping.route.fetch('entity_id'))
+      end
     end
     authorize!
   end
@@ -93,7 +133,7 @@ class JrcServiceDesk::Intake::Delivery
     authorize!
     link = JrcServiceDesk::GlpiReferenceLink.find_or_create_by!(
       account: @demand.account, glpi_reference: record, conversation: @demand.conversation,
-      account_user: @demand.account_user, unit_id: record.unit_id
+      account_user: access.context.account_user, unit_id: record.unit_id
     )
     record_stage('link', id: link.id.to_s, state: 'succeeded')
   end

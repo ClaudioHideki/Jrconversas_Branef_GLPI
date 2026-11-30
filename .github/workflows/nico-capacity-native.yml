@@ -2,7 +2,7 @@ name: NICO - reservas, consumo e concorrencia por Account
 
 on:
   push:
-    branches: [codex/quick-nico-capacidade-20261011, codex/nico-provider-usage-20261123, codex/branef-nico-provider-20261123, codex/branef-nico-groq-rate-limit-20261123]
+    branches: [codex/quick-nico-capacidade-20261011, codex/nico-provider-usage-20261123, codex/branef-nico-provider-20261123, codex/branef-nico-groq-rate-limit-20261123, codex/branef-sentiment-report-parity]
   workflow_dispatch:
 
 permissions:
@@ -79,7 +79,7 @@ jobs:
           test "$POSTGRES_DATABASE" = jrc_rel_sd_r345_concurrency_test
           redis-server --bind 127.0.0.1 --port 6380 --daemonize yes --save '' --appendonly no
           SCHEMA=db/schema.rb bundle exec rails db:create db:schema:load
-          SCHEMA=/tmp/nico-capacity-native-schema.rb bundle exec rails db:migrate
+          SCHEMA=/tmp/nico-capacity-native-schema.rb bash "$GITHUB_WORKSPACE/script/branef_ci_migrate.sh"
       - uses: pnpm/action-setup@v4
         with:
           run_install: false
@@ -143,7 +143,7 @@ jobs:
           export SCHEMA=/tmp/nico-capacity-reference-schema.rb
           cd /tmp/nico-capacity-reference
           SCHEMA=db/schema.rb bundle exec rails db:create db:schema:load
-          bundle exec rails db:migrate
+          bash "$GITHUB_WORKSPACE/script/branef_ci_migrate.sh"
           set +e
           bundle exec rspec spec/services/jrc_nico/helpdesk/controls_spec.rb spec/requests/captain_tasks_account_provider_spec.rb --format progress --format json --out /tmp/nico-capacity-reference-rspec.json
           reference_exit=$?

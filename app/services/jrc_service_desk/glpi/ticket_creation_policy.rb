@@ -11,7 +11,7 @@ class JrcServiceDesk::Glpi::TicketCreationPolicy
     defaults['name'] = JrcServiceDesk::Glpi::Content.plain(defaults['name']) if defaults.key?('name')
     defaults['content'] = form.fetch(:predefined_html).fetch('content') if defaults.key?('content')
     input = command.request_payload.deep_dup
-    (form.fetch(:hidden) + %w[status]).uniq.each do |field|
+    protected_fields(form, command).each do |field|
       if input.key?(field) && !equivalent?(input[field], defaults[field])
         raise JrcServiceDesk::Glpi::Error.new('hidden_field_override', 422)
       end
@@ -42,6 +42,7 @@ class JrcServiceDesk::Glpi::TicketCreationPolicy
   def recheck!(access:, client:, command:)
     form = resolve(access, client, command)
     changed! unless form.fetch(:version) == command.template_version
+    protected_fields(form, command) if command.template_policy['planned_intake_status']
     @form.validate_references!(command.request_payload)
   end
 
@@ -51,6 +52,15 @@ class JrcServiceDesk::Glpi::TicketCreationPolicy
   end
 
   private
+
+  def protected_fields(form, command)
+    return (form.fetch(:hidden) | %w[status]) unless command.template_policy['planned_intake_status']
+    unless command.request_payload['status'] == 3 && @form.planned_intake_status_allowed?(form)
+      raise JrcServiceDesk::Glpi::Error.new('intake_status_template_conflict', 422)
+    end
+
+    form.fetch(:hidden)
+  end
 
   def resolve(access, client, command)
     @form = JrcServiceDesk::Glpi::TicketForm.new

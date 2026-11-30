@@ -22,6 +22,13 @@ class JrcServiceDesk::Glpi::TicketForm
     value.nil? || value == 0 || value == false || (value.is_a?(String) && JrcServiceDesk::Glpi::Normalize.text(value).strip.empty?)
   end
 
+  def planned_intake_status_allowed?(form)
+    return false unless form.fetch(:supported) && @access.context.capability?(:tasks_manage)
+    return true if form.fetch(:predefined).fetch('status') == 3
+
+    !@template_predefines_status && !form.fetch(:hidden).include?('status')
+  end
+
   def call(access:, client:, filters:)
     values = JrcServiceDesk::Input.attributes(filters, %w[entity_id type category_id template_id])
     @entity = JrcServiceDesk::Glpi::Identifiers.remote(values.fetch('entity_id'))
@@ -206,6 +213,7 @@ class JrcServiceDesk::Glpi::TicketForm
   end
 
   def build(template, source, type, category, profile)
+    @template_predefines_status = template && template.fetch(:predefined).key?('status')
     required = (%w[name content] + Array(template&.fetch(:required))).uniq.sort
     hidden = Array(template&.fetch(:hidden)).uniq.sort
     predefined = { 'type' => type, 'itilcategories_id' => category, 'urgency' => 3, 'impact' => 3, 'status' => 1 }
