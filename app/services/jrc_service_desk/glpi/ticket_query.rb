@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class JrcServiceDesk::Glpi::TicketQuery
-  FIELDS = %w[entity_id status priority search from to mine type page per_page].freeze
+  FIELDS = %w[entity_id agent_id status priority search from to mine type page per_page].freeze
   attr_reader :access, :filters
 
   def initialize(access, parameters, deleted: false)
@@ -23,6 +23,7 @@ class JrcServiceDesk::Glpi::TicketQuery
 
       criteria << condition(5, 'equals', access.glpi_user_id)
     end
+    criteria << condition(5, 'equals', JrcServiceDesk::Input.id(filters['agent_id'])) if filters['agent_id'].present?
     if filters['type'].present?
       type = JrcServiceDesk::Input.id(filters['type'])
       raise ArgumentError unless [1, 2].include?(type)

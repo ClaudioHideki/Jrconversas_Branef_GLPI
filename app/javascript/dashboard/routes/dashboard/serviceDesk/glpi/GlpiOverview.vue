@@ -43,6 +43,7 @@ const exportFilters = computed(
 );
 const filterLabels = {
   entity_id: 'entity',
+  agent_id: 'analysis.agent_filter',
   status: 'status',
   priority: 'priority',
   search: 'workspace.search',

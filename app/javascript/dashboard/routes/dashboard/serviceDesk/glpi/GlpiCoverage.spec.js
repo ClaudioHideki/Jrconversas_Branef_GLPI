@@ -14,7 +14,7 @@ describe('source coverage diagnostics', () => {
     ],
   ])('renders source codes and counts for %j', (errors, code, count) => {
     const wrapper = mount(Coverage, {
-      props: { coverage: { complete: false, errors } },
+      props: { diagnostics: true, coverage: { complete: false, errors } },
       global: {
         plugins: [
           createI18n({

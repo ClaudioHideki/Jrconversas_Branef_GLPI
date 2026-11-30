@@ -8,14 +8,21 @@ const props = defineProps({
   resource: { type: String, required: true },
   required: Boolean,
   disabled: Boolean,
+  label: { type: String, default: '' },
   filters: { type: Object, default: () => ({}) },
   placeholder: { type: String, default: '' },
   showSelectedReference: Boolean,
+  searchOnDemand: Boolean,
 });
-const emit = defineEmits(['update:modelValue']);
+const emit = defineEmits(['update:modelValue', 'selected']);
 const { t } = useI18n();
 const glpi = useGlpi();
 const search = ref('');
+const selectRow = event => {
+  const { value, selectedOptions } = event.target;
+  emit('update:modelValue', value);
+  emit('selected', value, selectedOptions[0]?.textContent?.trim());
+};
 const page = ref(1);
 const result = computed(() => glpi.state.data.lookup);
 const rows = computed(() => result.value?.items || result.value?.fields || []);
@@ -45,7 +52,7 @@ watch(
   () => {
     page.value = 1;
     glpi.discard('lookup');
-    load();
+    if (!props.searchOnDemand) load();
   },
   { immediate: true }
 );
@@ -78,13 +85,14 @@ watch(
       />
     </span>
     <select
+      :aria-label="label || placeholder || t('JRC_SERVICE_DESK.COMMON.select')"
       :value="modelValue"
       :required="required"
       :disabled="
         disabled || glpi.state.loading.lookup || !!glpi.state.errors.lookup
       "
       class="!mb-0 w-full rounded-lg border border-n-weak bg-n-solid-1 px-2 py-2 text-sm"
-      @change="emit('update:modelValue', $event.target.value)"
+      @change="selectRow"
     >
       <option value="">
         {{ placeholder || t('JRC_SERVICE_DESK.COMMON.select') }}
@@ -102,8 +110,8 @@ watch(
       >
         {{
           row.label ||
+          [row.firstname, row.realname].filter(Boolean).join(' ') ||
           row.name ||
-          [row.realname, row.firstname].filter(Boolean).join(' ') ||
           row.id
         }}
       </option>

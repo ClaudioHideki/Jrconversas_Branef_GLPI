@@ -96,6 +96,7 @@ props.glpi.read('sync', 'sync').then(result => {
           }}
         </p>
         <GlpiCoverage
+          diagnostics
           :coverage="coverage"
           :observed-at="receipt.finished_at || receipt.started_at || ''"
         />

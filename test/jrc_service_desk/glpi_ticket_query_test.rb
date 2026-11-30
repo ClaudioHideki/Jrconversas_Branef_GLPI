@@ -51,6 +51,12 @@ class GlpiTicketQueryTest < Minitest::Test
     end
   end
 
+  def test_assigned_agent_filter_is_added_to_the_authorized_entity_scope
+    criteria = JrcServiceDesk::Glpi::TicketQuery.new(Access.new, { 'agent_id' => '77' }).parameters(offset: 0, size: 25).fetch('criteria')
+    assert_equal 80, criteria.first.fetch('criteria').first.fetch('field')
+    assert_includes criteria, { 'field' => 5, 'searchtype' => 'equals', 'value' => 77, 'link' => 'AND' }
+  end
+
   def test_numeric_search_matches_ticket_number_or_title
     criteria = JrcServiceDesk::Glpi::TicketQuery.new(Access.new, { 'search' => '10205' }).parameters(offset: 0, size: 100).fetch('criteria')
     assert_includes criteria, { 'link' => 'AND', 'criteria' => [

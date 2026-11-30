@@ -211,8 +211,16 @@ class JrcServiceDesk::Glpi::SentimentBatch
   end
 
   def summary(item, title)
-    result = (item.result || {}).slice('period', 'model', 'usage', 'analyzed_at')
+    result = (item.result || {}).slice('period', 'model', 'usage', 'analyzed_at', 'assignment')
     if item.result&.key?('report')
+      rubric = item.result['quality_rubric']
+      if rubric
+        result['quality_rubric'] = rubric.slice('score', 'points', 'maximum', 'classification').merge(
+          'criteria' => rubric.fetch('criteria').transform_values { |criterion| criterion.except('observation') }
+        )
+      end
+      result['author_records'] = (item.result['author_records'] || []).select { |record| record['role'] == 'operator' }
+      result['supervision_alert'] = item.result.fetch('report')['risks'].present?
       result['report'] = item.result.fetch('report').slice('customer_sentiment', 'agent_sentiment', 'quality_score')
       result['source_window'] = item.result.fetch('source_window').slice('analyzed_records', 'omitted_records', 'truncated_records')
     end

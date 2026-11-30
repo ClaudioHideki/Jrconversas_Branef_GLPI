@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { formatGlpiDate } from './presentation';
 const props = defineProps({
   coverage: { type: Object, default: null },
+  diagnostics: Boolean,
   observedAt: { type: String, default: '' },
 });
 const { t } = useI18n();
@@ -28,7 +29,15 @@ const status = computed(() => {
 </script>
 
 <template>
+  <p
+    v-if="!diagnostics && status !== 'complete'"
+    role="status"
+    class="text-sm font-medium text-n-amber-11"
+  >
+    {{ t('JRC_GLPI.visual.partial_list') }}
+  </p>
   <div
+    v-else-if="diagnostics"
     class="min-w-0 rounded-xl border p-3 text-sm"
     :class="
       status === 'complete'

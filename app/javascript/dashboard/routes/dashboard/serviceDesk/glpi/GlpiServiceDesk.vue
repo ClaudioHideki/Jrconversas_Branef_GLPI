@@ -9,7 +9,6 @@ import GlpiTicketAnalysis from './GlpiTicketAnalysis.vue';
 import GlpiTicketWorkspace from './GlpiTicketWorkspace.vue';
 import GlpiOverview from './GlpiOverview.vue';
 import GlpiResourceBoard from './GlpiResourceBoard.vue';
-import GlpiSync from './GlpiSync.vue';
 import { serviceDeskRouteName } from '../routeDefinitions';
 import { groupErrors, selectedFilters } from './presentation';
 
@@ -27,13 +26,12 @@ const glpi = useGlpi();
 const { session, state, read } = glpi;
 const screenDefinition = computed(() => glpiScreen(props.screen));
 const errors = computed(() => groupErrors(state.errors));
-const screenTitle = computed(() =>
-  props.screen === 'ticket_analysis'
-    ? t('JRC_GLPI.analysis.heading')
-    : ['glpi', 'detail', 'edit', 'new'].includes(props.screen)
-      ? t(`JRC_GLPI.visual.titles.${props.screen}`)
-      : t(`JRC_SERVICE_DESK.SCREENS.${props.screen}`)
-);
+const screenTitle = computed(() => {
+  if (props.screen === 'ticket_analysis') return t('JRC_GLPI.analysis.heading');
+  if (['glpi', 'detail', 'edit', 'new'].includes(props.screen))
+    return t(`JRC_GLPI.visual.titles.${props.screen}`);
+  return t(`JRC_SERVICE_DESK.SCREENS.${props.screen}`);
+});
 const catalogResource = ref('templates');
 watch(
   () => props.screen,
@@ -84,40 +82,11 @@ watch(
     data-testid="glpi-service-desk"
   >
     <header
-      class="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-n-blue-6 bg-gradient-to-r from-n-blue-2 to-n-solid-2 p-5 shadow-sm"
+      class="flex flex-wrap items-center justify-between gap-3 border-b border-n-strong pb-3"
     >
-      <div>
-        <p
-          class="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-n-blue-11"
-        >
-          <i
-            class="i-lucide-headset size-4"
-            aria-hidden="true"
-          />
-          {{ t('JRC_GLPI.visual.service_desk') }}
-        </p>
-        <h2 class="text-2xl font-bold text-n-slate-12">{{ screenTitle }}</h2>
-        <p class="mt-1 text-sm text-n-slate-11">
-          {{
-            t(`JRC_GLPI.visual.help.${screenDefinition?.kind || 'resource'}`)
-          }}
-        </p>
-        <p class="text-sm text-n-slate-11">
-          {{ t('JRC_GLPI.workspace.source') }}
-          <span
-            v-if="state.context?.available"
-            class="mt-2 block text-xs font-semibold text-n-blue-11"
-          >
-            {{
-              t('JRC_GLPI.visual.timezone', {
-                timezone:
-                  state.context.timezone ||
-                  t('JRC_GLPI.visual.unknown_timezone'),
-              })
-            }}
-          </span>
-        </p>
-      </div>
+      <h2 class="text-2xl font-bold tracking-tight text-n-slate-12">
+        {{ screenTitle }}
+      </h2>
       <Button
         :label="t('JRC_SERVICE_DESK.COMMON.refresh')"
         variant="outline"
@@ -177,11 +146,6 @@ watch(
       {{ t('JRC_GLPI.workspace.unavailable') }}
     </p>
     <template v-else-if="state.context?.available && initialized">
-      <GlpiSync
-        v-if="state.context.can_manage"
-        :glpi="glpi"
-        @updated="initialize"
-      />
       <nav
         v-if="screen === 'catalog'"
         class="flex flex-wrap gap-2"

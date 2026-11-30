@@ -62,7 +62,7 @@ class JrcServiceDesk::Glpi::ResourceQuery
         next if private?(access, row)
 
         normalized = normalize(row)
-        next if search.present? && !%w[name content answer realname firstname].any? { |field| normalized[field].to_s.downcase.include?(search.downcase) }
+        next if search.present? && !matches_search?(type, normalized, search)
 
         items << normalized if found >= (page - 1) * size && items.size < size
         found += 1
@@ -188,6 +188,15 @@ class JrcServiceDesk::Glpi::ResourceQuery
   end
 
   private
+
+  def matches_search?(type, record, term)
+    values = record.values_at('name', 'content', 'answer', 'realname', 'firstname')
+    if type == 'User'
+      values << record.values_at('firstname', 'realname').compact.join(' ')
+      values << record['id']
+    end
+    values.any? { |value| value.to_s.downcase.include?(term.downcase) }
+  end
 
   def resource_type(kind)
     ({ 'tickets' => 'Ticket', 'users' => 'User', 'knowledge' => 'KnowbaseItem' }.merge(ENTITY_TYPES).merge(CHILD_TYPES).merge(TEMPLATE_TYPES)).fetch(kind)

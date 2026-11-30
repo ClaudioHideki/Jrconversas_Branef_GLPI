@@ -3,8 +3,16 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Pagination from 'dashboard/components-next/pagination/PaginationFooter.vue';
+import ServiceDeskDialog from '../components/ServiceDeskDialog.vue';
 import GlpiTicketSentiment from './GlpiTicketSentiment.vue';
-import { analysisReportHtml, analysisReportCsv } from './ticketAnalysisReport';
+import {
+  analysisReportHtml,
+  analysisReportCsv,
+  criterionAverage,
+  summarizeTechnicians,
+  classificationLabels,
+  responseScore,
+} from './ticketAnalysisReport';
 import { plainText } from './presentation';
 
 const props = defineProps({
@@ -17,10 +25,12 @@ const emit = defineEmits(['open']);
 const { t } = useI18n();
 const batch = ref(null);
 const rows = ref(null);
+const reportOpen = ref(false);
 const page = ref(1);
 const detail = ref(null);
 const heading = ref(null);
 const exporting = ref(false);
+const technicians = ref(null);
 const loading = ref(true);
 let timer;
 let disposed = false;
@@ -59,8 +69,11 @@ const readRows = async (id, number, key = 'sentimentBatchRows') => {
 const openReport = async (number = 1, focus = true) => {
   const id = batch.value?.id;
   if (!id) return;
+  const epoch = generation;
+  if (focus) reportOpen.value = true;
   const result = await readRows(id, number);
-  if (!result || batch.value?.id !== id || disposed) return;
+  if (!result || batch.value?.id !== id || epoch !== generation || disposed)
+    return;
   rows.value = result;
   page.value = number;
   if (focus) {
@@ -75,6 +88,7 @@ const update = next => {
   if (previous?.id !== next?.id) {
     rows.value = null;
     detail.value = null;
+    technicians.value = null;
   } else if (
     rows.value &&
     (previous?.state !== next?.state || previous?.processed !== next?.processed)
@@ -99,7 +113,10 @@ const start = async () => {
     props.glpi.API.startSentimentBatch(account, props.filters, signal)
   );
   if (disposed || epoch !== generation) return;
-  if (data?.batch) update(data.batch);
+  if (data?.batch) {
+    update(data.batch);
+    await openReport();
+  }
   await refresh();
 };
 
@@ -126,11 +143,13 @@ const showDetail = async row => {
 const exportFailed = ref(false);
 const download = async format => {
   const { id } = batch.value;
+  const epoch = generation;
   exporting.value = true;
   exportFailed.value = false;
   try {
     const first = await readRows(id, 1, 'sentimentBatchExport');
-    if (!first || batch.value?.id !== id || disposed) return;
+    if (!first || batch.value?.id !== id || disposed || epoch !== generation)
+      return;
     const items = [...first.items];
     for (
       let number = 2;
@@ -140,7 +159,7 @@ const download = async format => {
       // Requests are ordered and every page is required before creating a file.
       // eslint-disable-next-line no-await-in-loop
       const result = await readRows(id, number, 'sentimentBatchExport');
-      if (batch.value?.id !== id || disposed) return;
+      if (batch.value?.id !== id || disposed || epoch !== generation) return;
       if (!result || result.total !== first.total)
         throw new Error('Report changed');
       items.push(...result.items);
@@ -150,6 +169,10 @@ const download = async format => {
       new Set(items.map(row => row.ticket_id)).size !== first.total
     ) {
       throw new Error('Report changed');
+    }
+    if (format === 'technicians') {
+      technicians.value = summarizeTechnicians(items);
+      return;
     }
     const isHtml = format === 'html';
     const content = isHtml
@@ -176,8 +199,10 @@ watch(
   () => props.glpi.state.context,
   () => {
     generation += 1;
+    reportOpen.value = false;
     clearTimeout(timer);
     batch.value = null;
+    technicians.value = null;
     rows.value = null;
     detail.value = null;
     loading.value = true;
@@ -200,13 +225,14 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    class="grid min-w-0 gap-4 rounded-xl border border-n-blue-6 bg-n-solid-2 p-4"
+    class="grid min-w-0 gap-2 rounded-xl border border-n-strong bg-n-solid-2 px-4 py-2"
   >
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h3 class="font-semibold">{{ t('JRC_GLPI.analysis.batch_heading') }}</h3>
       <div class="flex flex-wrap gap-2">
         <Button
           :label="t('JRC_GLPI.analysis.analyze_all', { count: total || 0 })"
+          variant="outline"
           :disabled="disabled || busy || active || !total"
           @click="start"
         />
@@ -285,170 +311,319 @@ onBeforeUnmount(() => {
         </span>
       </div>
       <progress
+        v-if="active"
         :value="batch.processed"
         :max="batch.total"
         :aria-label="t('JRC_GLPI.analysis.batch_progress')"
         class="h-2 w-full accent-n-blue-9"
       />
-      <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+      <div
+        v-if="active"
+        class="flex flex-wrap gap-2"
+      >
         <div
           v-for="[state, color] in cards"
           :key="state"
-          class="grid gap-1 rounded-lg p-3"
+          class="flex items-center gap-2 rounded-md px-2 py-1"
           :class="color"
         >
           <span class="text-sm">{{ status(state) }}</span>
-          <strong class="text-xl tabular-nums">
+          <strong class="text-base tabular-nums">
             {{ batch.counts[state] || 0 }}
           </strong>
         </div>
       </div>
     </template>
-    <section
-      v-if="rows"
-      class="grid gap-3"
+    <ServiceDeskDialog
+      wide
+      :open="reportOpen"
+      :title="t('JRC_GLPI.analysis.batch_report')"
+      @close="reportOpen = false"
     >
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3
-          ref="heading"
-          tabindex="-1"
-          class="font-semibold"
-        >
-          {{ t('JRC_GLPI.analysis.batch_report') }}
-        </h3>
-        <div class="flex gap-2">
-          <Button
-            :label="t('JRC_GLPI.analysis.download')"
-            :disabled="exporting || active || !rows.total"
-            @click="download('html')"
-          />
-          <Button
-            :label="t('JRC_GLPI.analysis.export_csv')"
-            :disabled="exporting || active || !rows.total"
-            variant="outline"
-            @click="download('csv')"
-          />
-        </div>
-      </div>
       <p
-        v-if="exportFailed || errors.sentimentBatchExport"
-        role="alert"
-        class="text-sm text-n-ruby-11"
-      >
-        {{ t('JRC_GLPI.analysis.export_failed') }}
-      </p>
-      <p
-        v-if="rows.total !== batch.total"
-        class="text-sm text-n-amber-11"
+        v-if="!rows"
+        role="status"
       >
         {{
-          t('JRC_GLPI.analysis.visible_batch_count', {
-            count: rows.total,
-            total: batch.total,
-          })
+          errors.sentimentBatchRows
+            ? t('JRC_GLPI.analysis.detail_unavailable')
+            : t('JRC_GLPI.loading')
         }}
       </p>
-      <div class="overflow-x-auto rounded-xl border border-n-weak">
-        <table class="w-full text-left text-sm">
-          <thead class="bg-n-slate-2">
-            <tr>
-              <th class="p-3">{{ t('JRC_GLPI.id') }}</th>
-              <th class="p-3">{{ t('JRC_GLPI.analysis.results') }}</th>
-              <th class="p-3">{{ t('JRC_GLPI.sentiment.customer') }}</th>
-              <th class="p-3">{{ t('JRC_GLPI.sentiment.operator') }}</th>
-              <th class="p-3">{{ t('JRC_GLPI.analysis.actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="row in rows.items"
-              :key="row.ticket_id"
-              class="border-t border-n-weak"
-            >
-              <td class="p-3">
-                #{{ row.ticket_id }} · {{ plainText(row.title) }}
-              </td>
-              <td class="p-3">
-                <span
-                  class="rounded-md px-2 py-1"
-                  :class="cards.find(([key]) => key === row.status)?.[1]"
-                >
-                  {{ status(row.status) }}
-                </span>
-              </td>
-              <td class="p-3">
-                {{
-                  row.report
-                    ? t(
-                        'JRC_GLPI.sentiment.labels.' +
-                          row.report.customer_sentiment
-                      )
-                    : '—'
-                }}
-              </td>
-              <td class="p-3">
-                {{
-                  row.report
-                    ? t(
-                        'JRC_GLPI.sentiment.labels.' +
-                          row.report.agent_sentiment
-                      )
-                    : '—'
-                }}
-              </td>
-              <td class="p-3">
-                <Button
-                  :label="t('JRC_GLPI.analysis.open')"
-                  variant="ghost"
-                  @click="emit('open', { id: row.ticket_id })"
-                />
-                <Button
-                  v-if="row.report"
-                  :label="t('JRC_GLPI.analysis.details')"
-                  variant="outline"
-                  @click="showDetail(row)"
-                />
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <Pagination
-        v-if="rows.total > rows.per_page"
-        :current-page="page"
-        :total-items="rows.total"
-        :items-per-page="rows.per_page"
-        @update:current-page="openReport"
-      />
-      <p
-        v-if="errors.sentimentBatchDetail"
-        role="alert"
-        class="text-sm text-n-ruby-11"
-      >
-        {{ t('JRC_GLPI.analysis.detail_unavailable') }}
-      </p>
       <section
-        v-if="detail"
-        class="grid gap-2"
+        v-if="rows"
+        class="grid gap-3"
       >
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="font-semibold">
-            #{{ detail.ticket_id }} · {{ plainText(detail.title) }}
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3
+            ref="heading"
+            tabindex="-1"
+            class="font-semibold"
+          >
+            {{ t('JRC_GLPI.analysis.batch_report') }}
           </h3>
-          <Button
-            :label="t('JRC_GLPI.analysis.close_detail')"
-            variant="ghost"
-            @click="detail = null"
-          />
+          <div class="flex gap-2">
+            <Button
+              :label="t('JRC_GLPI.analysis.technicians.open')"
+              :disabled="exporting || active || !rows.total"
+              variant="outline"
+              @click="download('technicians')"
+            />
+            <Button
+              :label="t('JRC_GLPI.analysis.download')"
+              :disabled="exporting || active || !rows.total"
+              @click="download('html')"
+            />
+            <Button
+              :label="t('JRC_GLPI.analysis.export_csv')"
+              :disabled="exporting || active || !rows.total"
+              variant="outline"
+              @click="download('csv')"
+            />
+          </div>
         </div>
-        <GlpiTicketSentiment
-          :key="detail.ticket_id"
-          :ticket-id="detail.ticket_id"
-          :glpi="glpi"
-          :saved-analysis="detail"
-          read-only
+        <p
+          v-if="exportFailed || errors.sentimentBatchExport"
+          role="alert"
+          class="text-sm text-n-ruby-11"
+        >
+          {{ t('JRC_GLPI.analysis.export_failed') }}
+        </p>
+        <p
+          v-if="rows.total !== batch.total"
+          class="text-sm text-n-amber-11"
+        >
+          {{
+            t('JRC_GLPI.analysis.visible_batch_count', {
+              count: rows.total,
+              total: batch.total,
+            })
+          }}
+        </p>
+        <section
+          v-if="technicians"
+          class="grid gap-2"
+        >
+          <div class="flex items-center justify-between">
+            <h4 class="font-semibold">
+              {{ t('JRC_GLPI.analysis.technicians.title') }}
+            </h4>
+            <Button
+              :label="t('JRC_GLPI.analysis.technicians.close')"
+              variant="ghost"
+              @click="technicians = null"
+            />
+          </div>
+          <p class="text-sm">
+            {{ t('JRC_GLPI.analysis.technicians.explanation') }}
+          </p>
+          <div
+            v-if="technicians.length"
+            class="overflow-x-auto rounded-xl border border-n-weak"
+          >
+            <table class="w-full text-left text-sm">
+              <thead class="bg-n-slate-2">
+                <tr>
+                  <th
+                    class="p-3"
+                    scope="col"
+                  >
+                    {{ t('JRC_GLPI.analysis.technicians.queue') }}
+                  </th>
+                  <th
+                    class="p-3"
+                    scope="col"
+                  >
+                    {{ t('JRC_GLPI.analysis.technicians.author') }}
+                  </th>
+                  <th
+                    class="p-3"
+                    scope="col"
+                  >
+                    {{ t('JRC_GLPI.analysis.technicians.responded') }}
+                  </th>
+                  <th
+                    class="p-3"
+                    scope="col"
+                  >
+                    {{ t('JRC_GLPI.analysis.technicians.unidentified') }}
+                  </th>
+                  <th
+                    class="p-3"
+                    scope="col"
+                  >
+                    {{ t('JRC_GLPI.analysis.technicians.courtesy') }}
+                  </th>
+                  <th
+                    class="p-3"
+                    scope="col"
+                  >
+                    {{ t('JRC_GLPI.analysis.technicians.writing') }}
+                  </th>
+                  <th
+                    class="p-3"
+                    scope="col"
+                  >
+                    {{ t('JRC_GLPI.analysis.technicians.alerts') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="row in technicians"
+                  :key="row.key"
+                  class="border-t border-n-weak"
+                >
+                  <td class="p-3">{{ row.queue }}</td>
+                  <td class="p-3">{{ row.author }}</td>
+                  <td class="p-3">{{ row.responded }}</td>
+                  <td class="p-3">{{ row.unidentified }}</td>
+                  <td class="p-3">{{ criterionAverage(row, 'courtesy') }}</td>
+                  <td class="p-3">{{ criterionAverage(row, 'writing') }}</td>
+                  <td class="p-3">{{ row.alerts }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p
+            v-else
+            class="text-sm"
+          >
+            {{ t('JRC_GLPI.analysis.technicians.empty') }}
+          </p>
+        </section>
+        <div class="overflow-x-auto rounded-xl border border-n-weak">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-n-slate-2">
+              <tr>
+                <th class="p-3">{{ t('JRC_GLPI.id') }}</th>
+                <th class="p-3">{{ t('JRC_GLPI.analysis.results') }}</th>
+                <th class="p-3">{{ t('JRC_GLPI.sentiment.customer') }}</th>
+                <th class="p-3">{{ t('JRC_GLPI.sentiment.operator') }}</th>
+                <th class="p-3">
+                  {{ t('JRC_GLPI.sentiment.response_score') }}
+                </th>
+                <th class="p-3">{{ t('JRC_GLPI.analysis.actions') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in rows.items"
+                :key="row.ticket_id"
+                class="border-t border-n-weak"
+              >
+                <td class="p-3">
+                  #{{ row.ticket_id }} · {{ plainText(row.title) }}
+                </td>
+                <td class="p-3">
+                  <span
+                    class="rounded-md px-2 py-1"
+                    :class="cards.find(([key]) => key === row.status)?.[1]"
+                  >
+                    {{ status(row.status) }}
+                  </span>
+                </td>
+                <td class="p-3">
+                  {{
+                    row.report
+                      ? t(
+                          'JRC_GLPI.sentiment.labels.' +
+                            row.report.customer_sentiment
+                        )
+                      : '—'
+                  }}
+                </td>
+                <td class="p-3">
+                  {{
+                    row.report
+                      ? t(
+                          'JRC_GLPI.sentiment.labels.' +
+                            row.report.agent_sentiment
+                        )
+                      : '—'
+                  }}
+                </td>
+                <td class="p-3">
+                  <template v-if="responseScore(row) != null">
+                    {{
+                      t('JRC_GLPI.sentiment.score_value', {
+                        score: responseScore(row),
+                      })
+                    }}
+                    <span
+                      v-if="row.quality_rubric"
+                      class="block"
+                    >
+                      {{
+                        classificationLabels[row.quality_rubric.classification]
+                      }}
+                    </span>
+                    <span
+                      v-else
+                      class="block"
+                    >
+                      {{ t('JRC_GLPI.sentiment.previous_score') }}
+                    </span>
+                  </template>
+                  <span v-else-if="row.report">
+                    {{ t('JRC_GLPI.sentiment.not_evaluated') }}
+                  </span>
+                  <span v-else>—</span>
+                </td>
+                <td class="p-3">
+                  <Button
+                    :label="t('JRC_GLPI.analysis.open')"
+                    variant="ghost"
+                    @click="emit('open', { id: row.ticket_id })"
+                  />
+                  <Button
+                    v-if="row.report"
+                    :label="t('JRC_GLPI.analysis.details')"
+                    variant="outline"
+                    @click="showDetail(row)"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <Pagination
+          v-if="rows.total > rows.per_page"
+          :current-page="page"
+          :total-items="rows.total"
+          :items-per-page="rows.per_page"
+          @update:current-page="openReport"
         />
+        <p
+          v-if="errors.sentimentBatchDetail"
+          role="alert"
+          class="text-sm text-n-ruby-11"
+        >
+          {{ t('JRC_GLPI.analysis.detail_unavailable') }}
+        </p>
+        <section
+          v-if="detail"
+          class="grid gap-2"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-semibold">
+              #{{ detail.ticket_id }} · {{ plainText(detail.title) }}
+            </h3>
+            <Button
+              :label="t('JRC_GLPI.analysis.close_detail')"
+              variant="ghost"
+              @click="detail = null"
+            />
+          </div>
+          <GlpiTicketSentiment
+            :key="detail.ticket_id"
+            :ticket-id="detail.ticket_id"
+            :glpi="glpi"
+            :saved-analysis="detail"
+            read-only
+          />
+        </section>
       </section>
-    </section>
+    </ServiceDeskDialog>
   </section>
 </template>

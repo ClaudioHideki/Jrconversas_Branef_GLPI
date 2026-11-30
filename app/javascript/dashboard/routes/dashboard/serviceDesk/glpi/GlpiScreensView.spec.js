@@ -89,7 +89,7 @@ describe('GLPI operational workspace context', () => {
     wrapper.unmount();
   });
   it.each(['America/Sao_Paulo', undefined])(
-    'identifies the source timezone or explicitly marks it unknown: %s',
+    'omits routine source metadata from the operator header: %s',
     async timezone => {
       API.get.mockImplementation(async (_account, path) =>
         envelope(
@@ -103,7 +103,7 @@ describe('GLPI operational workspace context', () => {
         global: globals(),
       });
       await flushPromises();
-      expect(wrapper.text()).toContain(timezone || 'fuso não informado');
+      expect(wrapper.text()).not.toContain(timezone || 'fuso não informado');
       wrapper.unmount();
     }
   );

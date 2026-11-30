@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Button from 'dashboard/components-next/button/Button.vue';
+import GlpiSync from './GlpiSync.vue';
 import Panel from '../components/ServiceDeskPanel.vue';
 import IntakeConfiguration from '../components/IntakeConfiguration.vue';
 import { useGlpi } from './useGlpi';
@@ -127,6 +128,10 @@ const reconcileCommand = async () => {
     >
       {{ t('JRC_GLPI.saved') }}
     </p>
+    <GlpiSync
+      v-if="configuration && configuration.connection?.enabled"
+      :glpi="glpi"
+    />
     <form
       v-if="configuration"
       class="grid gap-4"

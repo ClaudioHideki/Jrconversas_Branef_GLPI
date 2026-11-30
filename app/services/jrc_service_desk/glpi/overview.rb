@@ -42,6 +42,10 @@ class JrcServiceDesk::Glpi::Overview
       .where(entity_id: query.entity_ids, unit_id: access.context.unit_scope.select(:id), glpi_sync_run_id: run&.id)
     scope = scope.none unless run
     coverage = coverage_for(access, query, run, scope)
+    if query.filters['agent_id'].present? && coverage[:state] == 'complete' &&
+       scope.where("COALESCE(payload->>'actor_scope_available', 'false') != 'true'").exists?
+      coverage[:state] = 'partial'
+    end
     scope = filtered(scope, query)
     observed_at = scope.minimum(:observed_at)&.iso8601
     Selection.new(access: access, query: query, scope: scope, coverage: coverage, observed_at: observed_at)
@@ -87,6 +91,9 @@ class JrcServiceDesk::Glpi::Overview
     end
     scope = scope.where("LEFT(payload->>'opened_at', 10) >= ?", filters['from']) if filters['from'].present?
     scope = scope.where("LEFT(payload->>'opened_at', 10) <= ?", filters['to']) if filters['to'].present?
+    if filters['agent_id'].present?
+      scope = scope.where("payload->'assigned_user_ids' @> ?::jsonb", [JrcServiceDesk::Input.id(filters['agent_id'])].to_json)
+    end
     if query.mine? || !query.access.all_tickets?
       unless scope.where("COALESCE(payload->>'actor_scope_available', 'false') != 'true'").none?
         raise JrcServiceDesk::Glpi::Error.new('projection_filter_unavailable', 422)

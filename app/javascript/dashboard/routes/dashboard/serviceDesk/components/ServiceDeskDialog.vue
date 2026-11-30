@@ -8,6 +8,7 @@ const props = defineProps({
   title: { type: String, required: true },
   busy: Boolean,
   compact: Boolean,
+  wide: Boolean,
 });
 const emit = defineEmits(['close']);
 const { t } = useI18n();
@@ -41,8 +42,8 @@ onBeforeUnmount(() => {
     <dialog
       ref="dialog"
       :aria-label="title"
-      class="m-auto w-[calc(100%-2rem)] max-h-[90vh] overflow-y-auto rounded-2xl border border-n-weak bg-n-background p-0 text-n-slate-12 shadow-xl backdrop:bg-black/50"
-      :class="compact ? 'max-w-lg' : 'max-w-3xl'"
+      class="m-auto w-[calc(100%_-_2rem)] max-h-[90vh] overflow-y-auto rounded-2xl border border-n-weak bg-n-background p-0 text-n-slate-12 shadow-xl backdrop:bg-black/50"
+      :class="wide ? 'max-w-screen-xl' : compact ? 'max-w-lg' : 'max-w-3xl'"
       @cancel.prevent="close"
     >
       <header
@@ -60,7 +61,9 @@ onBeforeUnmount(() => {
           @click="close"
         />
       </header>
-      <div v-if="open" class="p-5"><slot /></div>
+      <div v-if="open" class="p-5">
+        <slot />
+      </div>
     </dialog>
   </Teleport>
 </template>

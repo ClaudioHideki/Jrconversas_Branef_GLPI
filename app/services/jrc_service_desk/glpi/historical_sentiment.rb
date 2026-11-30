@@ -106,16 +106,21 @@ class JrcServiceDesk::Glpi::HistoricalSentiment
       date = timestamp(row.fetch('date_creation', row['date']))
       next unless date >= @from && date < @to
 
-      text = JrcServiceDesk::Glpi::Normalize.text(row['content']).strip
+      text = JrcServiceDesk::Glpi::SentimentEvidence.mask(JrcServiceDesk::Glpi::Normalize.text(row['content']).strip)
       next if text.empty?
 
       { id: "#{row.fetch('source_type')}/#{JrcServiceDesk::Input.id(row.fetch('id'))}",
-        role: role(row['users_id'], actors), content: text.first(CHARACTERS),
+        role: role(row['users_id'], actors), author_id: row['users_id'].to_i.positive? ? row['users_id'].to_i : nil,
+        content: text.first(CHARACTERS),
         occurred_at: date.iso8601, truncated: text.length > CHARACTERS }
     end.sort_by { |row| [row[:occurred_at], row[:id]] }
     return { ticket_id: ticket.fetch('id'), status: 'no_public_text', period: period } if selected.empty?
 
-    analyze_selected(ticket, selected, client: client, &block)
+    assignment = {
+      technician_ids: actors.select { |actor| actor['type'].to_i == 2 }.map { |actor| actor['users_id'].to_i }.select(&:positive?).uniq,
+      group_ids: assigned_groups(query, client, ticket)
+    }
+    analyze_selected(ticket, selected, client: client, assignment: assignment, &block)
   end
 
   private
@@ -170,11 +175,25 @@ class JrcServiceDesk::Glpi::HistoricalSentiment
     { 'field' => field, 'searchtype' => searchtype, 'value' => value, 'link' => link }
   end
 
-  def analyze_selected(ticket, selected, client:)
+  def assigned_groups(query, client, ticket)
+    rows = query.related(access: @access, client: client, kind: 'actor_groups', ticket_id: ticket.fetch('id')).fetch(:items)
+    rows.select { |group| group['type'].to_i == 2 }.map { |group| group['groups_id'].to_i }.select(&:positive?).uniq
+  rescue Pundit::NotAuthorizedError
+    nil
+  rescue JrcServiceDesk::Glpi::Error => e
+    raise unless e.http_status == 403
+
+    nil
+  end
+
+  def analyze_selected(ticket, selected, client:, assignment:)
     rows = selected.last(LIMIT)
     messages = rows.map { |row| row.slice(:id, :role, :content) }
     payload = { account_id: @access.context.account.id, request_id: SecureRandom.uuid,
                 source: { system: 'glpi', resource_type: 'Ticket', resource_id: ticket.fetch('id').to_s }, messages: messages }
+    if ENV['BRANEF_GLPI_RESPONSE_RUBRIC_ACCOUNT_ID'] == payload[:account_id].to_s
+      payload[:rubric] = JrcServiceDesk::Glpi::ResponseQuality::VERSION
+    end
     # Permissions are checked again after source collection and before inference.
     fresh = JrcServiceDesk::Glpi::Access.new(@access.context.to_h).ready!
     raise Pundit::NotAuthorizedError unless fresh.context.capability?(:dashboard_view)
@@ -195,15 +214,21 @@ class JrcServiceDesk::Glpi::HistoricalSentiment
     unless evidence.is_a?(Array) && evidence.all? { |item| item.is_a?(Hash) && references.include?(item['message_id']) }
       raise JrcNico::RuntimeClient::Error, 'invalid_response'
     end
+    rubric = JrcServiceDesk::Glpi::ResponseQuality.evaluate(report['response_quality'], messages) if payload[:rubric]
 
     { ticket_id: ticket.fetch('id'), status: 'analyzed', inferred: true, period: period,
-      source_version: ticket.fetch('date_mod'), analyzed_at: Time.current.iso8601, model: result.fetch('model'), report: report,
+      source_version: ticket.fetch('date_mod'), analyzed_at: Time.current.iso8601, model: result.fetch('model'),
+      report: report.except('response_quality'),
       usage: result.fetch('usage'),
+      assignment: assignment,
+      author_records: JrcServiceDesk::Glpi::SentimentEvidence.author_records(rows),
       source_window: { references: references, digest: Digest::SHA256.hexdigest(messages.to_json),
                        text_records_in_period: selected.size, analyzed_records: rows.size, omitted_records: selected.size - rows.size,
                        truncated_records: rows.count { |row| row[:truncated] }, characters_per_record: CHARACTERS,
                        first_at: rows.first[:occurred_at], last_at: rows.last[:occurred_at] },
-      limitations: 'Inferred sentiment, not a customer satisfaction survey. Public text only; no attachments, audio or private notes.' }
+      limitations: 'Inferred sentiment, not a customer satisfaction survey. Public text only; no attachments, audio or private notes.' }.tap do |analysis|
+      analysis[:quality_rubric] = rubric if rubric
+    end
   end
 
   def timestamp(value)

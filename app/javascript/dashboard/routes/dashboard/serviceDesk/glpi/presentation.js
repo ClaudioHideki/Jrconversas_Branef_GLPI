@@ -37,9 +37,15 @@ export const selectedFilters = query =>
   Object.fromEntries(
     Object.entries(query || {}).filter(
       ([key, value]) =>
-        ['entity_id', 'search', 'status', 'priority', 'from', 'to'].includes(
-          key
-        ) &&
+        [
+          'entity_id',
+          'agent_id',
+          'search',
+          'status',
+          'priority',
+          'from',
+          'to',
+        ].includes(key) &&
         ['string', 'number'].includes(typeof value) &&
         String(value) !== ''
     )

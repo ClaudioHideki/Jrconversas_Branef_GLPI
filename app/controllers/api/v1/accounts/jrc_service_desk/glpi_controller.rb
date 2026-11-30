@@ -324,7 +324,7 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
 
   def sentiment_candidates
     permit!(:report?)
-    values = ::JrcServiceDesk::Input.attributes(request.query_parameters, %w[from to entity_id status priority search page per_page])
+    values = ::JrcServiceDesk::Input.attributes(request.query_parameters, %w[from to entity_id agent_id status priority search page per_page])
     analysis = ::JrcServiceDesk::Glpi::HistoricalSentiment.new(access: access, from: values.fetch('from'), to: values.fetch('to'))
     result = if values.key?('page')
                analysis.candidate_page(filters: values.except('from', 'to'))
@@ -348,7 +348,7 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
 
   def prepare_sentiment_batch
     permit!(:report?)
-    values = ::JrcServiceDesk::Input.attributes(request.request_parameters, %w[from to entity_id status priority search])
+    values = ::JrcServiceDesk::Input.attributes(request.request_parameters, %w[from to entity_id agent_id status priority search])
     batch = sentiment_batch.prepare(access: access, values: values)
     render json: envelope.merge(batch: batch.receipt), status: :accepted
   end

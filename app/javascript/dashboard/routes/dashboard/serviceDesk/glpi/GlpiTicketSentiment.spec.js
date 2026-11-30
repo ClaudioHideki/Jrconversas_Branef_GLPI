@@ -146,8 +146,8 @@ describe('GLPI ticket text sentiment in the existing Service Desk', () => {
     await flushPromises();
     expect(wrapper.text()).toContain(messages.JRC_GLPI.sentiment.partial);
     expect(wrapper.text()).toContain('ITILFollowup/22');
-    expect(wrapper.text()).toContain('Entrada: 12; saída: 9; total: 21.');
-    expect(wrapper.text()).toContain('Evidência insuficiente');
+    expect(wrapper.text()).not.toContain('Entrada: 12; saída: 9; total: 21.');
+    expect(wrapper.text()).toContain('Não foi possível avaliar');
     expect(wrapper.text()).not.toContain('estimado');
     const result = wrapper.get('[data-testid="glpi-sentiment-result"]');
     const sectionButton = label =>
@@ -156,12 +156,12 @@ describe('GLPI ticket text sentiment in the existing Service Desk', () => {
       .findAll('li')
       .find(item => item.text().includes('ITILFollowup/22'));
     expect(evidence.isVisible()).toBe(false);
-    await sectionButton('Evidências do GLPI').trigger('click');
+    await sectionButton('Registros do chamado').trigger('click');
     expect(evidence.isVisible()).toBe(true);
-    expect(sectionButton('Evidências do GLPI').attributes('aria-pressed')).toBe(
-      'true'
-    );
-    await sectionButton('Nota e cobertura').trigger('click');
+    expect(
+      sectionButton('Registros do chamado').attributes('aria-pressed')
+    ).toBe('true');
+    await sectionButton('Nota e critérios').trigger('click');
     expect(evidence.isVisible()).toBe(false);
     state.errors['sentiment:101'] = { code: 'provider_rate_limited' };
     delete state.data['sentiment:101'];

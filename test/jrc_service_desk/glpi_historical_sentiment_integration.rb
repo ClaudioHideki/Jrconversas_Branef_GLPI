@@ -4,6 +4,27 @@ require_relative 'glpi_test_helper'
 require_relative 'glpi_source_fixture'
 require 'minitest/mock'
 
+class GlpiResponseQualityTest < Minitest::Test
+  def test_weighted_response_grade_and_partial_evidence
+    rubric = JrcServiceDesk::Glpi::ResponseQuality
+    response = { 'percent' => 100, 'message_id' => 'ITILFollowup/12', 'observation' => 'Resposta registrada' }
+    assessments = rubric::WEIGHTS.transform_values { response.dup }
+    messages = [{ id: 'ITILFollowup/12', role: 'operator' }, { id: 'Ticket/12', role: 'customer' }]
+    assert_equal [60.0, 100, 'excellent'], rubric.evaluate(assessments, messages).values_at(:points, :score, :classification)
+
+    assessments['understanding']['percent'] = 50
+    assessments['courtesy']['percent'] = 50
+    assessments['writing']['percent'] = 50
+    assert_equal [42.5, 71, 'regular'], rubric.evaluate(assessments, messages).values_at(:points, :score, :classification)
+
+    assessments['courtesy'] = response.merge('percent' => nil, 'message_id' => nil)
+    assert_nil rubric.evaluate(assessments, messages)[:score]
+
+    assessments['courtesy'] = response.merge('message_id' => 'Ticket/12')
+    assert_raises(JrcNico::RuntimeClient::Error) { rubric.evaluate(assessments, messages) }
+  end
+end
+
 class GlpiSentimentTimeoutTest < Minitest::Test
   def test_only_the_exact_sentiment_post_has_the_inference_budget
     refute(Rails.application.middleware.any? { |entry| entry.klass == JrcGlpiSentimentTimeout })
@@ -135,7 +156,9 @@ class GlpiHistoricalSentimentTest < GlpiIntegrationTest
   end
 
   def test_public_period_projection_preserves_real_qualified_ids_and_excludes_private_notes_even_for_admin
-    @source.interactions << @source.interactions.first.merge('id' => 104, 'users_id' => 900, 'content' => 'Technical response')
+    @source.interactions << @source.interactions.first.merge(
+      'id' => 104, 'users_id' => 900, 'content' => 'Technical response: teste@example.invalid, 11222333000181 e (11) 99999-0000.'
+    )
     @source.interactions << @source.interactions.first.except('is_private').merge('id' => 105, 'content' => 'Unconfirmed visibility')
     payloads = []
     client = Object.new
@@ -149,9 +172,12 @@ class GlpiHistoricalSentimentTest < GlpiIntegrationTest
       JrcNico::RuntimeClient.stub(:new, client) { @analysis.analyze(client: @source, ticket_id: 101) }
     end
     assert_equal [{ id: 'ITILFollowup/101', role: 'customer', content: 'Obrigado' },
-                  { id: 'ITILFollowup/104', role: 'unknown', content: 'Technical response' }], payloads.first.fetch(:messages)
+                  { id: 'ITILFollowup/104', role: 'unknown',
+                    content: 'Technical response: [e-mail], [documento] e [telefone].' }], payloads.first.fetch(:messages)
     assert_equal({ system: 'glpi', resource_type: 'Ticket', resource_id: '101' }, payloads.first.fetch(:source))
     assert_equal ['ITILFollowup/101', 'ITILFollowup/104'], result.fetch(:source_window).fetch(:references)
+    assert_equal [[77, 'customer'], [900, 'unknown']], result.fetch(:author_records).pluck(:author_id, :role)
+    refute(result.fetch(:author_records).any? { |record| record.key?(:content) })
     assert result.fetch(:inferred)
     assert_equal 21, result.fetch(:usage).fetch('total_tokens')
     assert_empty @source.writes

@@ -52,6 +52,27 @@ const resource = { request_id: input.request_id, account_id: 1,
   source: { system: 'helpdesk', resource_type: 'Ticket', resource_id: '45' },
   messages: [{ id: 'Ticket/45', role: 'customer', content: 'Obrigado' },
     { id: 'ITILFollowup/45', role: 'operator', content: 'Resolvido' }] };
+
+test('Branef scores use only evidenced public operator responses', () => {
+  const branef = { ...resource, source: { ...resource.source, system: 'glpi' }, rubric: 'branef_response_v1' } as const;
+  const item = { percent: 75, message_id: 'ITILFollowup/45', observation: 'Próximo passo incompleto' };
+  const response_quality = {
+    understanding: item, courtesy: item, clarity: item, writing: item,
+    follow_through: { percent: null, message_id: null, observation: 'Retorno sem evidência' },
+  };
+  const result = { ...report, evidence: [{ message_id: 'Ticket/45', observation: 'Pedido registrado' }], response_quality };
+  assert.deepEqual(validateSentimentReport(result, validateSentimentInput(branef)), result);
+  assert.throws(() => validateSentimentReport(result, validateSentimentInput(resource)));
+  assert.throws(() => validateSentimentInput({ ...resource, rubric: 'branef_response_v1' }));
+  for (const invalid of [
+    { ...item, message_id: 'Ticket/45' },
+    { ...item, message_id: 'ITILFollowup/46' },
+    { ...item, percent: 80 },
+    { ...item, percent: null },
+  ]) {
+    assert.throws(() => validateSentimentReport({ ...result, response_quality: { ...response_quality, courtesy: invalid } }, branef));
+  }
+});
 test('resource history preserves qualified source identifiers and rejects mixed contracts', () => {
   assert.deepEqual(validateSentimentInput(resource), resource);
   for (const invalid of [

@@ -14,6 +14,211 @@ const labels = {
   insufficient_data: 'Evidência insuficiente',
 };
 const label = value => labels[value] || 'Evidência insuficiente';
+const authorRoles = {
+  customer: 'Solicitante',
+  operator: 'Atendente identificado',
+  unknown: 'Papel não confirmado',
+};
+
+export const criterionLabels = {
+  understanding: 'Entendimento do pedido',
+  courtesy: 'Cordialidade',
+  clarity: 'Linguagem clara',
+  writing: 'Escrita correta',
+  follow_through: 'Retorno e condução',
+};
+export const classificationLabels = {
+  excellent: 'Excelente',
+  good: 'Bom',
+  regular: 'Regular',
+  poor: 'Ruim',
+  terrible: 'Péssimo',
+};
+export const responseScore = row =>
+  row.quality_rubric ? row.quality_rubric.score : row.report?.quality_score;
+
+export function summarizeTechnicians(entries) {
+  const groups = new Map();
+  entries
+    .filter(row => row.status === 'analyzed')
+    .forEach(row => {
+      const ids = row.assignment?.group_ids;
+      const queue = Array.isArray(ids)
+        ? [...new Set(ids)]
+            .sort()
+            .map(id => 'Fila #' + id)
+            .join(' / ') || 'Sem fila atribuída'
+        : 'Fila não identificada';
+      const byAuthor = new Map();
+      (row.author_records || []).forEach(record => {
+        if (
+          record.role !== 'operator' ||
+          !record.author_id ||
+          !/^ITIL(?:Followup|Solution)\//.test(record.id)
+        )
+          return;
+        const records = byAuthor.get(record.author_id) || [];
+        records.push(record);
+        byAuthor.set(record.author_id, records);
+      });
+      if (!byAuthor.size) byAuthor.set(null, []);
+      byAuthor.forEach((records, authorId) => {
+        const key = JSON.stringify([queue, authorId]);
+        const item = groups.get(key) || {
+          key,
+          queue,
+          author: authorId
+            ? 'Autor GLPI #' + authorId
+            : 'Autor não identificado',
+          responded: 0,
+          unidentified: 0,
+          courtesyPoints: 0,
+          courtesyCount: 0,
+          writingPoints: 0,
+          writingCount: 0,
+          alerts: 0,
+        };
+        if (authorId) item.responded += 1;
+        else item.unidentified += 1;
+        const criteria = row.quality_rubric?.criteria;
+        ['courtesy', 'writing'].forEach(criterion => {
+          const assessment = criteria?.[criterion];
+          if (
+            assessment?.points != null &&
+            records.some(record => record.id === assessment.message_id)
+          ) {
+            item[criterion + 'Points'] += assessment.points;
+            item[criterion + 'Count'] += 1;
+          }
+        });
+        if (row.supervision_alert ?? Boolean(row.report?.risks?.length))
+          item.alerts += 1;
+        groups.set(key, item);
+      });
+    });
+  return [...groups.values()].sort(
+    (a, b) => a.queue.localeCompare(b.queue) || b.responded - a.responded
+  );
+}
+
+export const criterionAverage = (row, key) =>
+  row[key + 'Count']
+    ? (row[key + 'Points'] / row[key + 'Count']).toFixed(1) +
+      '/10 (' +
+      row[key + 'Count'] +
+      ')'
+    : 'Não foi possível avaliar';
+
+function rubricHtml(rubric) {
+  if (!rubric) return '';
+  return (
+    '<h3>Critérios da resposta</h3><ul>' +
+    Object.entries(criterionLabels)
+      .map(([key, name]) => {
+        const item = rubric.criteria?.[key];
+        if (!item) return '';
+        const points =
+          item.points == null
+            ? 'Não foi possível avaliar'
+            : item.points + '/' + item.maximum;
+        return (
+          '<li>' +
+          escape(
+            name +
+              ' · ' +
+              points +
+              [item.message_id, item.observation]
+                .filter(Boolean)
+                .map(value => ' · ' + value)
+                .join('')
+          ) +
+          '</li>'
+        );
+      })
+      .join('') +
+    '</ul>'
+  );
+}
+
+function consolidatedHtml(entries) {
+  const rows = summarizeTechnicians(entries);
+  if (!rows.length) return '';
+  return (
+    '<section><h2>Consolidado por técnico e fila</h2>' +
+    '<p>Um chamado conta uma vez por autor identificado. Os alertas pertencem ao chamado. Entre parênteses, o número de critérios avaliados para cada autor.</p>' +
+    '<table style="width:100%;text-align:left;border-spacing:10px"><thead><tr>' +
+    [
+      'Fila',
+      'Autor da resposta',
+      'Respondidos',
+      'Sem autoria confirmada',
+      'Cordialidade',
+      'Escrita',
+      'Com alerta',
+    ]
+      .map(labelText => '<th scope="col">' + labelText + '</th>')
+      .join('') +
+    '</tr></thead><tbody>' +
+    rows
+      .map(
+        row =>
+          '<tr>' +
+          [
+            row.queue,
+            row.author,
+            row.responded,
+            row.unidentified,
+            criterionAverage(row, 'courtesy'),
+            criterionAverage(row, 'writing'),
+            row.alerts,
+          ]
+            .map(value => '<td>' + escape(value) + '</td>')
+            .join('') +
+          '</tr>'
+      )
+      .join('') +
+    '</tbody></table></section>'
+  );
+}
+
+function authorshipHtml(row) {
+  if (!row.author_records?.length) return '';
+
+  const assignmentLabel = (ids, emptyLabel) =>
+    Array.isArray(ids) ? ids.join(', ') || emptyLabel : 'Indisponível';
+  const records = row.author_records.map(record => {
+    const author = record.author_id
+      ? 'Autor GLPI #' + record.author_id
+      : 'Autor não identificado';
+    return (
+      '<li>' +
+      escape(
+        [
+          record.id,
+          author,
+          authorRoles[record.role] || authorRoles.unknown,
+          record.courtesy_signal && 'Sinal de cordialidade no trecho',
+          record.writing_review && 'Revisar pontuação ou espaçamento',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      ) +
+      '</li>'
+    );
+  });
+  return (
+    '<h3>Autoria e atribuição no GLPI</h3><dl><dt>Técnicos atribuídos</dt><dd>' +
+    escape(
+      assignmentLabel(row.assignment?.technician_ids, 'Sem técnico atribuído')
+    ) +
+    '</dd><dt>Grupos atribuídos</dt><dd>' +
+    escape(assignmentLabel(row.assignment?.group_ids, 'Sem grupo atribuído')) +
+    '</dd></dl><ul>' +
+    records.join('') +
+    '</ul>'
+  );
+}
+
 export function countAnalysisResults(entries) {
   return {
     analyzed: entries.filter(row => row.status === 'analyzed').length,
@@ -54,8 +259,22 @@ export function analysisReportHtml(
             label(r.customer_sentiment) +
             '</dd><dt>Atendente</dt><dd>' +
             label(r.agent_sentiment) +
-            '</dd><dt>Qualidade</dt><dd>' +
-            escape(r.quality_score ?? 'Evidência insuficiente') +
+            '</dd><dt>' +
+            (row.quality_rubric ? 'Nota da resposta' : 'Qualidade') +
+            '</dt><dd>' +
+            escape(
+              responseScore(row) == null
+                ? 'Não foi possível avaliar'
+                : responseScore(row) + '/100'
+            ) +
+            (row.quality_rubric?.points == null
+              ? ''
+              : escape(
+                  ' · ' +
+                    row.quality_rubric.points +
+                    '/60 · ' +
+                    classificationLabels[row.quality_rubric.classification]
+                )) +
             '</dd><dt>Modelo</dt><dd>' +
             escape(row.model) +
             '</dd><dt>Analisado em</dt><dd>' +
@@ -96,7 +315,10 @@ export function analysisReportHtml(
                   '</li>'
               )
               .join('') +
-            '</ul><p>' +
+            '</ul>' +
+            rubricHtml(row.quality_rubric) +
+            authorshipHtml(row) +
+            '<p>' +
             escape(r.limitations) +
             '</p>') +
         '</section>'
@@ -132,7 +354,8 @@ export function analysisReportHtml(
           : '') +
         '</p>'
       : '') +
-    '<p>Análise inferida dos textos públicos disponíveis. Não equivale a uma pesquisa respondida pelo cliente. Áudio, anexos e notas privadas não são analisados. A cobertura e os tokens são apresentados por chamado.</p>' +
+    '<p>Análise inferida dos textos públicos disponíveis.</p>' +
+    (batch ? consolidatedHtml(entries) : '') +
     sections +
     '</html>'
   );
@@ -159,6 +382,8 @@ export function analysisReportCsv(entries) {
     'Tokens entrada',
     'Tokens saída',
     'Tokens total',
+    'Pontos da resposta (até 60)',
+    'Classificação da resposta',
   ];
   return (
     '\uFEFF' +
@@ -172,7 +397,7 @@ export function analysisReportCsv(entries) {
           x.status,
           x.report ? label(x.report.customer_sentiment) : '',
           x.report ? label(x.report.agent_sentiment) : '',
-          x.report?.quality_score,
+          responseScore(x),
           x.report?.summary || x.error,
           x.model,
           x.analyzed_at,
@@ -182,6 +407,8 @@ export function analysisReportCsv(entries) {
           x.usage?.input_tokens,
           x.usage?.output_tokens,
           x.usage?.total_tokens,
+          x.quality_rubric?.points,
+          classificationLabels[x.quality_rubric?.classification],
         ]),
     ]
       .map(row => row.map(cell).join(';'))

@@ -200,13 +200,6 @@ const create = () =>
           >
             {{ detail.ticket.description }}
           </p>
-          <p class="text-xs text-n-slate-11">
-            {{
-              t('JRC_GLPI.workspace.source_revision', {
-                version: detail.source_version || detail.ticket.date_mod,
-              })
-            }}
-          </p>
           <p class="text-sm">
             {{
               t('JRC_GLPI.workspace.deadline_value', {

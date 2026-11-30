@@ -125,6 +125,7 @@ describe('selected ticket actions', () => {
           }),
         ],
         stubs: {
+          teleport: true,
           GlpiFilters: true,
           GlpiTicketSentiment: true,
           GlpiCoverage: true,
@@ -168,7 +169,7 @@ describe('selected ticket actions', () => {
     await wrapper.get('input[type="checkbox"]').setValue(true);
     await wrapper
       .findAll('button')
-      .find(b => b.text() === 'Analisar selecionados (2)')
+      .find(b => b.text() === 'Analisar chamados (2)')
       .trigger('click');
     await flushPromises();
     expect(
@@ -177,7 +178,8 @@ describe('selected ticket actions', () => {
       ['3', '22', { scope: 'ticket' }],
       ['3', '11', { scope: 'ticket' }],
     ]);
-    const report = wrapper.get('[data-testid="analysis-report-list"]').text();
+    const dialog = wrapper.get('dialog');
+    const report = dialog.get('[data-testid="analysis-report-list"]').text();
     expect(report.indexOf('#11')).toBeLessThan(report.indexOf('#22'));
     wrapper.unmount();
   });
@@ -193,7 +195,7 @@ describe('selected ticket actions', () => {
     await wrapper.get('input[type="checkbox"]').setValue(true);
     await wrapper
       .findAll('button')
-      .find(b => b.text() === 'Analisar selecionados (2)')
+      .find(b => b.text() === 'Analisar chamados (2)')
       .trigger('click');
     state.context = { entities: [] };
     await flushPromises();

@@ -51,7 +51,7 @@
     },
     "history_denied": "Este histórico está indisponível para a conexão atual.",
     "empty_history": "Nenhum registro retornado nesta consulta.",
-    "visible_total": "{count} chamados no escopo consultado",
+    "visible_total": "{count} chamados",
     "empty": "Nenhum chamado encontrado com esses filtros.",
     "unclassified": "Classificação pendente",
     "no_deadline": "Sem prazo informado",
@@ -466,6 +466,7 @@
       "clear": "Limpar filtros",
       "applied": "Filtros aplicados",
       "remove": "Remover {filter}",
+      "partial_list": "Alguns resultados podem estar indisponíveis.",
       "collection": "Coleta da origem · administração",
       "error_details": "Detalhes · {count} operação(ões)",
       "right_missing": "O perfil técnico do GLPI não tem a permissão necessária para esta consulta.",
@@ -506,6 +507,9 @@
       "customer": "Sentimento do cliente",
       "operator": "Sentimento do atendente",
       "score": "Qualidade do atendimento (0–100)",
+      "response_score": "Nota da resposta",
+      "previous_score": "Nota anterior",
+      "not_evaluated": "Não foi possível avaliar",
       "unavailable": "Evidência insuficiente",
       "model": "Modelo utilizado",
       "period": "Janela analisada (fim não incluído)",
@@ -522,21 +526,36 @@
       "result_sections": "Seções do resultado do chamado",
       "sections": {
         "summary": "Resumo",
-        "quality": "Nota e cobertura",
+        "quality": "Nota e critérios",
         "audit": "Pontos de atenção",
-        "evidence": "Evidências do GLPI"
+        "evidence": "Registros do chamado"
       },
       "score_value": "{score}/100",
+      "rubric_points": "{points}/{maximum} · {classification}",
       "score_basis": "A nota é uma avaliação da IA com base no texto público disponível. A análise destaca as limitações da amostra abaixo.",
       "no_findings": "Nenhum ponto registrado nesta análise.",
       "evidence_source": "Referências e observações sobre a descrição, os acompanhamentos públicos ou a solução do chamado.",
       "no_evidence": "A análise não retornou referências a registros do GLPI.",
+      "authorship": "Autoria e atribuição no GLPI",
+      "assigned_technicians": "Técnicos atribuídos (IDs GLPI)",
+      "assigned_groups": "Grupos atribuídos (IDs GLPI)",
+      "no_assigned_technicians": "Sem técnico atribuído",
+      "no_assigned_groups": "Sem grupo atribuído",
+      "author_id": "Autor GLPI #{id}",
+      "author_unknown": "Autor não identificado",
+      "courtesy_signal": "Sinal de cordialidade no trecho",
+      "writing_review": "Revisar pontuação ou espaçamento",
+      "author_roles": {
+        "customer": "Solicitante",
+        "operator": "Atendente identificado",
+        "unknown": "Papel não confirmado"
+      },
       "labels": {
         "positive": "Positivo",
         "neutral": "Neutro",
         "negative": "Negativo",
         "mixed": "Misto",
-        "insufficient_data": "Evidência insuficiente"
+        "insufficient_data": "Não foi possível avaliar"
       },
       "scope_ticket": "Analisa a descrição, os acompanhamentos públicos e a solução deste chamado usando a IA configurada na conta. A cobertura e os limites aparecem no resultado."
     },
@@ -545,7 +564,7 @@
       "scope": "Busque por número, título ou período. O lote usa os textos públicos do período escolhido. A análise individual considera o chamado inteiro.",
       "select": "Selecionar chamado",
       "open": "Abrir chamado",
-      "analyze_selected": "Analisar selecionados ({count})",
+      "analyze_selected": "Analisar chamados ({count})",
       "select_page": "Selecionar chamados desta página",
       "select_number": "Selecionar chamado #{id}",
       "stop": "Parar após o chamado atual",
@@ -565,7 +584,21 @@
       "batch_heading": "Análise em lote",
       "analyze_all": "Analisar todos do filtro ({count})",
       "batch_report": "Relatório geral do lote",
-      "batch_coverage": "A análise de todo o filtro fica disponível quando a coleta do GLPI estiver completa.",
+      "technicians": {
+        "open": "Por técnico e fila",
+        "title": "Consolidado por técnico e fila",
+        "close": "Fechar consolidado",
+        "explanation": "Um chamado conta uma vez por autor identificado. Os alertas pertencem ao chamado.",
+        "queue": "Fila",
+        "author": "Autor da resposta",
+        "responded": "Respondidos",
+        "unidentified": "Sem autoria confirmada",
+        "courtesy": "Cordialidade",
+        "writing": "Escrita",
+        "alerts": "Com alerta",
+        "empty": "Nenhum chamado analisado neste lote."
+      },
+      "batch_coverage": "Lista incompleta. Atualize a consulta para analisar todos os chamados.",
       "batch_number": "Lote #{id} · {state}",
       "batch_period": "Textos de {from} até {to} (exclusivo)",
       "batch_error": "A operação do lote encontrou um problema ({code}).",
@@ -583,7 +616,12 @@
         "cancelling": "Encerrando",
         "cancelled": "Interrompido",
         "complete": "Processado"
-      }
+      },
+      "analyze_action": "Analisar chamados",
+      "report_heading": "Relatório de análise",
+      "filters_button": "Filtros",
+      "agent_filter": "Agente atribuído",
+      "ticket_column": "Chamado"
     }
   }
 }
