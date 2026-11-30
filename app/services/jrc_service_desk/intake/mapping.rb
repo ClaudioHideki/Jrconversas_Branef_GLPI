@@ -100,7 +100,7 @@ class JrcServiceDesk::Intake::Mapping
     raise JrcServiceDesk::Glpi::Error.new('intake_planned_origin_invalid', 422) unless creation_attributes? && route['request_type_id'] && status == 3
 
     origin = validate_request_type!(client)
-    raise JrcServiceDesk::Glpi::Error.new('intake_planned_origin_invalid', 422) unless origin['name'].to_s.strip.casecmp?('WhatsApp')
+    raise JrcServiceDesk::Glpi::Error.new('intake_planned_origin_invalid', 422) unless JrcServiceDesk::Glpi::Normalize.whatsapp_origin?(origin['name'])
 
     filters = { 'entity_id' => route.fetch('entity_id'), 'category_id' => route.fetch('category_id'),
                 'type' => input['reason'] == 'bug' ? 1 : 2 }

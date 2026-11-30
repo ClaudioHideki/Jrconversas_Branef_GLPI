@@ -144,7 +144,7 @@ class JrcServiceDesk::Glpi::Execute
         origin = client.get("RequestType/#{payload['requesttypes_id']}")
         verify_id!(origin, payload['requesttypes_id'])
         raise Pundit::NotAuthorizedError if [1, '1', true].include?(origin['is_deleted'])
-        if command.template_policy&.fetch('planned_intake_status', false) && !origin['name'].to_s.strip.casecmp?('WhatsApp')
+        if command.template_policy&.fetch('planned_intake_status', false) && !JrcServiceDesk::Glpi::Normalize.whatsapp_origin?(origin['name'])
           raise JrcServiceDesk::Glpi::Error.new('intake_planned_origin_invalid', 422)
         end
       end

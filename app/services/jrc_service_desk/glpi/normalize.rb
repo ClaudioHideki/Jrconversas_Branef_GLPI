@@ -12,6 +12,10 @@ module JrcServiceDesk::Glpi::Normalize
     ActionView::Base.full_sanitizer.sanitize(CGI.unescapeHTML(value.to_s))
   end
 
+  def self.whatsapp_origin?(name)
+    name.to_s.strip.match?(/\A(?:📱\uFE0F?[[:space:]]*)?WhatsApp\z/i)
+  end
+
   def self.search(row)
     FIELDS.to_h { |key, name| [name, row[key].is_a?(String) ? text(row[key]) : row[key]] }.merge('source' => 'glpi')
   end

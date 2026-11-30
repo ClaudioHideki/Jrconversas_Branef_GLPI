@@ -8,6 +8,7 @@ module IntakeHandoffRecoveryCases
   def test_explicit_recovery_uses_the_authenticated_operator_and_creates_only_once
     demand, actor = rejected_handoff
     original_source = demand.source_context.deep_dup
+    @remote.rows.fetch('RequestType/8')['name'] = '📱 WhatsApp'
     @conversation.update!(status: :resolved)
     enable_empty_remote_search
     JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
@@ -96,7 +97,7 @@ module IntakeHandoffRecoveryCases
 
   def test_recovery_of_another_request_origin_keeps_its_existing_policy
     demand, actor = rejected_handoff
-    @remote.rows.fetch('RequestType/8')['name'] = 'Portal'
+    @remote.rows.fetch('RequestType/8')['name'] = 'Portal WhatsApp'
     error = JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
       assert_raises(JrcServiceDesk::Glpi::Error) { recover(demand, actor) }
     end
