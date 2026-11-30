@@ -424,6 +424,7 @@ jobs:
           app/javascript/dashboard/routes/dashboard/crm/views/orders
 
       - name: Lint da integracao GLPI
+        if: inputs.component == 'app'
         run: >-
           pnpm exec eslint
           app/javascript/dashboard/api/serviceDeskGlpi.js

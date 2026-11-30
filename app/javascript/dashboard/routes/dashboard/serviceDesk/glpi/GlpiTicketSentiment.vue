@@ -40,10 +40,19 @@ const analysis = computed(() => {
 });
 const report = computed(() => analysis.value?.report);
 const rubric = computed(() => analysis.value?.quality_rubric);
-const assignmentLabel = (ids, emptyLabel) =>
-  Array.isArray(ids)
-    ? ids.join(', ') || t(`JRC_GLPI.sentiment.${emptyLabel}`)
-    : t('JRC_GLPI.sentiment.unavailable');
+const assignmentLabel = (ids, name, emptyLabel) => {
+  if (!Array.isArray(ids)) return t('JRC_GLPI.sentiment.unavailable');
+  if (!ids.length) return t(`JRC_GLPI.sentiment.${emptyLabel}`);
+  const numbers = ids.join(', ');
+  return typeof name === 'string' && name.trim()
+    ? `${name} (${numbers})`
+    : numbers;
+};
+const authorLabel = record => {
+  if (!record.author_id) return t('JRC_GLPI.sentiment.author_unknown');
+  const id = t('JRC_GLPI.sentiment.author_id', { id: record.author_id });
+  return record.author_name ? `${record.author_name} (${id})` : id;
+};
 const score = computed(() =>
   responseScore(analysis.value || {}) == null
     ? t('JRC_GLPI.sentiment.not_evaluated')
@@ -56,7 +65,9 @@ const section = ref('summary');
 watch(analysis, () => {
   section.value = 'summary';
 });
-const error = computed(() => props.glpi.state.errors[key.value]);
+const error = computed(
+  () => !props.readOnly && props.glpi.state.errors[key.value]
+);
 const period = computed(() =>
   props.wholeTicket
     ? { scope: 'ticket' }
@@ -97,6 +108,19 @@ const download = () => {
   URL.revokeObjectURL(url);
 };
 const time = value => formatGlpiDate(value, analysis.value?.period?.timezone);
+const ticketDates = computed(() => {
+  const metadata = analysis.value?.ticket_metadata || {};
+  return [
+    ['date', t('JRC_GLPI.opened_at')],
+    ['date_mod', t('JRC_GLPI.fields.date_mod')],
+    ['time_to_own', t('JRC_GLPI.sentiment.assignment_deadline')],
+    ['time_to_resolve', t('JRC_GLPI.solution_deadline')],
+    ['solvedate', t('JRC_GLPI.sentiment.solved_at')],
+    ['closedate', t('JRC_GLPI.sentiment.closed_at')],
+  ]
+    .filter(([field]) => metadata[field])
+    .map(([field, title]) => [title, time(metadata[field])]);
+});
 </script>
 
 <template>
@@ -185,6 +209,7 @@ const time = value => formatGlpiDate(value, analysis.value?.period?.timezone);
           {{ t('JRC_GLPI.sentiment.result_title', { id: ticketId }) }}
         </h4>
         <Button
+          v-if="!readOnly"
           :label="t('JRC_GLPI.sentiment.download')"
           variant="outline"
           @click="download"
@@ -237,6 +262,18 @@ const time = value => formatGlpiDate(value, analysis.value?.period?.timezone);
           </div>
         </dl>
         <p class="whitespace-pre-wrap text-sm">{{ report.summary }}</p>
+        <dl
+          v-if="ticketDates.length"
+          class="grid gap-2 text-sm sm:grid-cols-3"
+        >
+          <div
+            v-for="[title, value] in ticketDates"
+            :key="title"
+          >
+            <dt class="text-n-slate-11">{{ title }}</dt>
+            <dd>{{ value }}</dd>
+          </div>
+        </dl>
       </div>
       <div
         v-show="section === 'quality'"
@@ -336,6 +373,43 @@ const time = value => formatGlpiDate(value, analysis.value?.period?.timezone);
         v-show="section === 'evidence'"
         class="grid gap-2"
       >
+        <h4 class="text-sm font-semibold">
+          {{ t('JRC_GLPI.sentiment.conversation') }}
+        </h4>
+        <ol
+          v-if="analysis.conversation?.length"
+          data-testid="glpi-analysis-conversation"
+          class="grid gap-2 text-sm"
+        >
+          <li
+            v-for="record in analysis.conversation"
+            :key="record.id"
+            class="rounded-xl border border-n-weak p-3"
+          >
+            <p class="font-semibold">
+              {{ record.id }} · {{ time(record.occurred_at) }}
+            </p>
+            <p class="text-n-slate-11">
+              {{ authorLabel(record) }}
+              · {{ t(`JRC_GLPI.sentiment.author_roles.${record.role}`) }}
+            </p>
+            <p class="mt-2 whitespace-pre-wrap break-words">
+              {{ record.content }}
+            </p>
+            <p
+              v-if="record.truncated"
+              class="text-xs text-n-slate-11"
+            >
+              {{ t('JRC_GLPI.sentiment.truncated_excerpt') }}
+            </p>
+          </li>
+        </ol>
+        <p
+          v-else
+          class="text-sm text-n-slate-11"
+        >
+          {{ t('JRC_GLPI.sentiment.transcript_unavailable') }}
+        </p>
         <p class="text-sm">
           {{ t('JRC_GLPI.sentiment.evidence_source') }}
         </p>
@@ -361,7 +435,7 @@ const time = value => formatGlpiDate(value, analysis.value?.period?.timezone);
           {{ t('JRC_GLPI.sentiment.no_evidence') }}
         </p>
         <div
-          v-if="analysis.author_records?.length"
+          v-if="analysis.assignment || analysis.author_records?.length"
           class="grid gap-2 border-t border-n-weak pt-3"
         >
           <h4 class="text-sm font-semibold">
@@ -373,6 +447,7 @@ const time = value => formatGlpiDate(value, analysis.value?.period?.timezone);
               {{
                 assignmentLabel(
                   analysis.assignment?.technician_ids,
+                  analysis.ticket_metadata?.technician,
                   'no_assigned_technicians'
                 )
               }}
@@ -382,6 +457,7 @@ const time = value => formatGlpiDate(value, analysis.value?.period?.timezone);
               {{
                 assignmentLabel(
                   analysis.assignment?.group_ids,
+                  analysis.ticket_metadata?.group,
                   'no_assigned_groups'
                 )
               }}
@@ -397,13 +473,7 @@ const time = value => formatGlpiDate(value, analysis.value?.period?.timezone);
                 {{ record.id }} · {{ time(record.occurred_at) }}
               </p>
               <p>
-                {{
-                  record.author_id
-                    ? t('JRC_GLPI.sentiment.author_id', {
-                        id: record.author_id,
-                      })
-                    : t('JRC_GLPI.sentiment.author_unknown')
-                }}
+                {{ authorLabel(record) }}
                 · {{ t(`JRC_GLPI.sentiment.author_roles.${record.role}`) }}
               </p>
               <p v-if="record.courtesy_signal">

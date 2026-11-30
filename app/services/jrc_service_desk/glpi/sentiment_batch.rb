@@ -64,6 +64,7 @@ class JrcServiceDesk::Glpi::SentimentBatch
   # The consolidated view uses the current authorized projection and excludes
   # free text. Full analysis is disclosed only after a live GLPI read.
   def rows(batch:, access:, page:)
+    authorize!(access, batch)
     page = JrcServiceDesk::Input.id(page)
     raise ArgumentError unless page <= 100_000
 
@@ -74,23 +75,27 @@ class JrcServiceDesk::Glpi::SentimentBatch
                .arel.exists
     )
     items = scope.order(:remote_id).offset((page - 1) * 100).limit(100).to_a
-    titles = snapshots.where(remote_id: items.map(&:remote_id)).pluck(:remote_id, Arel.sql("payload->>'title'")).to_h
-    { items: items.map { |item| summary(item, titles[item.remote_id]) }, page: page, total: scope.count, per_page: 100 }
+    fields = JrcServiceDesk::Glpi::HistoricalSentiment::TICKET_FIELDS + %w[title technician group]
+    columns = fields.map { |key| "'#{key}', payload->'#{key}'" }
+    select_metadata = Arel.sql("jsonb_strip_nulls(jsonb_build_object(#{columns.join(', ')}))")
+    metadata = snapshots.where(remote_id: items.map(&:remote_id)).pluck(:remote_id, :entity_id, select_metadata)
+                        .to_h { |remote_id, entity, payload| [[remote_id, entity], payload] }
+    visible = items.select { |item| metadata.key?([item.remote_id, item.entity_id]) }
+    ids = visible.flat_map do |item|
+      operators = Array(item.result&.fetch('author_records', nil)).select { |row| row['role'] == 'operator' }
+      operators.pluck('author_id') + Array(item.result&.dig('assignment', 'technician_ids'))
+    end
+    names = JrcServiceDesk::Glpi::HistoricalSentiment.operator_names(access, ids)
+    { items: visible.map { |item| summary(item, metadata.fetch([item.remote_id, item.entity_id]), names) }, page: page, total: scope.count, per_page: 100 }
   end
 
   def detail(batch:, access:, id:)
-    item = batch.items.find_by!(remote_id: JrcServiceDesk::Input.id(id), state: 'analyzed')
+    authorize!(access, batch)
+    item = batch.items.find_by!(remote_id: JrcServiceDesk::Input.id(id), state: %w[analyzed no_public_text])
     JrcServiceDesk::Glpi::Client.new(access.connection).session(read_only: true) do |client|
-      source = JrcServiceDesk::Glpi::ResourceQuery.new.raw(access: access, client: client, kind: 'tickets', id: item.remote_id)
-      if source['entities_id'].to_s != item.entity_id.to_s || [1, '1', true].include?(source['is_deleted'])
-        raise Pundit::NotAuthorizedError
-      end
-      unless source['date_mod'] == item.result.fetch('source_version')
-        raise JrcServiceDesk::Glpi::Error.new('source_changed', 409)
-      end
-
-      authorize!(access, batch)
-      item.result.merge('title' => JrcServiceDesk::Glpi::Normalize.text(source['name']))
+      result = analysis_for(batch, access).detail(client: client, ticket_id: item.remote_id, expected_entity: item.entity_id, stored: item.result)
+      worker_access(batch)
+      result
     end
   end
 
@@ -99,18 +104,18 @@ class JrcServiceDesk::Glpi::SentimentBatch
     return unless item
 
     access = worker_access(batch)
-    window = batch.filters.slice('from', 'to').symbolize_keys
-    window = { scope: 'ticket' } if window.empty?
-    analysis = JrcServiceDesk::Glpi::HistoricalSentiment.new(access: access, observed_until: batch.created_at, **window)
+    analysis = analysis_for(batch, access)
     result = JrcServiceDesk::Glpi::Client.new(access.connection).session(read_only: true) do |client|
-      analysis.analyze(client: client, ticket_id: item.remote_id, expected_entity: item.entity_id) do
+      analysis.analyze(client: client, ticket_id: item.remote_id, expected_entity: item.entity_id, display_names: false) do
         unless item.reload.state == 'running' && LEASE.ago < item.updated_at
           raise JrcServiceDesk::Glpi::Error.new('interrupted', 409)
         end
       end
     end
     worker_access(batch)
-    finish_item(item, state: result.fetch(:status), result: result)
+    persisted = result.except(:conversation, :ticket_metadata)
+    persisted[:ticket_metadata] = result[:ticket_metadata].except('title', 'technician', 'group') if result[:ticket_metadata]
+    finish_item(item, state: result.fetch(:status), result: persisted)
   rescue JrcNico::RunCapacity::Exceeded => error
     if error.code == 'concurrency_limit'
       finish_item(item, state: 'queued')
@@ -142,6 +147,12 @@ class JrcServiceDesk::Glpi::SentimentBatch
 
   private
 
+  def analysis_for(batch, access)
+    window = batch.filters.slice('from', 'to').symbolize_keys
+    window = { scope: 'ticket' } if window.empty?
+    JrcServiceDesk::Glpi::HistoricalSentiment.new(access: access, observed_until: batch.created_at, **window)
+  end
+
   def owned(access)
     Batch.where(account_id: access.context.account.id, account_user_id: access.context.account_user.id, glpi_connection: access.connection)
   end
@@ -152,6 +163,7 @@ class JrcServiceDesk::Glpi::SentimentBatch
     raise Pundit::NotAuthorizedError unless policy.report? && access.all_tickets?
     return access unless batch
 
+    raise Pundit::NotAuthorizedError unless batch.account_id == access.context.account.id && batch.account_user_id == access.context.account_user.id
     raise Pundit::NotAuthorizedError unless (batch.entity_ids - access.entity_ids).empty?
     unless access.connection.id == batch.glpi_connection_id && access.connection.lock_version == batch.connection_version
       raise JrcServiceDesk::Glpi::Error.new('configuration_changed', 409)
@@ -210,8 +222,19 @@ class JrcServiceDesk::Glpi::SentimentBatch
     end
   end
 
-  def summary(item, title)
+  def summary(item, projected, names)
     result = (item.result || {}).slice('period', 'model', 'usage', 'analyzed_at', 'assignment')
+    metadata = (item.result&.fetch('ticket_metadata', {}) || {}).slice(*JrcServiceDesk::Glpi::HistoricalSentiment::TICKET_FIELDS)
+    if item.result&.fetch('source_version', nil).present? && item.result['source_version'] == projected['date_mod']
+      metadata = projected.except('technician', 'group').merge(metadata)
+      technician_ids = result.dig('assignment', 'technician_ids')
+      if technician_ids.present?
+        metadata['technician'] = JrcServiceDesk::Glpi::HistoricalSentiment.source_label(projected['technician']) ||
+                                 JrcServiceDesk::Glpi::HistoricalSentiment.assigned_label(technician_ids, names)
+      end
+      metadata['group'] = JrcServiceDesk::Glpi::HistoricalSentiment.source_label(projected['group']) if result.dig('assignment', 'group_ids').present?
+    end
+    result['ticket_metadata'] = metadata
     if item.result&.key?('report')
       rubric = item.result['quality_rubric']
       if rubric
@@ -219,11 +242,17 @@ class JrcServiceDesk::Glpi::SentimentBatch
           'criteria' => rubric.fetch('criteria').transform_values { |criterion| criterion.except('observation') }
         )
       end
-      result['author_records'] = (item.result['author_records'] || []).select { |record| record['role'] == 'operator' }
-      result['supervision_alert'] = item.result.fetch('report')['risks'].present?
+      if item.result['author_records'].is_a?(Array)
+        operators = item.result['author_records'].filter_map do |record|
+          record.slice('id', 'role', 'author_id', 'occurred_at', 'courtesy_signal', 'writing_review') if record['role'] == 'operator'
+        end
+        result['author_records'] = JrcServiceDesk::Glpi::HistoricalSentiment.with_author_names(operators, names)
+      end
+      risks = item.result.fetch('report')['risks']
+      result['supervision_alert'] = risks.any? if risks.is_a?(Array) && risks.all? { |risk| risk.is_a?(String) && risk.present? }
       result['report'] = item.result.fetch('report').slice('customer_sentiment', 'agent_sentiment', 'quality_score')
       result['source_window'] = item.result.fetch('source_window').slice('analyzed_records', 'omitted_records', 'truncated_records')
     end
-    result.merge(ticket_id: item.remote_id, title: title, status: item.state, error: item.error)
+    result.merge(ticket_id: item.remote_id, title: projected['title'], status: item.state, error: item.error)
   end
 end

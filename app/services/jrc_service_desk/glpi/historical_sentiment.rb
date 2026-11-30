@@ -4,6 +4,40 @@
 class JrcServiceDesk::Glpi::HistoricalSentiment
   LIMIT = 100
   CHARACTERS = 1000
+  TICKET_FIELDS = %w[id date date_mod solvedate closedate status priority time_to_own time_to_resolve slas_id_tto slas_id_ttr
+                     entities_id itilcategories_id users_id_recipient].freeze
+
+  def self.operator_names(access, ids)
+    wanted = ids.compact.map(&:to_i).to_set
+    mappings = access.connection.user_mappings.select { |row| wanted.include?(row.fetch('glpi_user_id').to_i) }
+    return {} if mappings.empty?
+
+    members = AccountUser.joins(:user).where(account_id: access.context.account.id, id: mappings.pluck('account_user_id'))
+                         .where.not(users: { confirmed_at: nil }).pluck('account_users.id', 'users.name').to_h
+    mappings.group_by { |row| row.fetch('glpi_user_id').to_i }.filter_map do |remote_id, entries|
+      names = entries.filter_map { |row| members[row.fetch('account_user_id').to_i] }
+      [remote_id, names.first] if names.one? && names.first.present?
+    end.to_h
+  end
+
+  def self.with_author_names(rows, names)
+    rows.map do |row|
+      id_key = row.key?(:author_id) ? :author_id : 'author_id'
+      name = names[row[id_key].to_i]
+      name ? row.merge((id_key.is_a?(Symbol) ? :author_name : 'author_name') => name) : row
+    end
+  end
+
+  def self.assigned_label(ids, names)
+    return unless ids.present? && ids.all? { |id| names.key?(id.to_i) }
+
+    ids.map { |id| names.fetch(id.to_i) }.join(', ')
+  end
+
+  def self.source_label(value)
+    labels = Array(value)
+    value if labels.any? && labels.all? { |label| label.is_a?(String) && label.match?(/\p{L}/) }
+  end
 
   def initialize(access:, from: nil, to: nil, scope: nil, observed_until: Time.current)
     @access = access.ready!
@@ -87,7 +121,65 @@ class JrcServiceDesk::Glpi::HistoricalSentiment
     data
   end
 
-  def analyze(client:, ticket_id:, expected_entity: nil, &block)
+  def analyze(client:, ticket_id:, expected_entity: nil, display_names: true, &block)
+    ticket, selected, assignment = collect(client, ticket_id, expected_entity)
+    rows = selected.last(LIMIT)
+    messages = rows.map { |row| row.slice(:id, :role, :content) }
+    fresh = authorize_source!(client, ticket)
+    result = { ticket_id: ticket.fetch('id'), period: period, source_version: ticket.fetch('date_mod'),
+               ticket_metadata: ticket_metadata(ticket, fresh, assignment), conversation: rows, assignment: assignment,
+               source_window: source_window(selected, rows, messages) }
+    result.merge!(rows.empty? ? { status: 'no_public_text' } : analyze_selected(ticket, rows, messages, fresh, &block))
+    if display_names
+      fresh = authorize_source!(client, ticket)
+      names = self.class.operator_names(fresh, rows.pluck(:author_id) + assignment.fetch(:technician_ids))
+      result[:conversation] = self.class.with_author_names(rows, names)
+      result[:author_records] = self.class.with_author_names(result[:author_records], names) if result[:author_records]
+      result[:ticket_metadata]['technician'] ||= self.class.assigned_label(assignment.fetch(:technician_ids), names)
+    end
+    result
+  end
+
+  # Re-read the batch's original interval and check its persisted evidence before disclosing any text.
+  def detail(client:, ticket_id:, expected_entity:, stored:)
+    # Older batches hashed unmasked model inputs. Their text exists only during this read and is never returned.
+    legacy_inputs = {} if stored['status'] == 'analyzed' && !stored.key?('author_records') && !stored.dig('source_window', 'conversation_digest')
+    ticket, selected, assignment = collect(client, ticket_id, expected_entity, legacy_inputs: legacy_inputs)
+    rows = selected.last(LIMIT)
+    messages = rows.map do |row|
+      input = row.slice(:id, :role, :content)
+      input[:content] = legacy_inputs.fetch(row.fetch(:id)) if legacy_inputs
+      input
+    end
+    verify_stored!(stored, ticket.fetch('date_mod'), source_window(selected, rows, messages).stringify_keys, rows)
+    fresh = authorize_source!(client, ticket)
+    metadata = ticket_metadata(ticket, fresh, assignment)
+    names = self.class.operator_names(fresh, rows.pluck(:author_id) + assignment.fetch(:technician_ids))
+    metadata['technician'] ||= self.class.assigned_label(assignment.fetch(:technician_ids), names)
+    result = stored.merge('title' => metadata.fetch('title'), 'ticket_metadata' => metadata, 'conversation' => self.class.with_author_names(rows, names))
+    result['author_records'] = self.class.with_author_names(stored['author_records'], names) if stored['author_records']
+    result
+  end
+
+  private
+
+  def verify_stored!(stored, version, window, rows)
+    changed = stored['period'] != period.stringify_keys || (stored.key?('source_version') && stored['source_version'] != version)
+    original = stored['source_window']
+    if stored['status'] == 'analyzed'
+      changed ||= rows.empty? || !stored.key?('source_version') || !original.is_a?(Hash) || !original.key?('digest')
+    else
+      changed ||= stored['status'] != 'no_public_text' || rows.any?
+    end
+    changed ||= original && window.slice(*original.keys) != original
+    if stored['author_records']
+      facts = %w[id role author_id occurred_at]
+      changed ||= stored['author_records'].map { |row| row.slice(*facts) } != rows.map { |row| row.stringify_keys.slice(*facts) }
+    end
+    raise JrcServiceDesk::Glpi::Error.new('source_changed', 409) if changed
+  end
+
+  def collect(client, ticket_id, expected_entity, legacy_inputs: nil)
     query = JrcServiceDesk::Glpi::ResourceQuery.new
     ticket = query.raw(access: @access, client: client, kind: 'tickets', id: ticket_id)
     raise Pundit::NotAuthorizedError if [1, '1', true].include?(ticket['is_deleted'])
@@ -106,24 +198,56 @@ class JrcServiceDesk::Glpi::HistoricalSentiment
       date = timestamp(row.fetch('date_creation', row['date']))
       next unless date >= @from && date < @to
 
-      text = JrcServiceDesk::Glpi::SentimentEvidence.mask(JrcServiceDesk::Glpi::Normalize.text(row['content']).strip)
+      text = JrcServiceDesk::Glpi::Normalize.text(row['content']).strip
       next if text.empty?
 
-      { id: "#{row.fetch('source_type')}/#{JrcServiceDesk::Input.id(row.fetch('id'))}",
+      id = "#{row.fetch('source_type')}/#{JrcServiceDesk::Input.id(row.fetch('id'))}"
+      if legacy_inputs
+        legacy_inputs[id] = text.first(CHARACTERS)
+        truncated = text.length > CHARACTERS
+        content = legacy_display_text(text)
+      else
+        masked = JrcServiceDesk::Glpi::SentimentEvidence.mask(text)
+        truncated = masked.length > CHARACTERS
+        content = masked.first(CHARACTERS)
+      end
+      { id: id,
         role: role(row['users_id'], actors), author_id: row['users_id'].to_i.positive? ? row['users_id'].to_i : nil,
-        content: text.first(CHARACTERS),
-        occurred_at: date.iso8601, truncated: text.length > CHARACTERS }
+        content: content, occurred_at: date.iso8601, truncated: truncated }
     end.sort_by { |row| [row[:occurred_at], row[:id]] }
-    return { ticket_id: ticket.fetch('id'), status: 'no_public_text', period: period } if selected.empty?
-
     assignment = {
       technician_ids: actors.select { |actor| actor['type'].to_i == 2 }.map { |actor| actor['users_id'].to_i }.select(&:positive?).uniq,
       group_ids: assigned_groups(query, client, ticket)
     }
-    analyze_selected(ticket, selected, client: client, assignment: assignment, &block)
+    [ticket, selected, assignment]
   end
 
-  private
+  def legacy_display_text(text)
+    evidence = JrcServiceDesk::Glpi::SentimentEvidence
+    cut = CHARACTERS
+    if text.length > cut
+      # A historical character cutoff may bisect an identifier. Include the rest of that identifier only for masking.
+      [evidence::EMAIL, evidence::DOCUMENT, evidence::PHONE].each do |pattern|
+        text.scan(pattern) do
+          match = Regexp.last_match
+          cut = [cut, match.end(0)].max if match.begin(0) < CHARACTERS && match.end(0) > CHARACTERS
+        end
+      end
+    end
+    evidence.mask(text.first(cut))
+  end
+
+  def ticket_metadata(ticket, access, assignment)
+    metadata = ticket.slice(*TICKET_FIELDS).merge('title' => JrcServiceDesk::Glpi::Normalize.text(ticket['name']))
+    labels = JrcServiceDesk::GlpiTicketSnapshot.current_for(access.connection)
+             .where(remote_id: ticket.fetch('id'), entity_id: ticket.fetch('entities_id'), unit_id: access.unit_for(ticket.fetch('entities_id').to_i))
+             .where("payload->>'date_mod' = ?", ticket.fetch('date_mod')).pick(Arel.sql("payload->'technician'"), Arel.sql("payload->'group'"))
+    if labels
+      metadata['technician'] = self.class.source_label(labels.first) if assignment.fetch(:technician_ids).present?
+      metadata['group'] = self.class.source_label(labels.last) if assignment.fetch(:group_ids).present?
+    end
+    metadata
+  end
 
   def candidate_ids(client)
     options = client.get('listSearchOptions/Ticket/')
@@ -186,22 +310,30 @@ class JrcServiceDesk::Glpi::HistoricalSentiment
     nil
   end
 
-  def analyze_selected(ticket, selected, client:, assignment:)
-    rows = selected.last(LIMIT)
-    messages = rows.map { |row| row.slice(:id, :role, :content) }
-    payload = { account_id: @access.context.account.id, request_id: SecureRandom.uuid,
-                source: { system: 'glpi', resource_type: 'Ticket', resource_id: ticket.fetch('id').to_s }, messages: messages }
-    if ENV['BRANEF_GLPI_RESPONSE_RUBRIC_ACCOUNT_ID'] == payload[:account_id].to_s
-      payload[:rubric] = JrcServiceDesk::Glpi::ResponseQuality::VERSION
-    end
-    # Permissions are checked again after source collection and before inference.
+  def source_window(selected, rows, messages)
+    { references: messages.pluck(:id), digest: Digest::SHA256.hexdigest(messages.to_json),
+      conversation_digest: Digest::SHA256.hexdigest(rows.to_json),
+      text_records_in_period: selected.size, analyzed_records: rows.size, omitted_records: selected.size - rows.size,
+      truncated_records: rows.count { |row| row[:truncated] }, characters_per_record: CHARACTERS,
+      first_at: rows.first&.fetch(:occurred_at), last_at: rows.last&.fetch(:occurred_at) }
+  end
+
+  def authorize_source!(client, ticket)
     fresh = JrcServiceDesk::Glpi::Access.new(@access.context.to_h).ready!
     raise Pundit::NotAuthorizedError unless fresh.context.capability?(:dashboard_view)
     unless fresh.connection.id == @access.connection.id && fresh.connection.lock_version == @access.connection.lock_version
       raise JrcServiceDesk::Glpi::Error.new('configuration_changed', 409)
     end
-
     fresh.authorize_ticket!(client, ticket)
+    fresh
+  end
+
+  def analyze_selected(ticket, rows, messages, fresh)
+    payload = { account_id: @access.context.account.id, request_id: SecureRandom.uuid,
+                source: { system: 'glpi', resource_type: 'Ticket', resource_id: ticket.fetch('id').to_s }, messages: messages }
+    if ENV['BRANEF_GLPI_RESPONSE_RUBRIC_ACCOUNT_ID'] == payload[:account_id].to_s
+      payload[:rubric] = JrcServiceDesk::Glpi::ResponseQuality::VERSION
+    end
     yield if block_given?
     result = JrcNico::OperationalInference.metered(account: fresh.context.account, user: fresh.context.user, kind: 'sentiment',
                                                  reservation_tokens: payload.to_json.bytesize + 16_000,
@@ -216,16 +348,10 @@ class JrcServiceDesk::Glpi::HistoricalSentiment
     end
     rubric = JrcServiceDesk::Glpi::ResponseQuality.evaluate(report['response_quality'], messages) if payload[:rubric]
 
-    { ticket_id: ticket.fetch('id'), status: 'analyzed', inferred: true, period: period,
-      source_version: ticket.fetch('date_mod'), analyzed_at: Time.current.iso8601, model: result.fetch('model'),
+    { status: 'analyzed', inferred: true, analyzed_at: Time.current.iso8601, model: result.fetch('model'),
       report: report.except('response_quality'),
       usage: result.fetch('usage'),
-      assignment: assignment,
       author_records: JrcServiceDesk::Glpi::SentimentEvidence.author_records(rows),
-      source_window: { references: references, digest: Digest::SHA256.hexdigest(messages.to_json),
-                       text_records_in_period: selected.size, analyzed_records: rows.size, omitted_records: selected.size - rows.size,
-                       truncated_records: rows.count { |row| row[:truncated] }, characters_per_record: CHARACTERS,
-                       first_at: rows.first[:occurred_at], last_at: rows.last[:occurred_at] },
       limitations: 'Inferred sentiment, not a customer satisfaction survey. Public text only; no attachments, audio or private notes.' }.tap do |analysis|
       analysis[:quality_rubric] = rubric if rubric
     end

@@ -5,13 +5,12 @@ import Button from 'dashboard/components-next/button/Button.vue';
 import Pagination from 'dashboard/components-next/pagination/PaginationFooter.vue';
 import ServiceDeskDialog from '../components/ServiceDeskDialog.vue';
 import GlpiTicketSentiment from './GlpiTicketSentiment.vue';
+import GlpiAnalysisRows from './GlpiAnalysisRows.vue';
 import {
   analysisReportHtml,
   analysisReportCsv,
   criterionAverage,
   summarizeTechnicians,
-  classificationLabels,
-  responseScore,
 } from './ticketAnalysisReport';
 import { plainText } from './presentation';
 
@@ -30,6 +29,8 @@ const page = ref(1);
 const detail = ref(null);
 const heading = ref(null);
 const exporting = ref(false);
+const exportProgress = ref(null);
+const exportFailed = ref(false);
 const technicians = ref(null);
 const loading = ref(true);
 let timer;
@@ -38,6 +39,14 @@ let generation = 0;
 const base = 'sentiment/batches';
 const active = computed(() =>
   ['queued', 'running', 'cancelling'].includes(batch.value?.state)
+);
+const complete = computed(
+  () =>
+    !!batch.value &&
+    !active.value &&
+    batch.value.processed === batch.value.total &&
+    rows.value?.total === batch.value.total &&
+    batch.value.total > 0
 );
 const busy = computed(
   () =>
@@ -86,6 +95,9 @@ const update = next => {
   const previous = batch.value;
   batch.value = next;
   if (previous?.id !== next?.id) {
+    exporting.value = false;
+    exportProgress.value = null;
+    exportFailed.value = false;
     rows.value = null;
     detail.value = null;
     technicians.value = null;
@@ -129,27 +141,47 @@ const cancel = async () => {
   await refresh();
 };
 
+const readDetail = async (id, row, key) => {
+  const data = await get(key, `${base}/${id}/rows/${row.ticket_id}`);
+  const result = data?.analysis;
+  if (
+    String(result?.ticket_id) !== String(row.ticket_id) ||
+    result?.status !== row.status
+  )
+    return null;
+  return row.status === 'no_public_text' || result.report ? result : null;
+};
+
 const showDetail = async row => {
   detail.value = null;
   const id = batch.value.id;
-  const data = await get(
-    'sentimentBatchDetail',
-    `${base}/${id}/rows/${row.ticket_id}`
-  );
-  if (!disposed && batch.value?.id === id && data?.analysis)
-    detail.value = data.analysis;
+  const epoch = generation;
+  const result = await readDetail(id, row, 'sentimentBatchDetail');
+  if (result && !disposed && batch.value?.id === id && generation === epoch)
+    detail.value = result;
 };
 
-const exportFailed = ref(false);
 const download = async format => {
+  const isHtml = format === 'html';
+  if (
+    !batch.value ||
+    active.value ||
+    exporting.value ||
+    (isHtml && !complete.value)
+  )
+    return;
   const { id } = batch.value;
   const epoch = generation;
+  const current = () =>
+    !disposed && batch.value?.id === id && epoch === generation;
   exporting.value = true;
   exportFailed.value = false;
+  exportProgress.value = isHtml ? 0 : null;
   try {
     const first = await readRows(id, 1, 'sentimentBatchExport');
-    if (!first || batch.value?.id !== id || disposed || epoch !== generation)
-      return;
+    if (!current()) return;
+    if (!first || (isHtml && first.total !== batch.value.total))
+      throw new Error('Report changed');
     const items = [...first.items];
     for (
       let number = 2;
@@ -159,14 +191,14 @@ const download = async format => {
       // Requests are ordered and every page is required before creating a file.
       // eslint-disable-next-line no-await-in-loop
       const result = await readRows(id, number, 'sentimentBatchExport');
-      if (batch.value?.id !== id || disposed || epoch !== generation) return;
+      if (!current()) return;
       if (!result || result.total !== first.total)
         throw new Error('Report changed');
       items.push(...result.items);
     }
     if (
       items.length !== first.total ||
-      new Set(items.map(row => row.ticket_id)).size !== first.total
+      new Set(items.map(row => String(row.ticket_id))).size !== first.total
     ) {
       throw new Error('Report changed');
     }
@@ -174,7 +206,22 @@ const download = async format => {
       technicians.value = summarizeTechnicians(items);
       return;
     }
-    const isHtml = format === 'html';
+    if (isHtml) {
+      for (let index = 0; index < items.length; index += 1) {
+        const row = items[index];
+        if (['analyzed', 'no_public_text'].includes(row.status)) {
+          // The detail endpoint verifies the live source, including a previously empty conversation.
+          // eslint-disable-next-line no-await-in-loop
+          const result = await readDetail(id, row, 'sentimentBatchExport');
+          if (!current()) return;
+          if (!result) throw new Error('Detail unavailable');
+          items[index] = { ...row, ...result };
+        } else if (row.status !== 'failed') {
+          throw new Error('Report incomplete');
+        }
+        exportProgress.value = index + 1;
+      }
+    }
     const content = isHtml
       ? analysisReportHtml(items, new Date().toISOString(), batch.value)
       : analysisReportCsv(items);
@@ -189,9 +236,13 @@ const download = async format => {
     link.click();
     URL.revokeObjectURL(url);
   } catch {
-    exportFailed.value = true;
+    if (current()) exportFailed.value = true;
   } finally {
-    exporting.value = false;
+    if (current()) {
+      exporting.value = false;
+      exportProgress.value = null;
+      props.glpi.discard('sentimentBatchExport');
+    }
   }
 };
 
@@ -199,6 +250,9 @@ watch(
   () => props.glpi.state.context,
   () => {
     generation += 1;
+    exporting.value = false;
+    exportProgress.value = null;
+    exportFailed.value = false;
     reportOpen.value = false;
     clearTimeout(timer);
     batch.value = null;
@@ -371,7 +425,7 @@ onBeforeUnmount(() => {
             />
             <Button
               :label="t('JRC_GLPI.analysis.download')"
-              :disabled="exporting || active || !rows.total"
+              :disabled="exporting || !complete"
               @click="download('html')"
             />
             <Button
@@ -382,6 +436,21 @@ onBeforeUnmount(() => {
             />
           </div>
         </div>
+        <p
+          v-if="exportProgress !== null"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          class="text-sm text-n-slate-11"
+          data-testid="glpi-report-export-progress"
+        >
+          {{
+            t('JRC_GLPI.analysis.export_progress', {
+              done: exportProgress,
+              total: batch.total,
+            })
+          }}
+        </p>
         <p
           v-if="exportFailed || errors.sentimentBatchExport"
           role="alert"
@@ -480,7 +549,7 @@ onBeforeUnmount(() => {
                   <td class="p-3">{{ row.unidentified }}</td>
                   <td class="p-3">{{ criterionAverage(row, 'courtesy') }}</td>
                   <td class="p-3">{{ criterionAverage(row, 'writing') }}</td>
-                  <td class="p-3">{{ row.alerts }}</td>
+                  <td class="p-3">{{ row.alertSummary }}</td>
                 </tr>
               </tbody>
             </table>
@@ -492,101 +561,12 @@ onBeforeUnmount(() => {
             {{ t('JRC_GLPI.analysis.technicians.empty') }}
           </p>
         </section>
-        <div class="overflow-x-auto rounded-xl border border-n-weak">
-          <table class="w-full text-left text-sm">
-            <thead class="bg-n-slate-2">
-              <tr>
-                <th class="p-3">{{ t('JRC_GLPI.id') }}</th>
-                <th class="p-3">{{ t('JRC_GLPI.analysis.results') }}</th>
-                <th class="p-3">{{ t('JRC_GLPI.sentiment.customer') }}</th>
-                <th class="p-3">{{ t('JRC_GLPI.sentiment.operator') }}</th>
-                <th class="p-3">
-                  {{ t('JRC_GLPI.sentiment.response_score') }}
-                </th>
-                <th class="p-3">{{ t('JRC_GLPI.analysis.actions') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="row in rows.items"
-                :key="row.ticket_id"
-                class="border-t border-n-weak"
-              >
-                <td class="p-3">
-                  #{{ row.ticket_id }} · {{ plainText(row.title) }}
-                </td>
-                <td class="p-3">
-                  <span
-                    class="rounded-md px-2 py-1"
-                    :class="cards.find(([key]) => key === row.status)?.[1]"
-                  >
-                    {{ status(row.status) }}
-                  </span>
-                </td>
-                <td class="p-3">
-                  {{
-                    row.report
-                      ? t(
-                          'JRC_GLPI.sentiment.labels.' +
-                            row.report.customer_sentiment
-                        )
-                      : '—'
-                  }}
-                </td>
-                <td class="p-3">
-                  {{
-                    row.report
-                      ? t(
-                          'JRC_GLPI.sentiment.labels.' +
-                            row.report.agent_sentiment
-                        )
-                      : '—'
-                  }}
-                </td>
-                <td class="p-3">
-                  <template v-if="responseScore(row) != null">
-                    {{
-                      t('JRC_GLPI.sentiment.score_value', {
-                        score: responseScore(row),
-                      })
-                    }}
-                    <span
-                      v-if="row.quality_rubric"
-                      class="block"
-                    >
-                      {{
-                        classificationLabels[row.quality_rubric.classification]
-                      }}
-                    </span>
-                    <span
-                      v-else
-                      class="block"
-                    >
-                      {{ t('JRC_GLPI.sentiment.previous_score') }}
-                    </span>
-                  </template>
-                  <span v-else-if="row.report">
-                    {{ t('JRC_GLPI.sentiment.not_evaluated') }}
-                  </span>
-                  <span v-else>—</span>
-                </td>
-                <td class="p-3">
-                  <Button
-                    :label="t('JRC_GLPI.analysis.open')"
-                    variant="ghost"
-                    @click="emit('open', { id: row.ticket_id })"
-                  />
-                  <Button
-                    v-if="row.report"
-                    :label="t('JRC_GLPI.analysis.details')"
-                    variant="outline"
-                    @click="showDetail(row)"
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <GlpiAnalysisRows
+          :rows="rows.items"
+          :selected-id="detail?.ticket_id"
+          @details="showDetail"
+          @open="emit('open', $event)"
+        />
         <Pagination
           v-if="rows.total > rows.per_page"
           :current-page="page"

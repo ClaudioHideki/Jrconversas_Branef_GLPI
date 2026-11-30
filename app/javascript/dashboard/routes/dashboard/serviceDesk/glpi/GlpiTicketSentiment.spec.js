@@ -108,6 +108,64 @@ describe('GLPI ticket text sentiment in the existing Service Desk', () => {
     expect(glpi.discard).toHaveBeenCalledWith('sentiment:101');
     wrapper.unmount();
   });
+  it('shows the authorized public transcript in a saved detail and leaves the selection download in the parent dialog', async () => {
+    const { wrapper } = setup();
+    await wrapper.setProps({
+      readOnly: true,
+      savedAnalysis: {
+        ticket_id: 101,
+        status: 'analyzed',
+        ticket_metadata: {
+          date: '2026-10-02 09:00:00',
+          technician: 'Técnico atribuído de exemplo',
+          time_to_resolve: '2026-10-04 18:00:00',
+          solvedate: '2026-10-03 12:00:00',
+        },
+        assignment: { technician_ids: [23], group_ids: [] },
+        period: { timezone: 'America/Sao_Paulo' },
+        report: {
+          customer_sentiment: 'neutral',
+          agent_sentiment: 'neutral',
+          risks: [],
+          recommendations: [],
+          evidence: [],
+        },
+        conversation: [
+          {
+            id: 'Ticket/101',
+            author_id: 14,
+            role: 'customer',
+            occurred_at: '2026-10-02T12:00:00Z',
+            content: 'Mensagem pública <i>literal</i>',
+          },
+          {
+            id: 'ITILFollowup/27',
+            author_id: 23,
+            author_name: 'Técnica de exemplo',
+            role: 'operator',
+            occurred_at: '2026-10-03T12:00:00Z',
+            content: 'Resposta curta',
+            truncated: true,
+          },
+        ],
+      },
+    });
+    expect(wrapper.text()).toContain('Prazo de solução');
+    expect(wrapper.text()).toContain('04/10/2026');
+    await wrapper
+      .findAll('nav button')
+      .find(item => item.text() === 'Registros do chamado')
+      .trigger('click');
+    const timeline = wrapper.get('[data-testid="glpi-analysis-conversation"]');
+    expect(timeline.text()).toContain('Mensagem pública <i>literal</i>');
+    expect(timeline.find('i').exists()).toBe(false);
+    expect(timeline.text()).toContain('Autor GLPI #23');
+    expect(timeline.text()).toContain('Técnica de exemplo');
+    expect(wrapper.text()).toContain('Técnico atribuído de exemplo (23)');
+    expect(timeline.text()).toContain('Trecho reduzido');
+    expect(wrapper.text()).not.toContain(messages.JRC_GLPI.sentiment.download);
+    wrapper.unmount();
+  });
   it('shows unknown authorship without a score, provenance, a partial window and only the confirmed token receipt', async () => {
     const { wrapper, state, glpi } = setup();
     glpi.API.analyzeSentiment.mockResolvedValue({

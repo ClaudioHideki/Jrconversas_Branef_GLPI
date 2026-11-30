@@ -7,8 +7,6 @@ import {
   analysisReportHtml,
   analysisReportCsv,
   countAnalysisResults,
-  responseScore,
-  classificationLabels,
 } from './ticketAnalysisReport';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Pagination from 'dashboard/components-next/pagination/PaginationFooter.vue';
@@ -16,6 +14,7 @@ import GlpiFilters from './GlpiFilters.vue';
 import GlpiCoverage from './GlpiCoverage.vue';
 import ServiceDeskDialog from '../components/ServiceDeskDialog.vue';
 import GlpiBadge from './GlpiBadge.vue';
+import GlpiAnalysisRows from './GlpiAnalysisRows.vue';
 import GlpiSentimentBatch from './GlpiSentimentBatch.vue';
 import GlpiTicketSentiment from './GlpiTicketSentiment.vue';
 import { analysisPeriod } from './analysisPeriod';
@@ -31,37 +30,53 @@ const router = useRouter();
 const list = computed(() => props.glpi.state.data.analysisTickets);
 const selection = ref(new Map());
 const reportOpen = ref(false);
-const reportIds = ref([]);
-const toggleTicket = (ticket, checked) => {
-  if (checked) selection.value.set(ticket.id, ticket);
-  else selection.value.delete(ticket.id);
-};
-const togglePage = checked =>
-  list.value?.items.forEach(ticket => toggleTicket(ticket, checked));
 const selectedOnPage = computed(
   () =>
-    list.value?.items.filter(ticket => selection.value.has(ticket.id)).length ||
-    0
+    list.value?.items.filter(ticket => selection.value.has(String(ticket.id)))
+      .length || 0
 );
-const reports = ref({});
+const reports = ref([]);
 const batch = ref(false);
-const processed = ref(0);
+const processed = computed(() => reports.value.length);
 const batchTotal = ref(0);
 const stopRequested = ref(false);
 let disposed = false;
 let scopeGeneration = 0;
 const reportRows = computed(() =>
-  reportIds.value
-    .map(id => reports.value[id])
-    .filter(Boolean)
-    .sort((a, b) => Number(a.ticket_id) - Number(b.ticket_id))
+  [...reports.value].sort((a, b) => Number(a.ticket_id) - Number(b.ticket_id))
+);
+const complete = computed(
+  () =>
+    !batch.value &&
+    batchTotal.value > 0 &&
+    reports.value.length === batchTotal.value
 );
 const reportCounts = computed(() => countAnalysisResults(reportRows.value));
-const selected = ref(null);
-const remember = (value, ticket = selected.value) => {
-  if (ticket && String(value.ticket_id) === String(ticket.id))
-    reports.value[ticket.id] = { ...value, title: plainText(ticket.title) };
+const selectedId = ref(null);
+const selected = computed(() =>
+  reports.value.find(row => String(row.ticket_id) === String(selectedId.value))
+);
+const resetReport = () => {
+  scopeGeneration += 1;
+  props.glpi.discard('sentimentSelection');
+  batch.value = false;
+  batchTotal.value = 0;
+  reports.value = [];
+  selectedId.value = null;
+  reportOpen.value = false;
 };
+const clearSelection = () => {
+  selection.value.clear();
+  resetReport();
+};
+const toggleTicket = (ticket, checked) => {
+  if (batch.value) return;
+  if (batchTotal.value) resetReport();
+  if (checked) selection.value.set(String(ticket.id), ticket);
+  else selection.value.delete(String(ticket.id));
+};
+const togglePage = checked =>
+  list.value?.items.forEach(ticket => toggleTicket(ticket, checked));
 const open = ticket =>
   router.push({
     name: serviceDeskRouteName('detail'),
@@ -73,50 +88,54 @@ const open = ticket =>
 const analyzeSelection = async () => {
   if (batch.value || !selection.value.size) return;
   const tickets = Array.from(selection.value.values());
-  reportIds.value = tickets.map(ticket => ticket.id);
-  selected.value = tickets.length === 1 ? tickets[0] : null;
+  reports.value = [];
+  selectedId.value = tickets.length === 1 ? tickets[0].id : null;
   reportOpen.value = true;
   batch.value = true;
   stopRequested.value = false;
-  processed.value = 0;
   const epoch = scopeGeneration;
   batchTotal.value = tickets.length;
   try {
-    await tickets.reduce(async (previous, ticket) => {
-      await previous;
-      if (disposed || stopRequested.value || epoch !== scopeGeneration) return;
-      if (
-        !reports.value[ticket.id] ||
-        reports.value[ticket.id].status === 'failed'
-      ) {
-        const key = `sentiment:${ticket.id}`;
-        const data = await props.glpi.run(key, (account, signal) =>
+    for (let index = 0; index < tickets.length; index += 1) {
+      if (disposed || stopRequested.value || epoch !== scopeGeneration) break;
+      const ticket = tickets[index];
+      // One request at a time keeps the account's analysis capacity available.
+      // eslint-disable-next-line no-await-in-loop
+      const data = await props.glpi.run(
+        'sentimentSelection',
+        (account, signal) =>
           props.glpi.API.analyzeSentiment(
             account,
             String(ticket.id),
             { scope: 'ticket' },
             signal
           )
-        );
-        if (disposed || epoch !== scopeGeneration) return;
-        if (String(data?.analysis?.ticket_id) === String(ticket.id))
-          remember(data.analysis, ticket);
-        else
-          reports.value[ticket.id] = {
-            ticket_id: ticket.id,
-            title: plainText(ticket.title),
-            status: 'failed',
-            error: props.glpi.state.errors[key]?.code || 'unavailable',
-          };
-      }
-      processed.value += 1;
-    }, Promise.resolve());
+      );
+      if (disposed || epoch !== scopeGeneration) break;
+      const result = data?.analysis;
+      const matched =
+        String(result?.ticket_id) === String(ticket.id) &&
+        ['analyzed', 'no_public_text', 'failed'].includes(result.status);
+      reports.value.push({
+        ticket_id: ticket.id,
+        title: plainText(ticket.title),
+        ...(matched
+          ? result
+          : {
+              status: 'failed',
+              error:
+                props.glpi.state.errors.sentimentSelection?.code ||
+                'unavailable',
+            }),
+      });
+      props.glpi.discard('sentimentSelection');
+    }
   } finally {
     if (epoch === scopeGeneration) batch.value = false;
   }
 };
 const download = format => {
-  if (!reportRows.value.length) return;
+  if (!complete.value) return;
   const html = format === 'html';
   const url = URL.createObjectURL(
     new Blob(
@@ -163,7 +182,7 @@ const load = () => {
   );
 };
 const apply = values => {
-  selection.value.clear();
+  clearSelection();
   filters.value = values;
   page.value = 1;
   emit('filters', values);
@@ -174,7 +193,7 @@ watch(
   query => {
     const next = selectedFilters(query);
     if (JSON.stringify(next) !== JSON.stringify(filters.value)) {
-      selection.value.clear();
+      clearSelection();
       filters.value = next;
       page.value = 1;
       load();
@@ -182,24 +201,13 @@ watch(
   },
   { deep: true }
 );
-watch(
-  () => props.glpi.state.context,
-  () => {
-    selected.value = null;
-    selection.value.clear();
-    reportIds.value = [];
-    reportOpen.value = false;
-    batch.value = false;
-    reports.value = {};
-    stopRequested.value = true;
-    scopeGeneration += 1;
-  }
-);
+watch(() => props.glpi.state.context, clearSelection);
 load();
 onBeforeUnmount(() => {
   disposed = true;
   stopRequested.value = true;
   props.glpi.discard('analysisTickets');
+  props.glpi.discard('sentimentSelection');
 });
 </script>
 
@@ -240,7 +248,7 @@ onBeforeUnmount(() => {
       </h3>
       <div class="flex flex-wrap gap-2">
         <Button
-          v-if="reportIds.length"
+          v-if="batchTotal"
           :label="
             t('JRC_GLPI.analysis.view_report', { count: reportRows.length })
           "
@@ -309,11 +317,11 @@ onBeforeUnmount(() => {
               v-for="ticket in list.items"
               :key="ticket.id"
               class="border-t border-n-weak hover:bg-n-blue-2"
-              :class="{ 'bg-n-blue-2': selection.has(ticket.id) }"
+              :class="{ 'bg-n-blue-2': selection.has(String(ticket.id)) }"
             >
               <td class="p-3">
                 <input
-                  :checked="selection.has(ticket.id)"
+                  :checked="selection.has(String(ticket.id))"
                   @change="toggleTicket(ticket, $event.target.checked)"
                   type="checkbox"
                   :value="ticket.id"
@@ -437,12 +445,12 @@ onBeforeUnmount(() => {
             />
             <Button
               :label="t('JRC_GLPI.analysis.download')"
-              :disabled="batch || !reportRows.length"
+              :disabled="!complete"
               @click="download('html')"
             />
             <Button
               :label="t('JRC_GLPI.analysis.export_csv')"
-              :disabled="batch || !reportRows.length"
+              :disabled="!complete"
               variant="outline"
               @click="download('csv')"
             />
@@ -455,96 +463,33 @@ onBeforeUnmount(() => {
           :aria-label="t('JRC_GLPI.analysis.batch_progress')"
           class="h-2 w-full accent-n-blue-9"
         />
-        <div
-          v-if="reportRows.length"
-          class="overflow-x-auto rounded-xl border border-n-strong"
+        <p
+          v-if="stopRequested && !batch && !complete"
+          role="status"
+          class="text-sm text-n-amber-11"
         >
-          <table class="w-full text-left text-sm">
-            <thead class="bg-n-slate-3 text-n-slate-12">
-              <tr>
-                <th class="p-3">{{ t('JRC_GLPI.analysis.ticket_column') }}</th>
-                <th class="p-3">
-                  {{ t('JRC_GLPI.sentiment.response_score') }}
-                </th>
-                <th class="p-3">{{ t('JRC_GLPI.sentiment.customer') }}</th>
-                <th class="p-3">{{ t('JRC_GLPI.analysis.results') }}</th>
-                <th class="p-3">{{ t('JRC_GLPI.analysis.actions') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="row in reportRows"
-                :key="row.ticket_id"
-                class="border-t border-n-weak"
-                :class="{ 'bg-n-blue-2': selected?.id === row.ticket_id }"
-              >
-                <td class="p-3 font-semibold">
-                  #{{ row.ticket_id }} · {{ row.title }}
-                </td>
-                <td class="p-3 font-semibold">
-                  {{
-                    responseScore(row) == null
-                      ? '—'
-                      : responseScore(row) + '/100'
-                  }}
-                  <span
-                    v-if="responseScore(row) != null"
-                    class="block font-normal"
-                  >
-                    {{
-                      classificationLabels[
-                        row.quality_rubric?.classification
-                      ] || t('JRC_GLPI.sentiment.previous_score')
-                    }}
-                  </span>
-                </td>
-                <td class="p-3">
-                  {{
-                    row.report
-                      ? t(
-                          'JRC_GLPI.sentiment.labels.' +
-                            row.report.customer_sentiment
-                        )
-                      : t('JRC_GLPI.sentiment.not_evaluated')
-                  }}
-                </td>
-                <td class="p-3">
-                  {{ t('JRC_GLPI.analysis.batch_state.' + row.status) }}
-                </td>
-                <td class="p-3">
-                  <div class="flex flex-wrap gap-2">
-                    <Button
-                      v-if="row.report"
-                      :label="t('JRC_GLPI.analysis.details')"
-                      variant="outline"
-                      @click="
-                        selected = { id: row.ticket_id, title: row.title }
-                      "
-                    />
-                    <Button
-                      :label="t('JRC_GLPI.analysis.open')"
-                      variant="ghost"
-                      @click="open({ id: row.ticket_id })"
-                    />
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+          {{ t('JRC_GLPI.analysis.selection_stopped') }}
+        </p>
+        <GlpiAnalysisRows
+          v-if="reportRows.length"
+          :rows="reportRows"
+          :selected-id="selectedId"
+          @details="selectedId = $event.ticket_id"
+          @open="open"
+        />
         <section
-          v-if="selected && reports[selected.id]?.report"
-          :key="selected.id"
+          v-if="selected?.report"
+          :key="selected.ticket_id"
           class="grid gap-2"
           data-testid="selected-analysis-ticket"
         >
           <h3 class="font-semibold text-n-slate-12">
-            #{{ selected.id }} · {{ plainText(selected.title) }}
+            #{{ selected.ticket_id }} · {{ selected.title }}
           </h3>
           <GlpiTicketSentiment
             :glpi="glpi"
-            :ticket-id="selected.id"
-            :saved-analysis="reports[selected.id]"
+            :ticket-id="selected.ticket_id"
+            :saved-analysis="selected"
             read-only
           />
         </section>

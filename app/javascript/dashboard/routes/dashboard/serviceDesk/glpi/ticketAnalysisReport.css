@@ -1,0 +1,313 @@
+/* Embedded in the downloaded HTML so the report works offline. */
+:root {
+  color-scheme: light dark;
+  --ink: #172c48;
+  --secondary: #4f647d;
+  --rule: #d9e4f0;
+  --base: #f3f7fc;
+  --surface: #fff;
+  --accent: #184eb5;
+  --green: #dff6ec;
+  --purple: #efe9fc;
+  --amber: #fff1d7;
+  --red: #fde6eb;
+  background: #eef3fa;
+  color: var(--ink);
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e5eef9;
+    --secondary: #b2c5dc;
+    --rule: #34465c;
+    --base: #0e1b2b;
+    --surface: #142235;
+    --accent: #a8caff;
+    --green: #173c37;
+    --purple: #34274f;
+    --amber: #48381d;
+    --red: #48252f;
+    background: #0b1523;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  max-width: 1200px;
+  margin: 24px auto;
+  padding: 0 12px;
+}
+main,
+dialog {
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  padding: clamp(12px, 2.6vw, 24px);
+}
+main {
+  background: var(--base);
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 24px;
+}
+h2 {
+  font-size: 18px;
+}
+h3 {
+  font-size: 15px;
+  margin-top: 1rem;
+}
+p,
+td,
+th,
+dd,
+li {
+  overflow-wrap: anywhere;
+}
+p,
+td,
+tbody th,
+li {
+  white-space: pre-line;
+}
+.context {
+  font-weight: 650;
+  color: var(--accent);
+}
+.muted,
+dt,
+small,
+#result-count {
+  color: var(--secondary);
+}
+.card,
+[data-rollup] > section {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 14px;
+  margin-top: 16px;
+}
+.metrics,
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+}
+.metrics > div {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 12px;
+}
+.metrics > div:nth-child(2) {
+  background: var(--green);
+}
+.metrics > div:nth-child(4) {
+  background: var(--amber);
+}
+.metrics > div:last-child {
+  background: var(--purple);
+}
+.metrics strong {
+  display: block;
+  font-size: 22px;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 7px 10px;
+}
+button,
+summary {
+  cursor: pointer;
+}
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+[role='tablist'],
+#pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0;
+}
+[aria-selected='true'] {
+  background: var(--accent);
+  color: var(--surface);
+  border-color: var(--accent);
+}
+.filters label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-weight: 600;
+}
+.filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+.filters input,
+.filters select {
+  width: 100%;
+  min-width: 0;
+}
+#result-count {
+  padding: 8px 0;
+}
+.scroll,
+[data-rollup] {
+  overflow-x: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+}
+th,
+td {
+  padding: 10px 8px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--rule);
+}
+thead {
+  background: var(--base);
+}
+thead th {
+  overflow-wrap: normal;
+}
+.scroll td {
+  overflow-wrap: break-word;
+}
+.scroll table {
+  min-width: 940px;
+}
+tbody th {
+  font-weight: 600;
+  min-width: 145px;
+}
+tbody th button {
+  display: block;
+  color: var(--accent);
+  margin-top: 7px;
+}
+.pill {
+  display: inline-block;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--base);
+}
+.positive {
+  background: var(--green);
+}
+.warning {
+  background: var(--amber);
+}
+.critical {
+  background: var(--red);
+}
+dialog {
+  width: min(820px, calc(100vw - 24px));
+  max-height: 86vh;
+  background: var(--surface);
+}
+dialog::backdrop {
+  background: rgba(9, 23, 44, 0.58);
+}
+dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 10px;
+}
+dialog header h2 {
+  overflow-wrap: anywhere;
+}
+dialog section > * + * {
+  margin-top: 8px;
+}
+dl {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) 2fr;
+  gap: 4px 12px;
+}
+dd {
+  margin: 0;
+}
+.timeline {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+.timeline li {
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--base);
+}
+.timeline p {
+  white-space: pre-wrap;
+}
+[hidden] {
+  display: none !important;
+}
+@media print {
+  :root {
+    color-scheme: light;
+    background: white;
+    color: black;
+  }
+  body,
+  main {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  #pager,
+  button,
+  .filters,
+  nav {
+    display: none !important;
+  }
+  tr.matches[hidden] {
+    display: table-row !important;
+  }
+  body:has(dialog[open]) main > :not(dialog) {
+    display: none !important;
+  }
+  dialog[open] {
+    display: block;
+    position: static;
+    max-height: none;
+    width: 100%;
+    padding: 0;
+    border: 0;
+  }
+  dialog[open] [role='tabpanel'][hidden] {
+    display: block !important;
+  }
+}
