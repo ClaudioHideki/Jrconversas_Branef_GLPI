@@ -28,9 +28,8 @@ class JrcServiceDesk::Intake::Submission
 
   def resolve_target(context, conversation_id, values)
     target = context.account.conversations.lock.find(conversation_id)
-    if target.resolved? && JrcServiceDesk::BranefAttendance.enabled?(target)
-      raise ArgumentError, 'intake_conversation_closed'
-    end
+    raise ArgumentError, 'intake_conversation_closed' if target.resolved? && JrcServiceDesk::BranefAttendance.enabled?(target)
+
     configuration = JrcServiceDesk::IntakeConfiguration.where(account_id: context.account.id)
                                                        .find(JrcServiceDesk::Input.id(values.fetch('configuration_id')))
     authorize_configuration!(configuration, target, values.fetch('configuration_revision'))

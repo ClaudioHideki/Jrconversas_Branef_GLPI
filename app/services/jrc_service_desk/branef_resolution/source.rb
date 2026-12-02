@@ -17,7 +17,7 @@ class JrcServiceDesk::BranefResolution::Source
 
   def deliver!
     ticket = existing_ticket
-    attributes = ticket ? update_attributes(ticket) : creation_attributes
+    attributes = ticket ? existing_ticket_attributes(ticket) : creation_attributes
     outcome = JrcServiceDesk::BranefResolution::Workflow.new(self).call(protocol: @attendance.protocol, ticket: ticket,
       attributes: attributes, history: @attendance.transcript, solution: @selection['solution'])
     @attendance.update!(state: 'confirmed', remote_id: outcome.fetch('id'), error_code: nil)
@@ -115,7 +115,7 @@ class JrcServiceDesk::BranefResolution::Source
     end
   end
 
-  def update_attributes(ticket)
+  def existing_ticket_attributes(ticket)
     subject = @selection['subject'].presence || @demand&.normalized_input&.fetch('subject_label', nil).presence ||
               ticket.fetch('name').delete_prefix("[#{@attendance.protocol}] ")
     attributes = { 'name' => title(subject) }
