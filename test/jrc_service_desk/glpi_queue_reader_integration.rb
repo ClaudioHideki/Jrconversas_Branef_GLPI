@@ -93,6 +93,7 @@ class GlpiQueueReaderIntegrationTest < GlpiIntegrationTest
   end
 
   def test_missing_grant_and_glpi_mutations_are_denied
+    assert_raises(Pundit::NotAuthorizedError) { JrcServiceDesk::Glpi::Access.new(@identity) }
     JrcServiceDesk::Glpi::Client.stub(:new, ->(*) { flunk 'The GLPI client must not be opened' }) do
       @http.post("#{@path}/tickets", headers: @headers, params: {}, as: :json)
       assert_equal 403, @http.response.status

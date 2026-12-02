@@ -148,8 +148,10 @@ class JrcServiceDesk::Glpi::TicketQuery
 
   def verify_queue_search_fields!(client)
     fields = client.get('listSearchOptions/Ticket/')
-    valid = fields.dig('8', 'table') == 'glpi_groups' && fields.dig('8', 'field') == 'completename' &&
-            fields.dig('80', 'table') == 'glpi_entities'
+    group = fields['8'] if fields.is_a?(Hash)
+    entity = fields['80'] if fields.is_a?(Hash)
+    valid = group.is_a?(Hash) && group.values_at('table', 'field') == %w[glpi_groups completename] &&
+            entity.is_a?(Hash) && entity['table'] == 'glpi_entities'
     raise JrcServiceDesk::Glpi::Error.new('unsupported_search_fields', 422) unless valid
   end
 

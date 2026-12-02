@@ -424,7 +424,7 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
   end
 
   def access
-    @glpi_access ||= ::JrcServiceDesk::Glpi::Access.new(pundit_user)
+    @glpi_access ||= ::JrcServiceDesk::Glpi::Access.ticket_reader(pundit_user)
   end
 
   def envelope

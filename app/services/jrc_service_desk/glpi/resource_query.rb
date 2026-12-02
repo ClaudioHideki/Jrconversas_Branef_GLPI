@@ -215,7 +215,7 @@ class JrcServiceDesk::Glpi::ResourceQuery
   end
 
   def bind_access!(access)
-    fresh = JrcServiceDesk::Glpi::Access.new(access.context.to_h).ready!
+    fresh = JrcServiceDesk::Glpi::Access.new(access.context.to_h, access.queue_read_only?).ready!
     unless fresh.connection.id == access.connection.id && fresh.connection.lock_version == access.connection.lock_version
       raise JrcServiceDesk::Glpi::Error.new('configuration_changed', 409)
     end

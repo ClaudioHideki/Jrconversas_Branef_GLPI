@@ -6,9 +6,13 @@ class JrcServiceDesk::Glpi::Access
 
   attr_reader :context, :connection
 
-  def initialize(user_context)
+  def self.ticket_reader(user_context)
+    new(user_context, true)
+  end
+
+  def initialize(user_context, allow_queue_reads = false)
     @context = JrcServiceDesk::OperationalContext.new(user_context)
-    can_read = context.capability?(:tickets_view) || queue_read_only?
+    can_read = queue_read_only? ? allow_queue_reads : context.capability?(:tickets_view)
     raise Pundit::NotAuthorizedError unless can_read
 
     @connection = JrcServiceDesk::GlpiConnection.find_by(account_id: context.account.id)
