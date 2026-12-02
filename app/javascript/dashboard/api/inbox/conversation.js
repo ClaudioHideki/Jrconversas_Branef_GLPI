@@ -58,6 +58,11 @@ class ConversationApi extends ApiClient {
     });
   }
 
+  branefResolution(conversationId, attributes) {
+    const url = `${this.url}/${conversationId}/branef_resolution`;
+    return attributes ? axios.post(url, attributes) : axios.get(url);
+  }
+
   togglePriority({ conversationId, priority }) {
     return axios.post(`${this.url}/${conversationId}/toggle_priority`, {
       priority,

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_11_25_130000) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_02_150000) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -4854,6 +4854,25 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_25_130000) do
     t.index ["token_digest"], name: "index_jrc_relationship_surveys_on_token_digest", unique: true
   end
 
+  create_table "jrc_sd_branef_attendances", force: :cascade do |t|
+    t.bigint "conversation_id", null: false
+    t.bigint "first_message_id", null: false
+    t.bigint "last_message_id"
+    t.datetime "closed_at"
+    t.bigint "account_user_id"
+    t.jsonb "resolution", default: {}, null: false
+    t.text "transcript"
+    t.string "state", default: "open", null: false
+    t.string "error_code"
+    t.bigint "remote_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_user_id"], name: "index_jrc_sd_branef_attendances_on_account_user_id"
+    t.index ["conversation_id", "first_message_id"], name: "idx_branef_attendance_first_message", unique: true
+    t.index ["conversation_id"], name: "idx_branef_attendance_open", unique: true, where: "(closed_at IS NULL)"
+    t.index ["conversation_id"], name: "index_jrc_sd_branef_attendances_on_conversation_id"
+  end
+
   create_table "jrc_service_desk_automation_drafts", force: :cascade do |t|
     t.bigint "account_id", null: false
     t.bigint "unit_id", null: false
@@ -6617,6 +6636,8 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_25_130000) do
     t.index ["inbox_id"], name: "index_working_hours_on_inbox_id"
   end
 
+  add_foreign_key "jrc_sd_branef_attendances", "account_users", on_delete: :nullify
+  add_foreign_key "jrc_sd_branef_attendances", "conversations", on_delete: :cascade
   add_foreign_key "jrc_service_desk_glpi_commands", "account_users"
   add_foreign_key "jrc_service_desk_glpi_commands", "accounts"
   add_foreign_key "jrc_service_desk_glpi_commands", "jrc_service_desk_glpi_connections", column: "glpi_connection_id"

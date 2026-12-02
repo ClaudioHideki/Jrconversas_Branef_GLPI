@@ -28,6 +28,9 @@ class JrcServiceDesk::Intake::Submission
 
   def resolve_target(context, conversation_id, values)
     target = context.account.conversations.lock.find(conversation_id)
+    if target.resolved? && JrcServiceDesk::BranefAttendance.enabled?(target)
+      raise ArgumentError, 'intake_conversation_closed'
+    end
     configuration = JrcServiceDesk::IntakeConfiguration.where(account_id: context.account.id)
                                                        .find(JrcServiceDesk::Input.id(values.fetch('configuration_id')))
     authorize_configuration!(configuration, target, values.fetch('configuration_revision'))
@@ -70,6 +73,9 @@ class JrcServiceDesk::Intake::Submission
     return origin unless @handoff_operation_id
 
     origin['handoff_operation_id'] = @handoff_operation_id
+    if (protocol = JrcServiceDesk::BranefAttendance.open_protocol(target))
+      origin['branef_protocol'] = protocol
+    end
     origin['ura_protocol'] = episode_key if JrcServiceDesk::Intake::UraInactivity.selected_contact?(target)
     origin
   end

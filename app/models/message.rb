@@ -138,6 +138,7 @@ class Message < ApplicationRecord
   has_many :notifications, as: :primary_actor, dependent: :destroy_async
 
   after_create :capture_broker_webhook_obligation
+  after_create :capture_branef_attendance, if: :incoming?
   after_create_commit :enqueue_broker_webhook_obligation
   after_create_commit :execute_after_create_commit_callbacks
 
@@ -340,6 +341,12 @@ class Message < ApplicationRecord
 
   def capture_broker_webhook_obligation
     JrcBrokerWebhookObligation.capture!(self)
+  end
+
+  def capture_branef_attendance
+    return if private? || !JrcServiceDesk::BranefAttendance.enabled?(conversation)
+
+    JrcServiceDesk::BranefAttendance.capture!(self)
   end
 
   def enqueue_broker_webhook_obligation

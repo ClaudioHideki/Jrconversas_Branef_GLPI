@@ -1,0 +1,170 @@
+# frozen_string_literal: true
+
+class JrcServiceDesk::BranefResolution::Source
+  def initialize(attendance)
+    @attendance = attendance
+    @conversation = attendance.conversation
+    @selection = attendance.resolution
+    member = attendance.account_user
+    raise Pundit::NotAuthorizedError unless member && member.account_id == @conversation.account_id &&
+                                          JrcServiceDesk::BranefAttendance.enabled?(@conversation)
+
+    @identity = { account: @conversation.account, user: member.user, account_user: member }
+    @access = JrcServiceDesk::Glpi::Access.new(@identity).ready!
+    authorize!
+    @command = JrcServiceDesk::Glpi::AutomationCommand.new(authorizer: -> { authorize! })
+  end
+
+  def deliver!
+    ticket = existing_ticket
+    attributes = ticket ? update_attributes(ticket) : creation_attributes
+    outcome = JrcServiceDesk::BranefResolution::Workflow.new(self).call(protocol: @attendance.protocol, ticket: ticket,
+      attributes: attributes, history: @attendance.transcript, solution: @selection['solution'])
+    @attendance.update!(state: 'confirmed', remote_id: outcome.fetch('id'), error_code: nil)
+  end
+
+  def create(attributes, key)
+    destination = @selection.slice('connection_id', 'connection_version').merge('entity_id' => route.fetch('entity_id'))
+    receipt = prior_receipt(key) || @command.create(user_context: @identity, destination: destination, attributes: attributes,
+      idempotency_key: key, planned_intake_status: attributes['status'] == 3)
+    verify_receipt!(receipt)
+    reference(receipt.fetch(:remote_id), destination.fetch('entity_id'))
+    link_ticket!
+    read_ticket
+  end
+
+  def update(ticket, attributes, key)
+    apply('ticket.update', attributes, key)
+    ticket.merge(attributes)
+  end
+
+  def append(_ticket, content, key)
+    apply('followup.create', { 'content' => content, 'is_private' => 0 }, key)
+  end
+
+  def solve(_ticket, content, key)
+    return if [5, 6].include?(read_ticket.fetch('status').to_i)
+
+    apply('ticket.solve', { 'content' => content }, key)
+    return if [5, 6].include?(read_ticket.fetch('status').to_i)
+
+    raise JrcServiceDesk::Glpi::Error.new('solution_unconfirmed', 409)
+  end
+
+  private
+
+  def authorize!
+    valid = ConversationPolicy.new(@identity, @conversation).show? && @access.context.capability?(:conversations_link) &&
+            @access.connection.primary_source? && @access.connection.id == @selection['connection_id'] &&
+            @access.connection.lock_version == @selection['connection_version'] &&
+            JrcServiceDesk::BranefAttendance.enabled?(@conversation)
+    raise Pundit::NotAuthorizedError unless valid
+  end
+
+  def existing_ticket
+    if (id = @selection['demand_id'])
+      @demand = JrcServiceDesk::IntakeDemand.where(account_id: @conversation.account_id, conversation_id: @conversation.id).find(id)
+      raise JrcServiceDesk::BranefResolution::IntakePending if %w[queued sending].include?(@demand.state)
+
+      raise JrcServiceDesk::Glpi::Error.new('intake_requires_reconciliation', 409) unless @demand.remote_id
+
+      mapping = JrcServiceDesk::Intake::Mapping.new(@demand)
+      reference(@demand.remote_id, mapping.route.fetch('entity_id'))
+      link_ticket!
+      return read_ticket
+    end
+    return unless (id = @selection['reference_id'])
+
+    row = JrcServiceDesk::GlpiReference.where(account_id: @conversation.account_id, glpi_connection: @access.connection).find(id)
+    reference(row.remote_id, row.entity_id)
+    read_ticket
+  end
+
+  def route
+    config = JrcServiceDesk::IntakeConfiguration.where(account_id: @conversation.account_id, inbox_id: @conversation.inbox_id)
+                                                .find(@selection.fetch('configuration_id'))
+    raise JrcServiceDesk::Glpi::Error.new('intake_not_ready', 422) unless config.enabled? && config.remote_writes_enabled?
+
+    config.mappings.fetch('routes').fetch(@selection.fetch('route_index'))
+  end
+
+  def creation_attributes
+    selected = route
+    config = JrcServiceDesk::IntakeConfiguration.find(@selection.fetch('configuration_id'))
+    symbols = selected.slice(*JrcServiceDesk::Intake::Mapping::SELECTORS).symbolize_keys
+    classified = JrcServiceDesk::Intake::Catalogue.new(config.catalogue).classify(**symbols)
+    email = @conversation.contact.email
+    source = Struct.new(:normalized_input, :source_context, :intake_configuration, :contact_id).new(
+      classified.merge('email' => email), @selection, config, @conversation.contact_id
+    )
+    mapping = JrcServiceDesk::Intake::Mapping.new(source)
+    requester = requester_attributes(mapping, email)
+    { 'name' => title(@selection.fetch('subject')), 'itilcategories_id' => selected.fetch('category_id'),
+      'type' => selected['reason'] == 'bug' ? 1 : 2, 'urgency' => 3, 'impact' => 3 }.merge(mapping.creation_values, requester)
+  end
+
+  def requester_attributes(mapping, email)
+    with_client do |client|
+      policy = mapping.route.fetch('requester_policy')
+      mapping.preflight!(access: @access, client: client, resolve_requester: false)
+      break { '_users_id_requester' => mapping.requester_id } if policy == 'mapped_contact'
+      break { '_users_id_requester' => 0 } if email.blank? && policy == 'email_or_anonymous'
+
+      JrcServiceDesk::Intake::Requester.new.resolve!(access: @access, client: client, entity_id: mapping.route.fetch('entity_id'),
+        email: email, policy: policy)
+    end
+  end
+
+  def update_attributes(ticket)
+    subject = @selection['subject'].presence || @demand&.normalized_input&.fetch('subject_label', nil).presence ||
+              ticket.fetch('name').delete_prefix("[#{@attendance.protocol}] ")
+    attributes = { 'name' => title(subject) }
+    if @demand && ticket['itilcategories_id'].to_i.zero?
+      attributes['itilcategories_id'] = JrcServiceDesk::Intake::Mapping.new(@demand).route.fetch('category_id')
+    elsif @selection.key?('route_index')
+      attributes['itilcategories_id'] = route.fetch('category_id')
+    end
+    attributes
+  end
+
+  def title(subject)
+    "[#{@attendance.protocol}] #{subject}".first(255)
+  end
+
+  def reference(remote_id, entity_id)
+    @reference = JrcServiceDesk::Glpi::Reference.new('account_id' => @conversation.account_id, 'connection_id' => @access.connection.id,
+      'itemtype' => 'Ticket', 'remote_id' => remote_id, 'entity_id' => entity_id)
+    @attendance.update!(remote_id: remote_id)
+  end
+
+  def read_ticket
+    with_client { |client| @reference.authorize!(access: @access, client: client, operational: true) }
+  end
+
+  def link_ticket!
+    record = with_client { |client| @reference.record!(access: @access, client: client, operational: true) }
+    JrcServiceDesk::GlpiReferenceLink.find_or_create_by!(account: @conversation.account, glpi_reference: record,
+      conversation: @conversation, unit_id: record.unit_id) { |link| link.account_user = @attendance.account_user }
+  end
+
+  def apply(operation, attributes, key)
+    receipt = prior_receipt(key) || @command.call(user_context: @identity, reference: @reference.values, operation: operation,
+      attributes: attributes, idempotency_key: key, expected_version: read_ticket.fetch('date_mod'))
+    verify_receipt!(receipt)
+  end
+
+  def prior_receipt(key)
+    JrcServiceDesk::GlpiCommand.find_by(account_id: @conversation.account_id, glpi_connection: @access.connection,
+      account_user: @attendance.account_user, idempotency_key: key)&.receipt
+  end
+
+  def verify_receipt!(receipt)
+    return if receipt[:state] == 'succeeded'
+
+    raise JrcServiceDesk::Glpi::Error.new(receipt[:error_code].presence || 'delivery_unconfirmed', 409)
+  end
+
+  def with_client(&block)
+    JrcServiceDesk::Glpi::Client.new(@access.connection).session(&block)
+  end
+end

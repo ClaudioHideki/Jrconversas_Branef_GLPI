@@ -458,6 +458,7 @@ Rails.application.routes.draw do
               post :unmute
               post :transcript
               post :toggle_status
+              match :branef_resolution, via: [:get, :post]
               post :toggle_priority
               post :toggle_typing_status
               post :update_last_seen

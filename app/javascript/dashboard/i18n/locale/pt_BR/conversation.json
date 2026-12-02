@@ -99,6 +99,18 @@
       "TRANSCRIPT_SHOW_MORE": "Ver mais",
       "TRANSCRIPT_SHOW_LESS": "Mostrar menos"
     },
+    "BRANEF_RESOLUTION": {
+      "TITLE": "Resolver e registrar no GLPI",
+      "CATEGORY": "Categoria do chamado",
+      "SELECT": "Selecione a categoria",
+      "SUBJECT": "Assunto do atendimento",
+      "SOLUTION": "Solução no GLPI (opcional)",
+      "CANCEL": "Cancelar",
+      "TICKET": "GLPI registrado",
+      "PENDING_REVIEW": "GLPI pendente de conferência",
+      "REGISTERED": "Atendimento {protocol} resolvido. Aguarde a confirmação do GLPI.",
+      "ERROR": "Não foi possível registrar o encerramento. Confira as permissões e a configuração GLPI e tente novamente."
+    },
     "HEADER": {
       "RESOLVE_ACTION": "Resolver",
       "REOPEN_ACTION": "Reabrir",

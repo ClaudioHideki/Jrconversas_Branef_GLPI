@@ -94,6 +94,23 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
     handle_human_open if @conversation.open? && Current.user.is_a?(User)
   end
 
+  def branef_resolution
+    unless JrcServiceDesk::BranefAttendance.enabled?(@conversation)
+      return render json: { enabled: false } if request.get?
+
+      return head :not_found
+    end
+    raise Pundit::NotAuthorizedError unless Current.user.is_a?(User) && Current.account_user
+
+    request_handler = JrcServiceDesk::BranefResolution::Request.new(@conversation, Current.account_user)
+    return render json: request_handler.preview if request.get?
+
+    attendance = request_handler.close(params.permit(:configuration_id, :route_index, :subject, :solution))
+    render json: { current_status: @conversation.status, protocol: attendance.protocol, glpi_state: attendance.state }
+  rescue JrcServiceDesk::BranefResolution::Invalid, JrcServiceDesk::Glpi::Error => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
   def bot_handoff?
     return false unless Current.user.is_a?(AgentBot)
 

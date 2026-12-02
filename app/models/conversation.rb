@@ -133,6 +133,9 @@ class Conversation < ApplicationRecord
   before_create :determine_conversation_status
   before_create :ensure_waiting_since
 
+  has_many :branef_attendances, class_name: 'JrcServiceDesk::BranefAttendance'
+
+  after_update :end_branef_attendance, if: -> { saved_change_to_status? && resolved? }
   after_update_commit :execute_after_update_commit_callbacks
   after_create_commit :notify_conversation_creation
   after_create_commit :load_attributes_created_by_db_triggers
@@ -262,6 +265,12 @@ class Conversation < ApplicationRecord
     create_activity
     invalidate_filtered_unread_count_conversation
     notify_conversation_updation
+  end
+
+  def end_branef_attendance
+    return unless JrcServiceDesk::BranefAttendance.enabled?(self)
+
+    branef_attendances.open.update_all(closed_at: Time.current, state: 'closed')
   end
 
   def handle_resolved_status_change

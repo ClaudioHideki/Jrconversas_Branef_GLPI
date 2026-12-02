@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, nextTick } from 'vue';
 import { useAlert } from 'dashboard/composables';
 import { useToggle } from '@vueuse/core';
 import { useI18n } from 'vue-i18n';
@@ -19,6 +19,7 @@ import {
 import ButtonGroup from 'dashboard/components-next/buttonGroup/ButtonGroup.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 import ConversationResolveAttributesModal from 'dashboard/components-next/ConversationWorkflow/ConversationResolveAttributesModal.vue';
+import ConversationApi from 'dashboard/api/inbox/conversation';
 
 const props = defineProps({
   requestClosing: { type: Function, default: null },
@@ -34,6 +35,11 @@ const { checkMissingAttributes } = useConversationRequiredAttributes();
 const arrowDownButtonRef = ref(null);
 const isLoading = ref(false);
 const resolveAttributesModalRef = ref(null);
+const branefDraft = ref(null);
+const branefDialog = ref(null);
+const branefRoute = ref('');
+const branefSubject = ref('');
+const branefSolution = ref('');
 
 const [showActionsDropdown, toggleDropdown] = useToggle();
 const closeDropdown = () => toggleDropdown(false);
@@ -123,10 +129,68 @@ const onCmdOpenConversation = () => {
   toggleStatus(wootConstants.STATUS_TYPE.OPEN);
 };
 
-const onCmdResolveConversation = () => {
+const submitBranefResolution = async draft => {
+  if (currentChat.value.id !== draft.conversationId) return;
+  isLoading.value = true;
+  try {
+    const { data } = await ConversationApi.branefResolution(draft.conversationId, {
+      configuration_id: draft.configuration_id,
+      route_index: branefRoute.value,
+      subject: branefSubject.value || draft.subject,
+      solution: branefSolution.value,
+    });
+    store.commit('CHANGE_CONVERSATION_STATUS', {
+      conversationId: draft.conversationId,
+      status: data.current_status,
+      snoozedUntil: null,
+    });
+    branefDialog.value?.close();
+    branefDraft.value = null;
+    useAlert(t('CONVERSATION.BRANEF_RESOLUTION.REGISTERED', { protocol: data.protocol }));
+  } catch {
+    useAlert(t('CONVERSATION.BRANEF_RESOLUTION.ERROR'));
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+const onCmdResolveBranef = async () => {
+  if (isLoading.value) return false;
+  const conversationId = currentChat.value.id;
+  isLoading.value = true;
+  try {
+    const { data } = await ConversationApi.branefResolution(conversationId);
+    if (currentChat.value.id !== conversationId) return false;
+    if (data.enabled) {
+      const draft = { ...data, conversationId };
+      branefRoute.value = '';
+      branefSubject.value = data.subject || '';
+      branefSolution.value = '';
+      if (data.linked) {
+        await submitBranefResolution(draft);
+      } else {
+        branefDraft.value = draft;
+        await nextTick();
+        branefDialog.value?.showModal();
+      }
+      return false;
+    }
+  } catch {
+    useAlert(t('CONVERSATION.BRANEF_RESOLUTION.ERROR'));
+    return false;
+  } finally {
+    isLoading.value = false;
+  }
+  return false;
+};
+
+const onCmdResolveConversation = async () => {
+  if (currentChat.value.branef_resolution?.enabled) {
+    return onCmdResolveBranef();
+  }
   if (props.requestClosing) {
     props.requestClosing();
-    return;
+    return false;
   }
   const currentCustomAttributes = currentChat.value.custom_attributes || {};
   const { hasMissing, missing } = checkMissingAttributes(
@@ -145,7 +209,9 @@ const onCmdResolveConversation = () => {
     );
   } else {
     toggleStatus(wootConstants.STATUS_TYPE.RESOLVED);
+    return true;
   }
+  return false;
 };
 
 const keyboardEvents = {
@@ -161,11 +227,8 @@ const keyboardEvents = {
   '$mod+Alt+KeyE': {
     action: async event => {
       const { all, activeIndex, lastIndex } = getConversationParams();
-      onCmdResolveConversation();
-      if (props.requestClosing) {
-        event.preventDefault();
-        return;
-      }
+      event.preventDefault();
+      if (!(await onCmdResolveConversation())) return;
 
       if (activeIndex < lastIndex) {
         all[activeIndex + 1].click();
@@ -186,6 +249,18 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
 
 <template>
   <div class="flex relative justify-end items-center resolve-actions">
+    <span
+      v-if="currentChat.branef_resolution?.protocol"
+      class="me-2 truncate text-xs text-n-slate-11"
+    >
+      {{ currentChat.branef_resolution.protocol }}
+      <template v-if="currentChat.branef_resolution.state === 'confirmed'">
+        · {{ t('CONVERSATION.BRANEF_RESOLUTION.TICKET') }}
+      </template>
+      <template v-else-if="currentChat.branef_resolution.state === 'needs_attention'">
+        · {{ t('CONVERSATION.BRANEF_RESOLUTION.PENDING_REVIEW') }}
+      </template>
+    </span>
     <ButtonGroup
       class="flex-shrink-0 rounded-lg shadow outline-1 outline"
       :class="!showOpenButton ? 'outline-n-container' : 'outline-transparent'"
@@ -268,5 +343,54 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
       ref="resolveAttributesModalRef"
       @submit="handleResolveWithAttributes"
     />
+    <dialog
+      ref="branefDialog"
+      class="w-full max-w-xl rounded-xl bg-n-solid-1 p-6 text-n-slate-12 backdrop:bg-black/40"
+      aria-labelledby="branef-resolution-title"
+    >
+      <form
+        v-if="branefDraft"
+        class="flex flex-col gap-4"
+        @submit.prevent="submitBranefResolution(branefDraft)"
+      >
+        <h2 id="branef-resolution-title" class="text-lg font-semibold">
+          {{ t('CONVERSATION.BRANEF_RESOLUTION.TITLE') }}
+        </h2>
+        <p v-if="branefDraft.protocol" class="font-medium">
+          {{ branefDraft.protocol }}
+        </p>
+        <label class="flex flex-col gap-1">
+          {{ t('CONVERSATION.BRANEF_RESOLUTION.CATEGORY') }}
+          <select v-model="branefRoute" required>
+            <option disabled value="">{{ t('CONVERSATION.BRANEF_RESOLUTION.SELECT') }}</option>
+            <option v-for="route in branefDraft.routes" :key="route.index" :value="route.index">
+              {{ route.label }}
+            </option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1">
+          {{ t('CONVERSATION.BRANEF_RESOLUTION.SUBJECT') }}
+          <input v-model.trim="branefSubject" maxlength="200" required />
+        </label>
+        <label class="flex flex-col gap-1">
+          {{ t('CONVERSATION.BRANEF_RESOLUTION.SOLUTION') }}
+          <textarea v-model.trim="branefSolution" maxlength="2000" rows="2" />
+        </label>
+        <div class="flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            :label="t('CONVERSATION.BRANEF_RESOLUTION.CANCEL')"
+            @click="branefDialog?.close()"
+          />
+          <Button
+            type="submit"
+            :label="t('CONVERSATION.HEADER.RESOLVE_ACTION')"
+            :disabled="branefRoute === '' || !branefSubject || isLoading"
+            :is-loading="isLoading"
+          />
+        </div>
+      </form>
+    </dialog>
   </div>
 </template>

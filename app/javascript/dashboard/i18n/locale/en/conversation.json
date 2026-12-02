@@ -111,6 +111,18 @@
       "TRANSCRIPT_SHOW_MORE": "Show more",
       "TRANSCRIPT_SHOW_LESS": "Show less"
     },
+    "BRANEF_RESOLUTION": {
+      "TITLE": "Resolve and record in GLPI",
+      "CATEGORY": "Ticket category",
+      "SELECT": "Select a category",
+      "SUBJECT": "Ticket subject",
+      "SOLUTION": "GLPI solution (optional)",
+      "CANCEL": "Cancel",
+      "TICKET": "Recorded in GLPI",
+      "PENDING_REVIEW": "GLPI needs review",
+      "REGISTERED": "Attendance {protocol} was resolved. Await confirmation from GLPI.",
+      "ERROR": "Could not record the resolution. Check access and GLPI settings, then try again."
+    },
     "HEADER": {
       "RESOLVE_ACTION": "Resolve",
       "REOPEN_ACTION": "Reopen",

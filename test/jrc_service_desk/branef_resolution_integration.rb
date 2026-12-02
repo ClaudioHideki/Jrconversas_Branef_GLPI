@@ -1,0 +1,126 @@
+# frozen_string_literal: true
+
+require_relative 'intake_delivery_test_helper'
+
+class BranefResolutionIntegrationTest < IntakeDeliveryTest
+  def setup
+    super
+    ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] = @account.id.to_s
+    ENV['BRANEF_GLPI_RESOLUTION_INBOX_IDS'] = @inbox.id.to_s
+    @configuration.update!(current: false)
+    @delivery_configuration.update!(current: true)
+  end
+
+  def teardown
+    ENV.delete('BRANEF_GLPI_RESOLUTION_ACCOUNT_ID')
+    ENV.delete('BRANEF_GLPI_RESOLUTION_INBOX_IDS')
+    super
+  end
+
+  def test_direct_attendance_creates_one_ticket_and_the_next_entry_gets_a_new_protocol
+    first = incoming('Preciso emitir um talonário.')
+    incoming('Posso enviar mais informações.')
+    write_message(:outgoing, @user, 'A emissão foi corrigida.')
+    write_message(:outgoing, @user, 'Nota interna que não pode sair.', private: true)
+    assert_equal 1, @conversation.branef_attendances.count
+
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      attendance = close_and_deliver(route_index: 0, subject: 'Emissão de talonário', solution: 'Emissão corrigida.')
+      assert_equal first.id, attendance.first_message_id
+      assert_equal 'confirmed', attendance.state, attendance.error_code
+      assert_equal 1, ticket_creations.size
+      row = @remote.rows.fetch("Ticket/#{attendance.remote_id}")
+      assert_includes row.fetch('name'), "[#{attendance.protocol}] Emissão de talonário"
+      assert_equal 10, row.fetch('itilcategories_id')
+      assert_equal 20, row.fetch('_groups_id_assign')
+      assert_equal 30, row.fetch('slas_id_ttr')
+      assert_equal 5, row.fetch('status')
+      assert_includes row.fetch('content'), 'A emissão foi corrigida.'
+      refute_includes row.fetch('content'), 'Nota interna'
+      assert_equal 1, @conversation.branef_attendances.where(state: 'confirmed').count
+      incoming('Novo atendimento após resolver.')
+      refute_equal attendance.protocol, @conversation.branef_attendances.open.first.protocol
+    end
+  end
+
+  def test_ura_reuses_the_confirmed_remote_ticket_and_adds_history_once
+    incoming('Escolhi suporte no menu da URA.')
+    args = @arguments.merge('configuration_id' => @delivery_configuration.id, 'configuration_revision' => 2,
+                            'episode_key' => SecureRandom.uuid)
+    intake = JrcServiceDesk::Intake::Submission.new.call(authority: @authority, conversation: @conversation, arguments: args)
+    @demand = JrcServiceDesk::IntakeDemand.find(intake.fetch(:id))
+
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      assert_equal 'confirmed', JrcServiceDesk::Intake::Delivery.new.call(demand_id: @demand.id)[:state]
+      @conversation.update!(status: :open)
+      write_message(:outgoing, @user, 'Orientação registrada pelo atendente.')
+      attendance = close_and_deliver
+      assert_equal 'confirmed', attendance.state, attendance.error_code
+      assert_equal @demand.reload.remote_id, attendance.remote_id
+      assert_equal 1, ticket_creations.size
+      followups = @remote.writes.select { |verb, type, _id, _input| verb == :post && type == 'ITILFollowup' }
+      assert_equal 1, followups.size
+      assert_includes followups.first.last.fetch('content'), 'Orientação registrada pelo atendente.'
+    end
+  end
+
+  def test_uncertain_creation_stays_linkable_by_protocol_without_a_second_post
+    incoming('Solicitação de teste.')
+    @remote.fail_after_create = true
+
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      attendance = close_and_deliver(route_index: 0, subject: 'Solicitação de teste')
+      assert_equal 'needs_attention', attendance.state
+      assert_equal 1, ticket_creations.size
+      assert_includes @remote.rows.fetch('Ticket/501').fetch('name'), attendance.protocol
+    end
+  end
+
+  def test_unselected_inbox_keeps_the_normal_conversation_path
+    ENV.delete('BRANEF_GLPI_RESOLUTION_INBOX_IDS')
+    incoming('Mensagem fora da configuração de encerramento.')
+    assert_empty @conversation.branef_attendances
+
+    http = ActionDispatch::Integration::Session.new(Rails.application)
+    http.get(resolution_path, headers: { 'api_access_token' => @access_token.token }, as: :json)
+    assert_equal({ 'enabled' => false }, JSON.parse(http.response.body))
+  end
+
+  private
+
+  def incoming(content)
+    write_message(:incoming, @conversation.contact, content)
+  end
+
+  def write_message(type, sender, content, **options)
+    @conversation.messages.create!(account: @account, inbox: @inbox, sender: sender, message_type: type, content: content, **options)
+  end
+
+  def close_and_deliver(**options)
+    params = { configuration_id: @delivery_configuration.id }.merge(options)
+    http = ActionDispatch::Integration::Session.new(Rails.application)
+    headers = { 'api_access_token' => @access_token.token }
+    http.get(resolution_path, headers: headers, as: :json)
+    assert_equal 200, http.response.status, http.response.body
+    preview = JSON.parse(http.response.body)
+    assert preview.fetch('enabled')
+    assert_equal @conversation.branef_attendances.open.first.protocol, preview.fetch('protocol')
+    2.times do
+      http.post(resolution_path, params: params, headers: headers, as: :json)
+      assert_equal 200, http.response.status, http.response.body
+      assert_equal 'resolved', JSON.parse(http.response.body).fetch('current_status')
+    end
+    assert @conversation.reload.resolved?
+    attendance = @conversation.branef_attendances.where.not(closed_at: nil).sole
+    2.times { JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id) }
+    attendance.reload
+  end
+
+  def resolution_path
+    "/api/v1/accounts/#{@account.id}/conversations/#{@conversation.display_id}/branef_resolution"
+  end
+
+  def ticket_creations
+    @remote.writes.select { |verb, type, _id, _input| verb == :post && type == 'Ticket' }
+  end
+end

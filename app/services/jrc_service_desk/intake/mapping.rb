@@ -7,6 +7,7 @@ class JrcServiceDesk::Intake::Mapping
   def initialize(demand)
     @input = demand.normalized_input
     @demand_protocol = demand.source_context['ura_protocol']
+    @branef_protocol = demand.source_context['branef_protocol']
     mappings = demand.intake_configuration.mappings
     @route = resolve_route(mappings)
     @requester_id = resolve_requester(mappings, demand.contact_id) if route['requester_policy'] == 'mapped_contact'
@@ -139,7 +140,8 @@ class JrcServiceDesk::Intake::Mapping
   end
 
   def attributes
-    values = { 'name' => "#{input.fetch('system')} / #{input.fetch('subject_label')}".first(255),
+    prefix = @branef_protocol ? "[#{@branef_protocol}] " : ''
+    values = { 'name' => "#{prefix}#{input.fetch('system')} / #{input.fetch('subject_label')}".first(255),
                'content' => content,
                'type' => input['reason'] == 'bug' ? 1 : 2, 'urgency' => input.fetch('urgency_value', 3), 'impact' => input.fetch('impact_value', 3),
                'itilcategories_id' => route.fetch('category_id'), '_users_id_requester' => requester_id }
