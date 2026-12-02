@@ -23,6 +23,13 @@ export function moduleAccessible(context) {
 }
 export function screenAccessible(context, definition) {
   if (!moduleAccessible(context) || !definition) return false;
+  if (
+    context.effective_permissions?.includes('jrc_service_desk_glpi_queue_read')
+  )
+    return (
+      context.data_source === 'glpi' &&
+      ['glpi', 'tickets', 'detail'].includes(definition.key)
+    );
   if (definition.key === 'ticket_analysis')
     return context.data_source === 'glpi' && canRead(context, 'tickets') && canRead(context, 'reports');
   if (definition.key === 'native_history')

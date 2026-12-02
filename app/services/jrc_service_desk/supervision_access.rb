@@ -4,7 +4,7 @@
 # The persistent membership marker prevents revocation from restoring broad team access.
 class JrcServiceDesk::SupervisionAccess
   PERMISSIONS = (JrcServiceDesk::Capabilities::KEYS - %w[tickets_view_all structure_view operator_companies_manage units_manage
-                                                       unit_memberships_manage] + %w[reports_view reports_export]).freeze
+                                                       unit_memberships_manage glpi_queue_read] + %w[reports_view reports_export]).freeze
 
   def initialize(context)
     @context = context

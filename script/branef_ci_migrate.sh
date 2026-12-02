@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Keep the ordinary CI schema artifacts on the existing release branches.
-if [[ "${GITHUB_REF_NAME:-}" != "codex/branef-sentiment-report-parity" ]]; then
+if [[ "${GITHUB_REF_NAME:-}" != "codex/branef-sentiment-report-parity" && "${GITHUB_REF_NAME:-}" != "codex/branef-supervisao-n3" ]]; then
   exec bundle exec rails db:migrate
 fi
 

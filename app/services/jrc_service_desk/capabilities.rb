@@ -9,7 +9,7 @@ class JrcServiceDesk::Capabilities
             priority_change work_status_change pause resume resolve close cancel reopen notes_view notes_add history_view conversations_view
             conversations_link sla_view contract_conditions_view sla_snapshots_record lookups_view customers_view queues_manage categories_manage
             priorities_manage statuses_manage services_manage lifecycle_policies_manage settings_view dashboard_view structure_view
-            operator_companies_manage units_manage unit_memberships_manage].freeze
+            operator_companies_manage units_manage unit_memberships_manage glpi_queue_read].freeze
   PERMISSIONS = KEYS.map { |key| "#{PREFIX}#{key}" }.freeze
   DEFAULTS = {
     'agent' => %w[technical_notes tasks_view tasks_manage approvals_view approvals_request approvals_decide
@@ -41,6 +41,7 @@ class JrcServiceDesk::Capabilities
     'units_manage' => %w[structure_view].freeze,
     'unit_memberships_manage' => %w[structure_view].freeze,
     'tickets_view' => %w[module_view].freeze,
+    'glpi_queue_read' => %w[module_view].freeze,
     'tickets_view_all' => %w[tickets_view].freeze,
     'tickets_create' => %w[tickets_view lookups_view customers_view].freeze,
     'tickets_edit' => %w[tickets_view].freeze,

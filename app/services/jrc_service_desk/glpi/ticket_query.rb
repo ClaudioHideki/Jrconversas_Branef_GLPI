@@ -15,7 +15,9 @@ class JrcServiceDesk::Glpi::TicketQuery
   def parameters(offset:, size:)
     entities = entity_ids
     criteria = [{ 'criteria' => entities.map { |id| condition(80, 'equals', id, 'OR') } }]
-    unless access.all_tickets?
+    if access.queue_read_only?
+      criteria << condition(8, 'equals', access.queue_group_id)
+    elsif !access.all_tickets?
       criteria << { 'link' => 'AND', 'criteria' => [condition(4, 'equals', access.glpi_user_id), condition(5, 'equals', access.glpi_user_id, 'OR')] }
     end
     if mine?
@@ -68,7 +70,9 @@ class JrcServiceDesk::Glpi::TicketQuery
     size = JrcServiceDesk::Input.id(filters.fetch('per_page', 25))
     raise ArgumentError unless page <= 100_000 && size <= 100
 
-    result = client.get('search/Ticket/', parameters(offset: (page - 1) * size, size: size))
+    query = parameters(offset: (page - 1) * size, size: size)
+    verify_queue_search_fields!(client) if access.queue_read_only?
+    result = client.get('search/Ticket/', query)
     { items: result_rows(result).map { |row| JrcServiceDesk::Glpi::Normalize.search(row).merge('is_deleted' => @deleted) },
       meta: { page: page, per_page: size, total: result.fetch('totalcount') } }
   end
@@ -141,6 +145,13 @@ class JrcServiceDesk::Glpi::TicketQuery
   end
 
   private
+
+  def verify_queue_search_fields!(client)
+    fields = client.get('listSearchOptions/Ticket/')
+    valid = fields.dig('8', 'table') == 'glpi_groups' && fields.dig('8', 'field') == 'completename' &&
+            fields.dig('80', 'table') == 'glpi_entities'
+    raise JrcServiceDesk::Glpi::Error.new('unsupported_search_fields', 422) unless valid
+  end
 
   def result_rows(result)
     result.fetch('data') do

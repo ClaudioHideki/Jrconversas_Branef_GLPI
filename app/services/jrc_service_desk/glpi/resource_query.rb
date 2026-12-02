@@ -204,7 +204,12 @@ class JrcServiceDesk::Glpi::ResourceQuery
 
   def authorize_kind!(access, kind)
     access = bind_access!(access)
-    raise Pundit::NotAuthorizedError unless access.context.capability?(CAPABILITIES.fetch(kind, :tickets_view))
+    allowed = if access.queue_read_only?
+                kind == 'tickets' || JrcServiceDesk::Glpi::Access::QUEUE_READ_RELATIONS.include?(kind)
+              else
+                access.context.capability?(CAPABILITIES.fetch(kind, :tickets_view))
+              end
+    raise Pundit::NotAuthorizedError unless allowed
 
     access
   end
@@ -215,7 +220,8 @@ class JrcServiceDesk::Glpi::ResourceQuery
       raise JrcServiceDesk::Glpi::Error.new('configuration_changed', 409)
     end
     identity = [fresh.context.account.id, fresh.connection.id, fresh.connection.lock_version, fresh.context.account_user.id,
-                fresh.entity_ids, fresh.glpi_user_id, fresh.all_tickets?, fresh.context.effective_capabilities]
+                fresh.entity_ids, fresh.glpi_user_id, fresh.all_tickets?, fresh.context.effective_capabilities,
+                (fresh.queue_group_id if fresh.queue_read_only?)]
     @parents.clear unless @identity == identity
     @identity = identity
     fresh
