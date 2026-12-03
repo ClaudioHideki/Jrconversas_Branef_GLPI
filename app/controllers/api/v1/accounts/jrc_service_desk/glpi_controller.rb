@@ -4,6 +4,7 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
   wrap_parameters false
   before_action { response.headers['Cache-Control'] = 'no-store' }
   before_action :verify_connection_binding!, except: %i[context configuration update_configuration validate_connection]
+  before_action :verify_queue_reader_action!
   rescue_from ::JrcServiceDesk::Glpi::Error, with: :source_error
   rescue_from ::JrcNico::RuntimeClient::Error, with: :sentiment_error
   rescue_from ArgumentError, KeyError, ActionController::ParameterMissing, with: :invalid_input
@@ -16,6 +17,10 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
                 can_manage: policy.manage?, can_manage_trash: policy.trash?, can_create: policy.create?, can_export: policy.export?,
                 can_analyze_batch: ready == true && access.all_tickets? && policy.report?,
                 user_mapping_required: !access.all_tickets? && access.glpi_user_id.nil? }
+    if access.queue_read_only?
+      payload[:queue_read_only] = true
+      payload[:queue_read_relations] = ::JrcServiceDesk::Glpi::Access::QUEUE_READ_RELATIONS
+    end
     if ready
       with_client do |client|
         entities = client.get('getMyEntities/', 'is_recursive' => 'true').fetch('myentities')
@@ -88,7 +93,7 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
 
   def tickets
     permit!(:read?)
-    result = if access.connection&.primary_source?
+    result = if access.connection&.primary_source? && !access.queue_read_only?
                ::JrcServiceDesk::Glpi::Overview.new.list(access: access, filters: request.query_parameters)
              else
                with_client { |client| ::JrcServiceDesk::Glpi::TicketQuery.new(access, request.query_parameters).page(client) }
@@ -135,6 +140,8 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
 
   def capabilities
     permit!(:read?)
+    return render json: envelope.merge(operations: []) if access.queue_read_only?
+
     result = with_client { |client| ::JrcServiceDesk::Glpi::Capabilities.new.call(access: access, client: client) }
     render json: envelope.merge(result)
   end
@@ -395,6 +402,15 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
 
   private
 
+  def verify_queue_reader_action!
+    return unless access.queue_read_only?
+    return if %w[context capabilities tickets show_ticket].include?(action_name)
+    return if action_name == 'relations' && params[:resource_kind].blank? &&
+              ::JrcServiceDesk::Glpi::Access::QUEUE_READ_RELATIONS.include?(params[:kind])
+
+    raise Pundit::NotAuthorizedError
+  end
+
   def sentiment_batch
     @sentiment_batch ||= ::JrcServiceDesk::Glpi::SentimentBatch.new
   end
@@ -408,7 +424,7 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
   end
 
   def access
-    @glpi_access ||= ::JrcServiceDesk::Glpi::Access.new(pundit_user)
+    @glpi_access ||= ::JrcServiceDesk::Glpi::Access.ticket_reader(pundit_user)
   end
 
   def envelope

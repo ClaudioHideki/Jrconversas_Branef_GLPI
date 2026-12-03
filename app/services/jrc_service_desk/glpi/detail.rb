@@ -4,7 +4,9 @@ class JrcServiceDesk::Glpi::Detail
   def call(access:, client:, ticket_id:)
     query = JrcServiceDesk::Glpi::ResourceQuery.new
     ticket = query.raw(access: access, client: client, kind: 'tickets', id: ticket_id)
-    history = JrcServiceDesk::Glpi::ResourceQuery::CHILD_TYPES.to_h do |kind, type|
+    children = JrcServiceDesk::Glpi::ResourceQuery::CHILD_TYPES
+    children = children.slice(*JrcServiceDesk::Glpi::Access::QUEUE_READ_RELATIONS) if access.queue_read_only?
+    history = children.to_h do |kind, type|
       begin
         result = query.related(access: access, client: client, kind: kind, ticket_id: ticket.fetch('id'))
         [type, result.merge(available: true)]

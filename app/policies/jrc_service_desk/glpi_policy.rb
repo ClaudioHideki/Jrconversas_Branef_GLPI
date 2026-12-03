@@ -2,7 +2,7 @@
 
 class JrcServiceDesk::GlpiPolicy < JrcServiceDesk::OperationalPolicy
   def read?
-    operational_context.native_operator? && operational_context.capability?(:tickets_view)
+    operational_context.native_operator? && (operational_context.capability?(:tickets_view) || queue_read_only?)
   end
 
   def manage?
@@ -10,7 +10,7 @@ class JrcServiceDesk::GlpiPolicy < JrcServiceDesk::OperationalPolicy
   end
 
   def create?
-    read? && operational_context.capability?(:tickets_create)
+    read? && !queue_read_only? && operational_context.capability?(:tickets_create)
   end
 
   def trash?
@@ -19,14 +19,18 @@ class JrcServiceDesk::GlpiPolicy < JrcServiceDesk::OperationalPolicy
 
   # Per-operation capabilities and live account/unit access are checked by Execute.
   def operate?
-    read?
+    read? && !queue_read_only?
   end
 
   def report?
-    read? && operational_context.capability?(:dashboard_view)
+    read? && !queue_read_only? && operational_context.capability?(:dashboard_view)
   end
 
   def export?
     report? && operational_context.capability?(:tickets_view_all)
+  end
+
+  def queue_read_only?
+    operational_context.capability?(:glpi_queue_read)
   end
 end

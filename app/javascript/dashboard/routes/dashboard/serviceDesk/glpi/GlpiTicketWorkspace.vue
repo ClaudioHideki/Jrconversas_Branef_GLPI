@@ -39,6 +39,7 @@ const entityLabel = ticket =>
 const relation = ref('followups');
 const list = computed(() => props.glpi.state.data.tickets);
 const detail = computed(() => props.glpi.state.data.detail);
+const readOnlyQueue = computed(() => props.glpi.state.context?.queue_read_only);
 const deleted = computed(() =>
   [true, 1, '1'].includes(detail.value?.ticket?.is_deleted)
 );
@@ -50,7 +51,7 @@ const descriptors = computed(() =>
     return !['ticket.create', 'ticket.restore'].includes(item.operation);
   })
 );
-const relations = [
+const allRelations = [
   'followups',
   'tasks',
   'solutions',
@@ -66,6 +67,11 @@ const relations = [
   'history',
   'satisfaction',
 ];
+const relations = computed(() =>
+  readOnlyQueue.value
+    ? props.glpi.state.context.queue_read_relations
+    : allRelations
+);
 const load = () => {
   if (props.screen === 'new') return null;
   if (selectedId.value)
@@ -214,12 +220,13 @@ const create = () =>
           </p>
         </article>
         <GlpiTicketSentiment
-          v-if="!deleted"
+          v-if="!deleted && !readOnlyQueue"
           :key="detail.ticket.id"
           :glpi="glpi"
           :ticket-id="detail.ticket.id"
         />
         <GlpiOperationForm
+          v-if="!readOnlyQueue"
           :glpi="glpi"
           :operations="descriptors"
           :record="detail.ticket"
@@ -282,7 +289,7 @@ const create = () =>
           {{ t('JRC_GLPI.workspace.trash') }}
         </p>
         <Button
-          v-if="!trash && glpi.session.state.context?.data_source === 'glpi'"
+          v-if="!trash && !readOnlyQueue && glpi.session.state.context?.data_source === 'glpi'"
           :label="t('JRC_GLPI.new_ticket')"
           @click="create"
         />

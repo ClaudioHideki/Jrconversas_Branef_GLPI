@@ -19,6 +19,7 @@ class GlpiTicketQueryTest < Minitest::Test
     def ready! = self
     def entity_ids = [0]
     def all_tickets? = true
+    def queue_read_only? = false
     def glpi_user_id = 55
   end
 

@@ -1,11 +1,19 @@
 # frozen_string_literal: true
 
 class JrcServiceDesk::Glpi::Access
+  QUEUE_READ_RELATIONS = %w[followups solutions actors actor_groups].freeze
+  QUEUE_READ_SETTING = 'glpi_queue_readers'
+
   attr_reader :context, :connection
 
-  def initialize(user_context)
+  def self.ticket_reader(user_context)
+    new(user_context, true)
+  end
+
+  def initialize(user_context, allow_queue_reads = false)
     @context = JrcServiceDesk::OperationalContext.new(user_context)
-    raise Pundit::NotAuthorizedError unless context.native_operator? && context.capability?(:tickets_view)
+    can_read = queue_read_only? ? allow_queue_reads : context.capability?(:tickets_view)
+    raise Pundit::NotAuthorizedError unless can_read
 
     @connection = JrcServiceDesk::GlpiConnection.find_by(account_id: context.account.id)
   end
@@ -21,9 +29,11 @@ class JrcServiceDesk::Glpi::Access
     return [] unless connection
 
     units = context.unit_scope.pluck(:id)
+    entities = queue_read_scope.fetch('entity_ids', []) if queue_read_only?
     connection.entity_mappings.select do |row|
-      units.include?(JrcServiceDesk::Input.id(row.fetch('unit_id'))) &&
-        !context.supervision_access.restricted?(JrcServiceDesk::Input.id(row.fetch('unit_id')))
+      unit_id = JrcServiceDesk::Input.id(row.fetch('unit_id'))
+      entity_id = JrcServiceDesk::Glpi::Identifiers.remote(row.fetch('entity_id'))
+      units.include?(unit_id) && !context.supervision_access.restricted?(unit_id) && (!entities || entities.include?(entity_id))
     end
   end
 
@@ -44,7 +54,15 @@ class JrcServiceDesk::Glpi::Access
   end
 
   def all_tickets?
-    context.capability?(:tickets_view_all)
+    !queue_read_only? && context.capability?(:tickets_view_all)
+  end
+
+  def queue_read_only?
+    context.capability?(:glpi_queue_read)
+  end
+
+  def queue_group_id
+    queue_read_scope.fetch('group_id')
   end
 
   def authorize_ticket!(client, ticket)
@@ -52,6 +70,8 @@ class JrcServiceDesk::Glpi::Access
     return if all_tickets?
 
     id = JrcServiceDesk::Input.id(ticket.fetch('id'))
+    return authorize_queue_ticket!(client, id) if queue_read_only?
+
     actors = client.collection("Ticket/#{id}/Ticket_User/")
     authorized = actors.any? do |actor|
       raise Pundit::NotAuthorizedError unless actor['tickets_id'].to_s == id.to_s
@@ -59,5 +79,33 @@ class JrcServiceDesk::Glpi::Access
       actor['users_id'].to_s == glpi_user_id.to_s && [1, 2].include?(actor['type'].to_i)
     end
     raise Pundit::NotAuthorizedError unless authorized
+  end
+
+  private
+
+  def authorize_queue_ticket!(client, ticket_id)
+    assigned = client.collection("Ticket/#{ticket_id}/Group_Ticket/").any? do |row|
+      row['tickets_id'].to_s == ticket_id.to_s && row['type'].to_s == '2' && row['groups_id'].to_s == queue_group_id.to_s
+    end
+    raise Pundit::NotAuthorizedError unless assigned
+  end
+
+  def queue_read_scope
+    @queue_read_scope ||= begin
+      readers = context.account.custom_attributes&.fetch(QUEUE_READ_SETTING, nil)
+      raise ArgumentError unless readers.is_a?(Hash)
+
+      reader = readers.fetch(context.account_user.id.to_s)
+      scope = JrcServiceDesk::Input.attributes(reader, %w[connection_id entity_ids group_id])
+      raise ArgumentError unless JrcServiceDesk::Input.id(scope.fetch('connection_id')) == connection.id
+
+      entities = scope.fetch('entity_ids')
+      raise ArgumentError unless entities.is_a?(Array) && entities.size.between?(1, 500)
+
+      { 'entity_ids' => entities.map { |id| JrcServiceDesk::Glpi::Identifiers.remote(id) }.uniq,
+        'group_id' => JrcServiceDesk::Input.id(scope.fetch('group_id')) }
+    rescue ArgumentError, KeyError
+      {}
+    end
   end
 end
