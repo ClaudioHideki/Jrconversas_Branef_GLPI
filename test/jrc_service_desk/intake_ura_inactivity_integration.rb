@@ -75,7 +75,7 @@ class IntakeUraInactivityIntegrationTest < IntakeDeliveryTest
     assert_includes @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('name'), attendance.protocol
     assert_includes @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('name'), @episode
     @conversation.messages.create!(message_type: :incoming, content: 'Oi de novo', account: @account, inbox: @inbox, sender: @conversation.contact)
-    refute_equal attendance.protocol, @conversation.branef_attendances.open.sole.protocol
+    assert_operator attendance.protocol, :!=, @conversation.branef_attendances.open.sole.protocol
   ensure
     ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] = before_account
     ENV['BRANEF_GLPI_RESOLUTION_INBOX_IDS'] = before_inboxes
