@@ -33,6 +33,10 @@ class JrcServiceDesk::Intake::UraInactivity
     AdmissionCommand.new(authority, conversation, args).call
   end
 
+  def self.waiting_for_customer?(conversation)
+    conversation.pending? && conversation.team_id.nil? && conversation.assignee_id.nil?
+  end
+
   class AdmissionCommand
     def initialize(authority, conversation, args)
       @authority = authority
@@ -57,8 +61,8 @@ class JrcServiceDesk::Intake::UraInactivity
     private
 
     def eligible?
-      JrcServiceDesk::Intake::UraInactivity.enabled?(@configuration, @conversation) && @conversation.pending? &&
-        @conversation.team_id.nil? && @conversation.assignee_id.nil?
+      JrcServiceDesk::Intake::UraInactivity.enabled?(@configuration, @conversation) &&
+        JrcServiceDesk::Intake::UraInactivity.waiting_for_customer?(@conversation)
     end
 
     def replay(existing)
@@ -111,6 +115,7 @@ class JrcServiceDesk::Intake::UraInactivity
   def deliver!
     @route = self.class.route!(@demand.intake_configuration.mappings.fetch('ura_inactivity_test'))
     return finish_failure('ura_template_requires_classification') unless @route['category_id']
+
     @destination = @demand.source_context.slice('connection_id', 'connection_version').merge('entity_id' => @route.fetch('entity_id'))
     create_and_solve(template_version!)
   rescue Pundit::NotAuthorizedError, ActiveRecord::RecordNotFound
@@ -160,18 +165,22 @@ class JrcServiceDesk::Intake::UraInactivity
     )
     record_stage('solution', result)
     return finish('partial', result[:error_code]) unless result[:state] == 'succeeded'
-    solved = source!(reference)
-    return finish('partial', 'ura_solution_unconfirmed') unless solved['status'].to_i == 5 && solved['itilcategories_id'].to_i == @route['category_id']
+    return finish('partial', 'ura_solution_unconfirmed') unless solved_in_category?(source!(reference))
 
     confirm
+  end
+
+  def solved_in_category?(ticket)
+    ticket['status'].to_i == 5 && ticket['itilcategories_id'].to_i == @route['category_id']
   end
 
   def confirm
     @demand.conversation.with_lock do
       identity = access!.context.to_h
       if (id = @demand.source_context['attendance_id'])
-        @demand.conversation.branef_attendances.open.find(id).update!(state: 'confirmed', closed_at: Time.current,
-          last_message_id: @demand.source_context.fetch('last_incoming_id'), remote_id: @demand.remote_id)
+        attendance = @demand.conversation.branef_attendances.open.find(id)
+        attendance.update!(state: 'confirmed', closed_at: Time.current, remote_id: @demand.remote_id,
+                           last_message_id: @demand.source_context.fetch('last_incoming_id'))
       end
       @demand.update!(state: 'confirmed', completion_cause: CAUSE, completed_at: Time.current, error_code: nil)
       JrcServiceDesk::NativeExecutionContext.with(identity) { @demand.conversation.resolved! }
@@ -206,7 +215,7 @@ class JrcServiceDesk::Intake::UraInactivity
     conversation = @demand.conversation.reload
     origin = @demand.source_context
     valid = self.class.enabled?(@demand.intake_configuration.reload, conversation) &&
-            conversation.pending? && conversation.team_id.nil? && conversation.assignee_id.nil? &&
+            self.class.waiting_for_customer?(conversation) &&
             conversation.jrc_effect_control_revision == origin.fetch('control_revision') &&
             conversation.messages.incoming.maximum(:id) == origin.fetch('last_incoming_id')
     raise Pundit::NotAuthorizedError unless valid

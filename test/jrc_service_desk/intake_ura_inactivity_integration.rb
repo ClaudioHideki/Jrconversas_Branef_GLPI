@@ -44,12 +44,16 @@ class IntakeUraInactivityIntegrationTest < IntakeDeliveryTest
     repeat_delivery(demand)
     demand.reload
     assert_equal 'confirmed', demand.state, [demand.error_code, demand.delivery_receipts].inspect
-    assert_equal 5, @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('status')
-    assert_equal 10, @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('itilcategories_id')
-    assert_includes @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('content'), 'robô'
+    assert_robot_ticket(@remote.rows.fetch("Ticket/#{demand.remote_id}"))
     assert_equal 'ura_inactivity', demand.completion_cause
     assert_resolved_without_handoff
     assert_solution_and_link(demand)
+  end
+
+  def assert_robot_ticket(ticket)
+    assert_equal 5, ticket.fetch('status')
+    assert_equal 10, ticket.fetch('itilcategories_id')
+    assert_includes ticket.fetch('content'), 'robô'
   end
 
   def assert_resolved_without_handoff
@@ -59,26 +63,39 @@ class IntakeUraInactivityIntegrationTest < IntakeDeliveryTest
   end
 
   def test_timeout_closes_the_entry_protocol_and_a_new_greeting_starts_another
-    before_account = ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID']
-    before_inboxes = ENV['BRANEF_GLPI_RESOLUTION_INBOX_IDS']
+    before_account = ENV.fetch('BRANEF_GLPI_RESOLUTION_ACCOUNT_ID', nil)
+    before_inboxes = ENV.fetch('BRANEF_GLPI_RESOLUTION_INBOX_IDS', nil)
     ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] = @account.id.to_s
     ENV['BRANEF_GLPI_RESOLUTION_INBOX_IDS'] = @inbox.id.to_s
-    message = @conversation.messages.create!(message_type: :incoming, content: 'Olá', account: @account, inbox: @inbox,
-                                             sender: @conversation.contact, created_at: 10.minutes.ago)
+    verify_protocol_across_timeout
+  ensure
+    ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] = before_account
+    ENV['BRANEF_GLPI_RESOLUTION_INBOX_IDS'] = before_inboxes
+  end
+
+  def verify_protocol_across_timeout
+    message = incoming_greeting(10.minutes.ago)
     attendance = @conversation.branef_attendances.open.sole
     assert_equal message.id, attendance.first_message_id
     demand = admit
     repeat_delivery(demand)
-    assert_equal 'confirmed', demand.reload.state
-    assert_equal demand.remote_id, attendance.reload.remote_id
-    assert attendance.closed_at
-    assert_includes @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('name'), attendance.protocol
-    assert_includes @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('name'), @episode
-    @conversation.messages.create!(message_type: :incoming, content: 'Oi de novo', account: @account, inbox: @inbox, sender: @conversation.contact)
+    assert_timeout_receipt(demand.reload, attendance.reload)
+    incoming_greeting(Time.current)
     assert_operator attendance.protocol, :!=, @conversation.branef_attendances.open.sole.protocol
-  ensure
-    ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] = before_account
-    ENV['BRANEF_GLPI_RESOLUTION_INBOX_IDS'] = before_inboxes
+  end
+
+  def incoming_greeting(time)
+    @conversation.messages.create!(message_type: :incoming, content: 'Olá', account: @account, inbox: @inbox,
+                                   sender: @conversation.contact, created_at: time)
+  end
+
+  def assert_timeout_receipt(demand, attendance)
+    assert_equal 'confirmed', demand.state
+    assert_equal demand.remote_id, attendance.remote_id
+    assert attendance.closed_at
+    title = @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('name')
+    assert_includes title, attendance.protocol
+    assert_includes title, @episode
   end
 
   def repeat_delivery(demand)
@@ -132,11 +149,13 @@ class IntakeUraInactivityIntegrationTest < IntakeDeliveryTest
   end
 
   def test_an_unselected_mandatory_category_prevents_creation
-    demand = admit
-    # Simulate an existing immutable snapshot published before category was mandatory.
+    # Represent the format of an immutable snapshot published before category was mandatory.
     mappings = @test_config.mappings.deep_dup
     mappings.fetch('ura_inactivity_test').delete('category_id')
-    @test_config.update_column(:mappings, mappings)
+    @test_config = @test_config.dup
+    @test_config.update!(revision: 4, mappings: mappings)
+    ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'] = [@account.id, @inbox.id, @test_config.id, @conversation.contact_id].join('/')
+    demand = admit
     repeat_delivery(demand)
     assert_equal 'rejected', demand.reload.state
     assert_equal 'ura_template_requires_classification', demand.error_code

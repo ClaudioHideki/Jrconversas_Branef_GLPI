@@ -117,7 +117,8 @@ jobs:
           test "$result" = 0
           bundle exec rails db:schema:load
           bash "$GITHUB_WORKSPACE/script/branef_ci_migrate.sh"
-          JRC_BROKER_ENABLED=true bundle exec ruby -Itest/jrc_service_desk -rbranef_resolution_workflow_test -rbranef_resolution_integration -e ''
+          bundle exec ruby test/jrc_service_desk/branef_resolution_workflow_test.rb
+          JRC_BROKER_ENABLED=true bundle exec ruby test/jrc_service_desk/branef_resolution_integration.rb
           JRC_BROKER_CREDENTIAL_KEY="$(ruby -rsecurerandom -rbase64 -e 'puts Base64.strict_encode64(SecureRandom.random_bytes(32))')" \
             bundle exec rspec spec/finders/conversation_finder_spec.rb spec/requests/jrc_domain_commands_spec.rb
           for suite in test/jrc_service_desk/intake_*_integration.rb; do
