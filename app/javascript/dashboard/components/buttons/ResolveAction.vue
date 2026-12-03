@@ -251,9 +251,15 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
   <div class="flex relative justify-end items-center resolve-actions">
     <span
       v-if="currentChat.branef_resolution?.protocol"
-      class="me-2 truncate text-xs text-n-slate-11"
+      class="me-2 inline-flex flex-wrap items-center gap-x-1 rounded-md bg-n-alpha-1 px-2 py-1 text-xs text-n-slate-12"
     >
-      {{ currentChat.branef_resolution.protocol }}
+      <strong class="select-all whitespace-nowrap">
+        {{
+          t('CONVERSATION.BRANEF_RESOLUTION.PROTOCOL', {
+            protocol: currentChat.branef_resolution.protocol,
+          })
+        }}
+      </strong>
       <template v-if="currentChat.branef_resolution.state === 'confirmed'">
         · {{ t('CONVERSATION.BRANEF_RESOLUTION.TICKET') }}
       </template>

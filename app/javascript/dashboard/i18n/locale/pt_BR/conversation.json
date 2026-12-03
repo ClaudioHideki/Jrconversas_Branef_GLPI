@@ -100,6 +100,7 @@
       "TRANSCRIPT_SHOW_LESS": "Mostrar menos"
     },
     "BRANEF_RESOLUTION": {
+      "PROTOCOL": "Protocolo {protocol}",
       "TITLE": "Resolver e registrar no GLPI",
       "CATEGORY": "Categoria do chamado",
       "SELECT": "Selecione a categoria",

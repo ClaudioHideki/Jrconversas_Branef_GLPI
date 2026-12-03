@@ -112,6 +112,7 @@
       "TRANSCRIPT_SHOW_LESS": "Show less"
     },
     "BRANEF_RESOLUTION": {
+      "PROTOCOL": "Protocol {protocol}",
       "TITLE": "Resolve and record in GLPI",
       "CATEGORY": "Ticket category",
       "SELECT": "Select a category",
