@@ -17,7 +17,7 @@ module GlpiLabEvidence
   CHECKS = []
   OBSERVATIONS = {}
   REQUIRED = begin
-    operations = %w[ticket.create ticket.update ticket.assign ticket.transfer ticket.priority ticket.sla ticket.pause ticket.resume
+    operations = %w[ticket.create ticket.update ticket.assign ticket.transfer ticket.priority ticket.sla ticket.plan ticket.pause ticket.resume
                     ticket.close ticket.reopen ticket.solve ticket.delete ticket.restore validation.request validation.decide]
     %w[followup task].each { |family| %w[create update delete].each { |verb| operations << "#{family}.#{verb}" } }
     %w[actor group supplier asset problem_link change_link knowledge_link document_link].each do |family|
@@ -234,8 +234,14 @@ class GlpiLaboratoryTest < GlpiIntegrationTest
           attributes['parent_id'] = parent if parent
           target = descriptor[:verb] == 'post' ? nil : fixture_target(operation, descriptor, parent)
           version_row = target ? client.get("#{descriptor[:type]}/#{target}") : parent && client.get("#{descriptor[:parent]}/#{parent}")
+          if operation == 'ticket.plan'
+            assert_raises(Pundit::NotAuthorizedError) do
+              @executor.call(access: access, operation: operation, target_id: target, entity_id: 0, attributes: {},
+                             idempotency_key: SecureRandom.uuid, expected_version: version_row.fetch('date_mod'))
+            end
+          end
           receipt = @executor.call(access: access, operation: operation, target_id: target, entity_id: 0,
-            attributes: attributes, expected_version: version_row && version_row['date_mod'],
+            attributes: attributes, expected_version: version_row && version_row['date_mod'], branef_plan: operation == 'ticket.plan',
             idempotency_key: SecureRandom.uuid, reason: descriptor[:verb] == 'delete' ? 'Synthetic laboratory cleanup' : nil)
           GlpiLabEvidence::RESULTS[operation] = receipt.slice(:state, :error_code, :technical_user_id, :itemtype)
           assert_equal 'succeeded', receipt.fetch(:state), "#{operation}: #{receipt.slice(:state, :error_code).to_json}"
@@ -346,7 +352,7 @@ class GlpiLaboratoryTest < GlpiIntegrationTest
 
   def operation_attributes(operation)
     family, verb = operation.split('.')
-    return {} if verb == 'delete' || %w[pause resume close reopen restore].include?(verb)
+    return {} if verb == 'delete' || %w[plan pause resume close reopen restore].include?(verb)
     return { 'priority' => 5 } if verb == 'priority'
     return { 'slas_id_ttr' => @fixtures.fetch('intake').fetch('sla_id') } if operation == 'ticket.sla'
     return { '_users_id_assign' => @fixtures.fetch('technical_user_id'), '_groups_id_assign' => @fixtures.fetch('catalogues').fetch('group') } if verb == 'assign'
@@ -419,7 +425,7 @@ class GlpiLaboratoryTest < GlpiIntegrationTest
   end
 
   def verify_semantics(client, operation, receipt)
-    expected_status = { 'ticket.pause' => 4, 'ticket.resume' => 2, 'ticket.close' => 6, 'ticket.reopen' => 2,
+    expected_status = { 'ticket.plan' => 3, 'ticket.pause' => 4, 'ticket.resume' => 2, 'ticket.close' => 6, 'ticket.reopen' => 2,
       'problem.pause' => 4, 'problem.resume' => 2, 'problem.close' => 6, 'problem.reopen' => 2,
       'change.pause' => 4, 'change.resume' => 9, 'change.close' => 6, 'change.reopen' => 9 }
     return unless expected_status.key?(operation) || operation.end_with?('.priority', '.restore', '.transfer')
