@@ -79,16 +79,17 @@ module JrcServiceDesk::BranefResolution
     end
 
     def choices(config, link)
+      entity_ids = @access.entity_ids.to_set
       config.mappings.fetch('routes').each_with_index.filter_map do |route, index|
-        next unless route_allowed?(route, link)
+        next unless route_allowed?(route, link, entity_ids)
 
         { index: index, label: route_label(config, route) }
       end
     end
 
-    def route_allowed?(route, link)
+    def route_allowed?(route, link, entity_ids)
       entity = route['entity_id'].to_i
-      route['system'] != 'pgls' && route['category_id'].to_i.positive? && @access.entity_ids.include?(entity) &&
+      route['system'] != 'pgls' && route['category_id'].to_i.positive? && entity_ids.include?(entity) &&
         (!link || link.entity_id == entity)
     end
 
@@ -112,7 +113,7 @@ module JrcServiceDesk::BranefResolution
 
       index = Integer(params[:route_index].to_s, 10, exception: false)
       route = config.mappings.fetch('routes')[index] if index && index >= 0
-      raise Invalid, 'category_required' unless route && route_allowed?(route, link)
+      raise Invalid, 'category_required' unless route && route_allowed?(route, link, @access.entity_ids)
       raise Invalid, 'subject_required' if selection['subject'].blank?
 
       selection.merge('route_index' => index)

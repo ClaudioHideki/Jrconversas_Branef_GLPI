@@ -109,6 +109,26 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
     assert_equal({ 'enabled' => false }, JSON.parse(http.response.body))
   end
 
+  def test_route_preview_reads_entity_scope_once_for_the_whole_matrix
+    access = JrcServiceDesk::Glpi::Access.new(account: @account, user: @user, account_user: @member)
+    route = @delivery_configuration.mappings.fetch('routes').first
+    routes = Array.new(555, route)
+    routes[1] = route.merge('entity_id' => 999_999)
+    routes[2] = route.merge('system' => 'pgls')
+    scope = Minitest::Mock.new
+    scope.expect(:call, [route.fetch('entity_id').to_i])
+    JrcServiceDesk::Glpi::Access.stub(:new, access) do
+      request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
+      access.stub(:entity_ids, -> { scope.call }) do
+        @delivery_configuration.stub(:mappings, { 'routes' => routes }) do
+          choices = request.send(:choices, @delivery_configuration, nil)
+          assert_equal [0, *(3...555)], choices.pluck(:index)
+        end
+      end
+    end
+    scope.verify
+  end
+
   private
 
   def incoming(content)
