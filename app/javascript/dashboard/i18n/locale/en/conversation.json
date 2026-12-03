@@ -116,7 +116,7 @@
       "CATEGORY": "Ticket category",
       "SELECT": "Select a category",
       "SUBJECT": "Ticket subject",
-      "SOLUTION": "GLPI solution (optional)",
+      "SOLUTION": "Agent's closing note (optional)",
       "CANCEL": "Cancel",
       "TICKET": "Recorded in GLPI",
       "PENDING_REVIEW": "GLPI needs review",

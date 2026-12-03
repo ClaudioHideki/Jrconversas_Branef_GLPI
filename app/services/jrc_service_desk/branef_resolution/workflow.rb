@@ -9,6 +9,7 @@ module JrcServiceDesk
 
       def call(protocol:, ticket:, attributes:, history:, solution:)
         key = "branef-resolution/#{protocol}"
+        history = "#{history}\n\nRegistro de encerramento do atendente: #{solution}" if solution
         if ticket
           ticket = @source.update(ticket, attributes, "#{key}/title")
           append_history(ticket, history, key)
@@ -17,7 +18,6 @@ module JrcServiceDesk
           ticket = @source.create(attributes.merge('content' => first), "#{key}/create")
           append_history(ticket, remaining, key)
         end
-        @source.solve(ticket, solution, "#{key}/solution") if solution
         ticket
       end
 

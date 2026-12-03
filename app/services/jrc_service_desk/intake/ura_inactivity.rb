@@ -2,7 +2,7 @@
 
 class JrcServiceDesk::Intake::UraInactivity
   CAUSE = 'ura_inactivity'
-  DESCRIPTION = 'O cliente ficou dez minutos sem interagir enquanto a URA aguardava uma resposta.'
+  DESCRIPTION = 'Atendimento do robô. O cliente ficou dez minutos sem interagir enquanto a URA aguardava uma resposta.'
   REASON = "Solucionado por inatividade. #{DESCRIPTION}".freeze
 
   def self.enabled?(configuration, conversation)
@@ -20,8 +20,10 @@ class JrcServiceDesk::Intake::UraInactivity
   end
 
   def self.route!(value)
-    route = JrcServiceDesk::Input.attributes(value, %w[entity_id type priority request_type_id])
-    raise ArgumentError unless route.keys.sort == %w[entity_id priority request_type_id type] && route['type'] == 2 && route['priority'] == 2
+    route = JrcServiceDesk::Input.attributes(value, %w[entity_id type priority request_type_id category_id])
+    raise ArgumentError unless route['type'] == 2 && route['priority'] == 2
+
+    route['category_id'] = JrcServiceDesk::Input.id(route['category_id']) if route.key?('category_id')
 
     route.merge('entity_id' => JrcServiceDesk::Glpi::Identifiers.remote(route.fetch('entity_id')),
                 'request_type_id' => JrcServiceDesk::Input.id(route.fetch('request_type_id')))
@@ -79,7 +81,9 @@ class JrcServiceDesk::Intake::UraInactivity
       origin = JrcServiceDesk::Intake::Origin.capture(
         authority: @authority, context: context, conversation: @conversation, configuration: @configuration
       )
-      origin.merge('ura_inactivity' => true, 'last_incoming_id' => watermark, 'control_revision' => @conversation.jrc_effect_control_revision)
+      attendance = @conversation.branef_attendances.open.first if JrcServiceDesk::BranefAttendance.enabled?(@conversation)
+      origin.merge('ura_inactivity' => true, 'last_incoming_id' => watermark, 'control_revision' => @conversation.jrc_effect_control_revision,
+                   'attendance_id' => attendance&.id, 'branef_protocol' => attendance&.protocol).compact
     end
 
     def create
@@ -106,6 +110,7 @@ class JrcServiceDesk::Intake::UraInactivity
 
   def deliver!
     @route = self.class.route!(@demand.intake_configuration.mappings.fetch('ura_inactivity_test'))
+    return finish_failure('ura_template_requires_classification') unless @route['category_id']
     @destination = @demand.source_context.slice('connection_id', 'connection_version').merge('entity_id' => @route.fetch('entity_id'))
     create_and_solve(template_version!)
   rescue Pundit::NotAuthorizedError, ActiveRecord::RecordNotFound
@@ -133,7 +138,10 @@ class JrcServiceDesk::Intake::UraInactivity
   end
 
   def creation_attributes
-    ticket_fields.merge('name' => "Atendimento pela URA - #{@demand.episode_key}", 'content' => "Protocolo #{@demand.episode_key}. #{DESCRIPTION}")
+    protocol = @demand.source_context['branef_protocol']
+    title = "Atendimento pela URA - #{@demand.episode_key}"
+    title = "[#{protocol}] #{title}" if protocol
+    ticket_fields.merge('name' => title, 'content' => "Protocolo #{protocol || @demand.episode_key}. #{DESCRIPTION}")
   end
 
   def ticket_reference
@@ -152,7 +160,8 @@ class JrcServiceDesk::Intake::UraInactivity
     )
     record_stage('solution', result)
     return finish('partial', result[:error_code]) unless result[:state] == 'succeeded'
-    return finish('partial', 'ura_solution_unconfirmed') unless source!(reference)['status'].to_i == 5
+    solved = source!(reference)
+    return finish('partial', 'ura_solution_unconfirmed') unless solved['status'].to_i == 5 && solved['itilcategories_id'].to_i == @route['category_id']
 
     confirm
   end
@@ -160,6 +169,10 @@ class JrcServiceDesk::Intake::UraInactivity
   def confirm
     @demand.conversation.with_lock do
       identity = access!.context.to_h
+      if (id = @demand.source_context['attendance_id'])
+        @demand.conversation.branef_attendances.open.find(id).update!(state: 'confirmed', closed_at: Time.current,
+          last_message_id: @demand.source_context.fetch('last_incoming_id'), remote_id: @demand.remote_id)
+      end
       @demand.update!(state: 'confirmed', completion_cause: CAUSE, completed_at: Time.current, error_code: nil)
       JrcServiceDesk::NativeExecutionContext.with(identity) { @demand.conversation.resolved! }
     end
@@ -171,15 +184,16 @@ class JrcServiceDesk::Intake::UraInactivity
   end
 
   def ticket_fields
-    { 'type' => @route.fetch('type'), 'priority' => @route.fetch('priority'), 'requesttypes_id' => @route.fetch('request_type_id') }
+    { 'type' => @route.fetch('type'), 'priority' => @route.fetch('priority'), 'requesttypes_id' => @route.fetch('request_type_id'),
+      'itilcategories_id' => @route.fetch('category_id') }
   end
 
   def template_version!
     access = access!
     JrcServiceDesk::Glpi::Client.new(access.connection).session do |client|
-      filters = { 'entity_id' => @route.fetch('entity_id'), 'type' => @route.fetch('type'), 'category_id' => 0 }
+      filters = @route.slice('entity_id', 'type', 'category_id')
       form = JrcServiceDesk::Glpi::TicketForm.new.call(access: access, client: client, filters: filters)
-      omitted = %w[itilcategories_id _groups_id_assign slas_id_tto slas_id_ttr]
+      omitted = %w[_groups_id_assign slas_id_tto slas_id_ttr]
       if !form.fetch(:supported) || form.fetch(:required).intersect?(omitted)
         raise JrcServiceDesk::Glpi::Error.new('ura_template_requires_classification', 422)
       end
@@ -192,6 +206,7 @@ class JrcServiceDesk::Intake::UraInactivity
     conversation = @demand.conversation.reload
     origin = @demand.source_context
     valid = self.class.enabled?(@demand.intake_configuration.reload, conversation) &&
+            conversation.pending? && conversation.team_id.nil? && conversation.assignee_id.nil? &&
             conversation.jrc_effect_control_revision == origin.fetch('control_revision') &&
             conversation.messages.incoming.maximum(:id) == origin.fetch('last_incoming_id')
     raise Pundit::NotAuthorizedError unless valid

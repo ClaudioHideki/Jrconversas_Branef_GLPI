@@ -8,7 +8,13 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
     ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] = @account.id.to_s
     ENV['BRANEF_GLPI_RESOLUTION_INBOX_IDS'] = @inbox.id.to_s
     @configuration.update!(current: false)
-    @delivery_configuration.update!(current: true)
+    mappings = @delivery_configuration.mappings.deep_dup
+    mappings.fetch('routes').first.merge!('creation_attributes' => true, 'request_type_id' => 8)
+    @delivery_configuration = JrcServiceDesk::IntakeConfiguration.create!(
+      account: @account, inbox: @inbox, created_by_account_user: @member, revision: 3, catalogue: @catalogue,
+      current: true, enabled: true, remote_writes_enabled: true, mode: 'on_qualification', mappings: mappings
+    )
+    @remote.rows['RequestType/8'] = { 'id' => 8, 'name' => 'WhatsApp' }
   end
 
   def teardown
@@ -34,7 +40,9 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
       assert_equal 10, row.fetch('itilcategories_id')
       assert_equal 20, row.fetch('_groups_id_assign')
       assert_equal 30, row.fetch('slas_id_ttr')
-      assert_equal 5, row.fetch('status')
+      assert_equal 3, row.fetch('status')
+      assert_includes row.fetch('content'), 'Emissão corrigida.'
+      refute @remote.writes.any? { |_, type, *| type == 'ITILSolution' }
       assert_includes row.fetch('content'), 'A emissão foi corrigida.'
       refute_includes row.fetch('content'), 'Nota interna'
       assert_equal 1, @conversation.branef_attendances.where(state: 'confirmed').count
@@ -45,7 +53,7 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
 
   def test_ura_reuses_the_confirmed_remote_ticket_and_adds_history_once
     incoming('Escolhi suporte no menu da URA.')
-    args = @arguments.merge('configuration_id' => @delivery_configuration.id, 'configuration_revision' => 2,
+    args = @arguments.merge('configuration_id' => @delivery_configuration.id, 'configuration_revision' => @delivery_configuration.revision,
                             'episode_key' => SecureRandom.uuid)
     intake = JrcServiceDesk::Intake::Submission.new.call(authority: @authority, conversation: @conversation, arguments: args)
     @demand = JrcServiceDesk::IntakeDemand.find(intake.fetch(:id))
@@ -57,6 +65,7 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
       attendance = close_and_deliver
       assert_equal 'confirmed', attendance.state, attendance.error_code
       assert_equal @demand.reload.remote_id, attendance.remote_id
+      assert_equal 3, @remote.rows.fetch("Ticket/#{attendance.remote_id}").fetch('status')
       assert_equal 1, ticket_creations.size
       followups = @remote.writes.select { |verb, type, _id, _input| verb == :post && type == 'ITILFollowup' }
       assert_equal 1, followups.size
@@ -73,6 +82,20 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
       assert_equal 'needs_attention', attendance.state
       assert_equal 1, ticket_creations.size
       assert_includes @remote.rows.fetch('Ticket/501').fetch('name'), attendance.protocol
+    end
+  end
+
+  def test_human_takes_over_after_timeout_was_rejected_before_any_glpi_write
+    incoming('Preciso de ajuda.')
+    timeout = @demand.dup
+    timeout.update!(episode_key: SecureRandom.uuid, source_context: @captured_context.merge('ura_inactivity' => true),
+                    state: 'rejected', error_code: 'intake_not_authorized')
+    @conversation.update!(status: :open, assignee_id: @user.id)
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      attendance = close_and_deliver(route_index: 0, subject: 'Ajuda no acesso')
+      assert_equal 'confirmed', attendance.state, attendance.error_code
+      assert_equal 1, ticket_creations.size
+      assert_equal 3, @remote.rows.fetch("Ticket/#{attendance.remote_id}").fetch('status')
     end
   end
 

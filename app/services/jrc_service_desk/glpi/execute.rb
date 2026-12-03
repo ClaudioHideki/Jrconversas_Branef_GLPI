@@ -16,7 +16,8 @@ class JrcServiceDesk::Glpi::Execute
   end
 
   def call(access:, operation:, target_id:, entity_id:, attributes:, idempotency_key:, expected_version: nil, reason: nil,
-           legacy_fingerprint: nil, prepared: false, template_version: nil, planned_intake_status: false)
+           legacy_fingerprint: nil, prepared: false, template_version: nil, planned_intake_status: false, branef_plan: false)
+    raise Pundit::NotAuthorizedError if operation == 'ticket.plan' && !branef_plan
     if JrcServiceDesk::Glpi::OperationCatalogue.fetch(operation)[:multipart]
       raise JrcServiceDesk::Glpi::Error.new('multipart_required', 422)
     end

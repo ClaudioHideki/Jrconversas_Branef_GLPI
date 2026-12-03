@@ -17,7 +17,7 @@ class JrcServiceDesk::Glpi::AutomationCommand
       template_version: template_version, planned_intake_status: planned_intake_status)
   end
 
-  def call(user_context:, reference:, operation:, attributes:, idempotency_key:, expected_version: nil, reason: nil, target_id: nil)
+  def call(user_context:, reference:, operation:, attributes:, idempotency_key:, expected_version: nil, reason: nil, target_id: nil, branef_plan: false)
     ref = JrcServiceDesk::Glpi::Reference.new(reference)
     access = JrcServiceDesk::Glpi::Access.new(user_context).ready!
     ref.authorize_local!(access: access, operational: true)
@@ -42,6 +42,6 @@ class JrcServiceDesk::Glpi::AutomationCommand
     end)
     executor.call(access: access, operation: operation, target_id: target,
       entity_id: values['entity_id'], attributes: attributes, idempotency_key: idempotency_key,
-      expected_version: expected_version, reason: reason)
+      expected_version: expected_version, reason: reason, branef_plan: branef_plan)
   end
 end

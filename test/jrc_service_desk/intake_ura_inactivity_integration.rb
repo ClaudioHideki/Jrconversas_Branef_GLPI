@@ -13,7 +13,7 @@ class IntakeUraInactivityIntegrationTest < IntakeDeliveryTest
     @test_config = JrcServiceDesk::IntakeConfiguration.create!(
       account: @account, inbox: @inbox, created_by_account_user: @member, revision: 3, catalogue: @catalogue,
       mode: 'on_handoff', enabled: true, current: false, remote_writes_enabled: true,
-      mappings: { 'ura_inactivity_test' => { 'entity_id' => 0, 'type' => 2, 'priority' => 2, 'request_type_id' => 8 } }
+      mappings: { 'ura_inactivity_test' => { 'entity_id' => 0, 'type' => 2, 'priority' => 2, 'request_type_id' => 8, 'category_id' => 10 } }
     )
     @saved_scope = ENV.fetch('BRANEF_URA_INACTIVITY_TEST_SCOPE', nil)
     ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'] = [@account.id, @inbox.id, @test_config.id, @conversation.contact_id].join('/')
@@ -45,6 +45,8 @@ class IntakeUraInactivityIntegrationTest < IntakeDeliveryTest
     demand.reload
     assert_equal 'confirmed', demand.state, [demand.error_code, demand.delivery_receipts].inspect
     assert_equal 5, @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('status')
+    assert_equal 10, @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('itilcategories_id')
+    assert_includes @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('content'), 'robô'
     assert_equal 'ura_inactivity', demand.completion_cause
     assert_resolved_without_handoff
     assert_solution_and_link(demand)
@@ -54,6 +56,29 @@ class IntakeUraInactivityIntegrationTest < IntakeDeliveryTest
     assert @conversation.reload.resolved?
     assert_nil @conversation.team_id
     assert_nil @conversation.assignee_id
+  end
+
+  def test_timeout_closes_the_entry_protocol_and_a_new_greeting_starts_another
+    before_account = ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID']
+    before_inboxes = ENV['BRANEF_GLPI_RESOLUTION_INBOX_IDS']
+    ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] = @account.id.to_s
+    ENV['BRANEF_GLPI_RESOLUTION_INBOX_IDS'] = @inbox.id.to_s
+    message = @conversation.messages.create!(message_type: :incoming, content: 'Olá', account: @account, inbox: @inbox,
+                                             sender: @conversation.contact, created_at: 10.minutes.ago)
+    attendance = @conversation.branef_attendances.open.sole
+    assert_equal message.id, attendance.first_message_id
+    demand = admit
+    repeat_delivery(demand)
+    assert_equal 'confirmed', demand.reload.state
+    assert_equal demand.remote_id, attendance.reload.remote_id
+    assert attendance.closed_at
+    assert_includes @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('name'), attendance.protocol
+    assert_includes @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('name'), @episode
+    @conversation.messages.create!(message_type: :incoming, content: 'Oi de novo', account: @account, inbox: @inbox, sender: @conversation.contact)
+    refute_equal attendance.protocol, @conversation.branef_attendances.open.sole.protocol
+  ensure
+    ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] = before_account
+    ENV['BRANEF_GLPI_RESOLUTION_INBOX_IDS'] = before_inboxes
   end
 
   def repeat_delivery(demand)
@@ -108,11 +133,11 @@ class IntakeUraInactivityIntegrationTest < IntakeDeliveryTest
 
   def test_an_unselected_mandatory_category_prevents_creation
     demand = admit
-    form = Minitest::Mock.new
-    form.expect(:call, { supported: true, required: %w[name content itilcategories_id] }) { |**_| true }
-    JrcServiceDesk::Glpi::TicketForm.stub(:new, -> { form }) do
-      JrcServiceDesk::Glpi::Client.stub(:new, @remote) { JrcServiceDesk::Intake::Delivery.new.call(demand_id: demand.id) }
-    end
+    # Simulate an existing immutable snapshot published before category was mandatory.
+    mappings = @test_config.mappings.deep_dup
+    mappings.fetch('ura_inactivity_test').delete('category_id')
+    @test_config.update_column(:mappings, mappings)
+    repeat_delivery(demand)
     assert_equal 'rejected', demand.reload.state
     assert_equal 'ura_template_requires_classification', demand.error_code
     assert_empty @remote.writes

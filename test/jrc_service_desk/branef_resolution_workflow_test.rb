@@ -44,9 +44,9 @@ class BranefResolutionWorkflowTest < Minitest::Test
       assert_equal 42, result['id']
     end
     assert_equal 1, @source.created.size
-    assert_equal @history, @source.created.values.first['content']
+    assert_equal "#{@history}\n\nRegistro de encerramento do atendente: Emissão corrigida", @source.created.values.first['content']
     assert_equal 38, @source.created.values.first['itilcategories_id']
-    assert_equal [[42, 'Emissão corrigida']], @source.solutions.values
+    assert_empty @source.solutions
     assert_empty @source.histories
   end
 
@@ -57,8 +57,8 @@ class BranefResolutionWorkflowTest < Minitest::Test
       assert_equal 19, result['id']
     end
     assert_empty @source.created
-    assert_equal [[19, @history]], @source.histories.values
+    assert_equal [[19, "#{@history}\n\nRegistro de encerramento do atendente: Emissão corrigida"]], @source.histories.values
     assert_equal @attributes['name'], @source.updates.values.first['name']
-    assert_equal [[19, 'Emissão corrigida']], @source.solutions.values
+    assert_empty @source.solutions
   end
 end

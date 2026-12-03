@@ -104,7 +104,7 @@
       "CATEGORY": "Categoria do chamado",
       "SELECT": "Selecione a categoria",
       "SUBJECT": "Assunto do atendimento",
-      "SOLUTION": "Solução no GLPI (opcional)",
+      "SOLUTION": "Registro do atendimento (opcional)",
       "CANCEL": "Cancelar",
       "TICKET": "GLPI registrado",
       "PENDING_REVIEW": "GLPI pendente de conferência",

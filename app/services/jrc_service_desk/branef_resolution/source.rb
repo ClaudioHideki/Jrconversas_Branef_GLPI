@@ -20,6 +20,15 @@ class JrcServiceDesk::BranefResolution::Source
     attributes = ticket ? existing_ticket_attributes(ticket) : creation_attributes
     outcome = JrcServiceDesk::BranefResolution::Workflow.new(self).call(protocol: @attendance.protocol, ticket: ticket,
       attributes: attributes, history: @attendance.transcript, solution: @selection['solution'])
+    current = read_ticket
+    category = attributes.fetch('itilcategories_id') { ticket.fetch('itilcategories_id') }
+    unless current['status'].to_i == 3
+      apply('ticket.plan', {}, "branef-resolution/#{@attendance.protocol}/planned")
+      current = read_ticket
+    end
+    unless current['status'].to_i == 3 && category.to_i.positive? && current['itilcategories_id'].to_i == category.to_i
+      raise JrcServiceDesk::Glpi::Error.new('planned_route_unconfirmed', 409)
+    end
     @attendance.update!(state: 'confirmed', remote_id: outcome.fetch('id'), error_code: nil)
   end
 
@@ -42,15 +51,6 @@ class JrcServiceDesk::BranefResolution::Source
     apply('followup.create', { 'content' => content, 'is_private' => 0 }, key)
   end
 
-  def solve(_ticket, content, key)
-    return if [5, 6].include?(read_ticket.fetch('status').to_i)
-
-    apply('ticket.solve', { 'content' => content }, key)
-    return if [5, 6].include?(read_ticket.fetch('status').to_i)
-
-    raise JrcServiceDesk::Glpi::Error.new('solution_unconfirmed', 409)
-  end
-
   private
 
   def authorize!
@@ -66,6 +66,8 @@ class JrcServiceDesk::BranefResolution::Source
       @demand = JrcServiceDesk::IntakeDemand.where(account_id: @conversation.account_id, conversation_id: @conversation.id).find(id)
       raise JrcServiceDesk::BranefResolution::IntakePending if %w[queued sending].include?(@demand.state)
 
+      return inactivity_ticket if @demand.source_context['ura_inactivity']
+
       raise JrcServiceDesk::Glpi::Error.new('intake_requires_reconciliation', 409) unless @demand.remote_id
 
       mapping = JrcServiceDesk::Intake::Mapping.new(@demand)
@@ -78,6 +80,21 @@ class JrcServiceDesk::BranefResolution::Source
     row = JrcServiceDesk::GlpiReference.where(account_id: @conversation.account_id, glpi_connection: @access.connection).find(id)
     reference(row.remote_id, row.entity_id)
     read_ticket
+  end
+
+  def inactivity_ticket
+    if @demand.remote_id
+      entity = @demand.intake_configuration.mappings.fetch('ura_inactivity_test').fetch('entity_id')
+      raise JrcServiceDesk::Glpi::Error.new('entity_mismatch', 409) unless entity.to_i == route.fetch('entity_id').to_i
+
+      reference(@demand.remote_id, entity)
+      link_ticket!
+      return read_ticket
+    end
+    return if @demand.state == 'rejected' && @demand.delivery_receipts.empty? &&
+              !JrcServiceDesk::GlpiCommand.exists?(account_id: @conversation.account_id, idempotency_key: "intake/#{@demand.episode_key}/ticket")
+
+    raise JrcServiceDesk::Glpi::Error.new('intake_requires_reconciliation', 409)
   end
 
   def route
@@ -100,7 +117,7 @@ class JrcServiceDesk::BranefResolution::Source
     mapping = JrcServiceDesk::Intake::Mapping.new(source)
     requester = requester_attributes(mapping, email)
     { 'name' => title(@selection.fetch('subject')), 'itilcategories_id' => selected.fetch('category_id'),
-      'type' => selected['reason'] == 'bug' ? 1 : 2, 'urgency' => 3, 'impact' => 3 }.merge(mapping.creation_values, requester)
+      'type' => selected['reason'] == 'bug' ? 1 : 2, 'urgency' => 3, 'impact' => 3 }.merge(mapping.creation_values, requester, 'status' => 3)
   end
 
   def requester_attributes(mapping, email)
@@ -119,10 +136,10 @@ class JrcServiceDesk::BranefResolution::Source
     subject = @selection['subject'].presence || @demand&.normalized_input&.fetch('subject_label', nil).presence ||
               ticket.fetch('name').delete_prefix("[#{@attendance.protocol}] ")
     attributes = { 'name' => title(subject) }
-    if @demand && ticket['itilcategories_id'].to_i.zero?
-      attributes['itilcategories_id'] = JrcServiceDesk::Intake::Mapping.new(@demand).route.fetch('category_id')
-    elsif @selection.key?('route_index')
+    if @selection.key?('route_index')
       attributes['itilcategories_id'] = route.fetch('category_id')
+    elsif @demand && ticket['itilcategories_id'].to_i.zero?
+      attributes['itilcategories_id'] = JrcServiceDesk::Intake::Mapping.new(@demand).route.fetch('category_id')
     end
     attributes
   end
@@ -149,7 +166,7 @@ class JrcServiceDesk::BranefResolution::Source
 
   def apply(operation, attributes, key)
     receipt = prior_receipt(key) || @command.call(user_context: @identity, reference: @reference.values, operation: operation,
-      attributes: attributes, idempotency_key: key, expected_version: read_ticket.fetch('date_mod'))
+      attributes: attributes, idempotency_key: key, expected_version: read_ticket.fetch('date_mod'), branef_plan: operation == 'ticket.plan')
     verify_receipt!(receipt)
   end
 

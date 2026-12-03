@@ -20,6 +20,7 @@ class JrcServiceDesk::Glpi::OperationCatalogue
                                                                                _users_id_requester_notif _groups_id_assign slas_id_tto slas_id_ttr requesttypes_id],
              required: %w[name content type urgency impact], source_right: ['ticket', 4])
     add.call('ticket.update', 'Ticket', 'patch', 'tickets_edit', TICKET_FIELDS)
+    add.call('ticket.plan', 'Ticket', 'patch', 'tasks_manage', [], defaults: { 'status' => 3 })
     add.call('ticket.sla', 'Ticket', 'patch', 'tickets_edit', %w[slas_id_ttr slas_id_tto])
     add.call('ticket.assign', 'Ticket', 'patch', 'tickets_assign', %w[_users_id_assign _groups_id_assign], source_right: ['ticket', 8192])
     add.call('ticket.transfer', 'Ticket', 'patch', 'tickets_transfer', %w[entities_id _users_id_assign _groups_id_assign],

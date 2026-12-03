@@ -17,8 +17,9 @@ module JrcServiceDesk::BranefResolution
       attendance = @conversation.branef_attendances.open.first
       demand, link = existing(attendance)
       config = configuration!
-      { enabled: true, protocol: attendance&.protocol, configuration_id: config.id, linked: demand.present?,
-        subject: demand&.normalized_input&.fetch('subject_label', nil), routes: demand ? [] : choices(config, link) }
+      classified = demand.present? && !demand.source_context['ura_inactivity']
+      { enabled: true, protocol: attendance&.protocol, configuration_id: config.id, linked: classified,
+        subject: demand&.normalized_input&.fetch('subject_label', nil), routes: classified ? [] : choices(config, link) }
     end
 
     def close(params)
@@ -107,7 +108,7 @@ module JrcServiceDesk::BranefResolution
                     'connection_version' => @access.connection.lock_version, 'subject' => params[:subject].to_s.squish.first(200),
                     'solution' => params[:solution].to_s.strip.first(2_000).presence, 'demand_id' => demand&.id,
                     'reference_id' => link&.id }.compact
-      return selection if demand
+      return selection if demand && !demand.source_context['ura_inactivity']
 
       index = Integer(params[:route_index].to_s, 10, exception: false)
       route = config.mappings.fetch('routes')[index] if index && index >= 0
