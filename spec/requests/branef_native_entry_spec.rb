@@ -51,7 +51,7 @@ RSpec.describe 'Branef direct WhatsApp Cloud entries', type: :request do
     expect(entry.inputs_after(conversation, first.id)).to contain_exactly(second)
     expect(entry.admit(conversation, second)).to be_nil
     expect(conversation.branef_attendances.count).to eq(1)
-    conversation.contact_inbox.update!(source_id: 'synthetic-new-destination')
+    conversation.contact_inbox.update!(source_id: contact_id.succ)
     expect(entry.current?(conversation.reload, attendance.protocol)).to be(false)
   end
 
