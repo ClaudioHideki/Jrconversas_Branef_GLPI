@@ -2,7 +2,20 @@
 # https://developers.facebook.com/docs/whatsapp/api/media/
 
 class Whatsapp::IncomingMessageWhatsappCloudService < Whatsapp::IncomingMessageBaseService
+  attr_writer :verified_cloud_channel_id
+
   private
+
+  def create_message(message, **options)
+    super
+    return unless @verified_cloud_channel_id && !outgoing_echo
+    return unless incoming_message_source_ids(processed_params[:contacts].first).include?(@message.conversation.contact_inbox.source_id)
+
+    @message.branef_provider_time = JrcServiceDesk::Intake::NativeEntryProtocol.provider_time(
+      params, inbox.channel, @verified_cloud_channel_id, @message.source_id
+    )
+    @message.branef_route_digest = JrcServiceDesk::BranefNativeInput.route_digest(@message.conversation)
+  end
 
   def processed_params
     @processed_params ||= params[:entry].try(:first).try(:[], 'changes').try(:first).try(:[], 'value')

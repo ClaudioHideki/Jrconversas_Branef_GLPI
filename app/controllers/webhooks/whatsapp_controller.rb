@@ -10,7 +10,12 @@ class Webhooks::WhatsappController < ActionController::API
       return
     end
 
-    Webhooks::WhatsappEventsJob.perform_later(params.to_unsafe_hash)
+    if JrcServiceDesk::Intake::NativeEntryProtocol.inbox?(whatsapp_channel&.inbox) && valid_meta_signature?
+      # The signature covers the raw body. Query parameters are outside the signed envelope.
+      Webhooks::WhatsappEventsJob.perform_later(JSON.parse(meta_request_body).with_indifferent_access, whatsapp_channel.id)
+    else
+      Webhooks::WhatsappEventsJob.perform_later(params.to_unsafe_hash)
+    end
     head :ok
   end
 

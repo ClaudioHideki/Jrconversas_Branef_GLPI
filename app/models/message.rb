@@ -86,6 +86,7 @@ class Message < ApplicationRecord
   attr_accessor :echo_id
   # Transient flag used to skip waiting_since clearing for specific bot/system messages.
   attr_accessor :preserve_waiting_since
+  attr_accessor :branef_provider_time, :branef_route_digest
 
   enum message_type: { incoming: 0, outgoing: 1, activity: 2, template: 3 }
   enum content_type: {
@@ -345,6 +346,7 @@ class Message < ApplicationRecord
 
   def capture_branef_attendance
     return if private? || !JrcServiceDesk::BranefAttendance.enabled?(conversation)
+    return JrcServiceDesk::Intake::NativeEntryProtocol.capture(self) if JrcServiceDesk::Intake::NativeEntryProtocol.selected?(conversation)
     return if JrcServiceDesk::Intake::UraMenuClock.preserve_resolved?(self)
 
     JrcServiceDesk::BranefAttendance.capture!(self)
@@ -429,6 +431,7 @@ class Message < ApplicationRecord
   def reopen_conversation
     return if conversation.muted?
     return unless incoming?
+    return if conversation.resolved? && JrcServiceDesk::Intake::NativeEntryProtocol.selected?(conversation)
 
     conversation.open! if conversation.snoozed?
 

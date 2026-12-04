@@ -121,8 +121,8 @@ jobs:
           JRC_BROKER_CREDENTIAL_KEY="$(ruby -rsecurerandom -rbase64 -e 'puts Base64.strict_encode64(SecureRandom.random_bytes(32))')" \
             bundle exec rspec spec/finders/conversation_finder_spec.rb spec/requests/jrc_domain_commands_spec.rb
           bundle exec ruby test/jrc_service_desk/branef_resolution_workflow_test.rb
-          node --test script/branef_ura_protocol_graph.test.mjs
-          JRC_BROKER_ENABLED=true bundle exec ruby test/jrc_service_desk/branef_entry_protocol_integration.rb
+          bundle exec ruby test/jrc_service_desk/branef_native_origin_test.rb
+          JRC_BROKER_ENABLED=false bundle exec rspec spec/requests/branef_native_entry_spec.rb
           JRC_BROKER_ENABLED=true bundle exec ruby test/jrc_service_desk/branef_resolution_integration.rb
           for suite in test/jrc_service_desk/intake_*_integration.rb; do
             JRC_BROKER_ENABLED=true bundle exec ruby "$suite" || result=1

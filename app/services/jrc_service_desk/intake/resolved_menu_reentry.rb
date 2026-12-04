@@ -4,8 +4,10 @@ class JrcServiceDesk::Intake::ResolvedMenuReentry
   CONTROL_FIELDS = %w[assignee_id team_id assignee_agent_bot_id jrc_effect_control_revision].freeze
 
   def self.capture(conversation, attendance)
-    return unless JrcServiceDesk::Intake::UraMenuClock.configuration_id(conversation)
-    return unless JrcServiceDesk::Intake::UraInactivity.selected_contact?(conversation)
+    unless JrcServiceDesk::Intake::NativeEntryProtocol.selected?(conversation)
+      return unless JrcServiceDesk::Intake::UraMenuClock.configuration_id(conversation)
+      return unless JrcServiceDesk::Intake::UraInactivity.selected_contact?(conversation)
+    end
 
     # A separate read sees the status trigger's revision and keeps the original conversation's commit callbacks intact.
     control = Conversation.where(id: conversation.id).pick(*CONTROL_FIELDS)

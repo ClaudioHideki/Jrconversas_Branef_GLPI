@@ -279,6 +279,11 @@ class Conversation < ApplicationRecord
     if @closing_branef_attendance
       JrcServiceDesk::Intake::ResolvedMenuReentry.capture(self, @closing_branef_attendance)
       @closing_branef_attendance.save!
+    elsif JrcServiceDesk::Intake::NativeEntryProtocol.selected?(self)
+      if (attendance = branef_attendances.open.first)
+        JrcServiceDesk::Intake::ResolvedMenuReentry.capture(self, attendance)
+        attendance.update!(closed_at: Time.current, state: 'closed')
+      end
     elsif JrcServiceDesk::BranefAttendance.enabled?(self)
       branef_attendances.open.update_all(closed_at: Time.current, state: 'closed')
     end

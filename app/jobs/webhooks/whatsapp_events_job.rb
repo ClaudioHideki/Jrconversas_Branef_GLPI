@@ -5,7 +5,8 @@ class Webhooks::WhatsappEventsJob < MutexApplicationJob
   # holder finishes and silently drop its message.
   retry_on LockAcquisitionError, wait: 2.seconds, attempts: 20
 
-  def perform(params = {})
+  def perform(params = {}, verified_cloud_channel_id = nil)
+    @verified_cloud_channel_id = verified_cloud_channel_id
     channel = find_channel_from_whatsapp_business_payload(params)
 
     if channel_is_inactive?(channel)
@@ -79,7 +80,9 @@ class Webhooks::WhatsappEventsJob < MutexApplicationJob
   def handle_message_events(channel, params)
     case channel.provider
     when 'whatsapp_cloud'
-      Whatsapp::IncomingMessageWhatsappCloudService.new(inbox: channel.inbox, params: params).perform
+      importer = Whatsapp::IncomingMessageWhatsappCloudService.new(inbox: channel.inbox, params: params)
+      importer.verified_cloud_channel_id = @verified_cloud_channel_id if @verified_cloud_channel_id
+      importer.perform
     else
       Whatsapp::IncomingMessageService.new(inbox: channel.inbox, params: params).perform
     end

@@ -8,9 +8,7 @@ class Api::V1::Accounts::Conversations::MessagesController < Api::V1::Accounts::
   def create
     user = Current.user || @resource
     mb = Messages::MessageBuilder.new(user, @conversation, params)
-    @message = JrcServiceDesk::Intake::EntryProtocolOrigin.capture(@conversation, user, @access_token) do
-      JrcServiceDesk::Intake::UraMenuClock.capture(@conversation, user, @access_token) { mb.perform }
-    end
+    @message = JrcServiceDesk::Intake::UraMenuClock.capture(@conversation, user, @access_token) { mb.perform }
   rescue StandardError => e
     render_could_not_create_error(e.message)
   end

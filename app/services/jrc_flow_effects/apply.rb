@@ -84,10 +84,6 @@ class JrcFlowEffects::Apply
       conversation.custom_attributes = conversation.custom_attributes.to_h.merge(definition.attribute_key => typed)
     end
     conversation.save!
-    if input['operation'] == 'attribute' && definition.attribute_key == JrcServiceDesk::Intake::EntryProtocol::ATTRIBUTE &&
-       JrcServiceDesk::BranefAttendance.enabled?(conversation)
-      JrcServiceDesk::Intake::EntryProtocol.bind!(conversation.reload, @authority, input, value)
-    end
   end
 
   def resource(input)

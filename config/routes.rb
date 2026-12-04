@@ -1,6 +1,4 @@
 Rails.application.routes.draw do
-  get '/api/v1/branef/ura_protocol/challenge', to: 'api/v1/branef/ura_protocol#challenge'
-  get '/api/v1/branef/ura_protocol/lookup', to: 'api/v1/branef/ura_protocol#lookup'
   draw :jrc_operations
   draw :jrc_approvals
   draw :jrc_operator
