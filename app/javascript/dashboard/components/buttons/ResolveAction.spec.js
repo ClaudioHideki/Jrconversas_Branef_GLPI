@@ -18,7 +18,7 @@ vi.mock('dashboard/composables/useConversationRequiredAttributes', () => ({
 }));
 vi.mock('dashboard/composables/store', () => ({
   useStore: () => ({ commit: vi.fn(), dispatch }),
-  useStoreGetters: () => ({ getSelectedChat: chat, getCurrentAccountId: account }),
+  useMapGetter: key => ({ getSelectedChat: chat, getCurrentAccountId: account })[key],
 }));
 
 beforeEach(() => {
@@ -26,6 +26,30 @@ beforeEach(() => {
   chat.value = { id: 11, account_id: 1, inbox_id: 8, status: 'open', branef_resolution: { enabled: true } };
   HTMLDialogElement.prototype.showModal = vi.fn();
   HTMLDialogElement.prototype.close = vi.fn();
+});
+
+it.each([
+  [null, 1],
+  [1, undefined],
+  [null, undefined],
+  [2, 1],
+])('waits for matching account scope before operating (active=%s, selected=%s)', async (active, selected) => {
+  account.value = active;
+  chat.value.account_id = selected;
+  delete chat.value.branef_resolution;
+  dispatch.mockResolvedValue(null);
+  const requestClosing = vi.fn();
+  const wrapper = shallowMount(ResolveAction, { props: { requestClosing } });
+  await wrapper.vm.$.setupState.onCmdResolveConversation();
+  wrapper.vm.$.setupState.onCmdOpenConversation();
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(ConversationApi.branefResolution).not.toHaveBeenCalled();
+  expect(requestClosing).not.toHaveBeenCalled();
+  chat.value.branef_resolution_enabled = false;
+  account.value = 1;
+  chat.value.account_id = 1;
+  await wrapper.vm.$.setupState.onCmdResolveConversation();
+  expect(requestClosing).toHaveBeenCalledOnce();
 });
 
 it('ignores a delayed preview when a second account selects the same display ID', async () => {

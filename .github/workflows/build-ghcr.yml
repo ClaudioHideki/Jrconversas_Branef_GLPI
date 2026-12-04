@@ -205,7 +205,7 @@ jobs:
         with:
           run_install: false
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec vitest run app/javascript/dashboard/routes/dashboard/serviceDesk app/javascript/dashboard/components/buttons/ResolveAction.spec.js --maxWorkers=2 --no-file-parallelism
+      - run: pnpm exec vitest run app/javascript/dashboard/routes/dashboard/serviceDesk app/javascript/dashboard/components/buttons/ResolveAction.spec.js app/javascript/dashboard/routes/dashboard/inbox/HoyaInboxWorkspace.spec.js --maxWorkers=2 --no-file-parallelism
       - run: pnpm exec eslint app/javascript/dashboard/routes/dashboard/serviceDesk/glpi app/javascript/dashboard/api/serviceDeskGlpi.js app/javascript/dashboard/routes/dashboard/serviceDesk/helpers/contracts.js app/javascript/dashboard/api/serviceDeskIntake.js app/javascript/dashboard/routes/dashboard/serviceDesk/components/IntakeConfiguration.vue
 
   build-and-push:

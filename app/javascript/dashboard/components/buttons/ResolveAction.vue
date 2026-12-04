@@ -3,7 +3,7 @@ import { ref, computed, nextTick, watch } from 'vue';
 import { useAlert } from 'dashboard/composables';
 import { useToggle } from '@vueuse/core';
 import { useI18n } from 'vue-i18n';
-import { useStore, useStoreGetters } from 'dashboard/composables/store';
+import { useMapGetter, useStore } from 'dashboard/composables/store';
 import { useEmitter } from 'dashboard/composables/emitter';
 import { useKeyboardEvents } from 'dashboard/composables/useKeyboardEvents';
 import { useConversationRequiredAttributes } from 'dashboard/composables/useConversationRequiredAttributes';
@@ -28,7 +28,8 @@ const props = defineProps({
 });
 
 const store = useStore();
-const getters = useStoreGetters();
+const currentChat = useMapGetter('getSelectedChat');
+const currentAccountId = useMapGetter('getCurrentAccountId');
 const { t } = useI18n();
 const { checkMissingAttributes } = useConversationRequiredAttributes();
 
@@ -45,18 +46,18 @@ const [showActionsDropdown, toggleDropdown] = useToggle();
 const closeDropdown = () => toggleDropdown(false);
 const openDropdown = () => toggleDropdown(true);
 
-const currentChat = computed(() => getters.getSelectedChat.value);
 const selectionKey = computed(() =>
   [
-    getters.getCurrentAccountId.value,
+    currentAccountId.value,
     currentChat.value.account_id,
     currentChat.value.inbox_id,
     currentChat.value.id,
   ].join(':')
 );
 const selectionInAccount = computed(
-  () => !currentChat.value.account_id ||
-    String(currentChat.value.account_id) === String(getters.getCurrentAccountId.value)
+  () =>
+    Boolean(currentAccountId.value && currentChat.value.account_id) &&
+    String(currentChat.value.account_id) === String(currentAccountId.value)
 );
 const resolutionEnabled = computed(
   () => currentChat.value.branef_resolution_enabled ?? currentChat.value.branef_resolution?.enabled
@@ -84,7 +85,7 @@ watch(
 );
 
 watch(selectionKey, () => {
-  branefDialog.value?.close();
+  if (branefDialog.value?.open) branefDialog.value.close();
   branefDraft.value = null;
 });
 
@@ -135,6 +136,7 @@ const openSnoozeModal = () => {
 };
 
 const toggleStatus = (status, snoozedUntil, customAttributes = null) => {
+  if (!currentChat.value.id || !selectionInAccount.value) return;
   closeDropdown();
   isLoading.value = true;
 
@@ -327,6 +329,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         :color="prominent ? 'teal' : 'slate'"
         no-animation
         class="ltr:rounded-r-none rtl:rounded-l-none !outline-0"
+        :disabled="!selectionInAccount"
         :is-loading="isLoading"
         @click="onCmdResolveConversation"
       />
@@ -337,6 +340,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         :color="prominent ? 'teal' : 'slate'"
         no-animation
         class="ltr:rounded-r-none rtl:rounded-l-none !outline-0"
+        :disabled="!selectionInAccount"
         :is-loading="isLoading"
         @click="onCmdOpenConversation"
       />
@@ -346,6 +350,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         size="sm"
         :color="prominent ? 'teal' : 'slate'"
         no-animation
+        :disabled="!selectionInAccount"
         :is-loading="isLoading"
         @click="onCmdOpenConversation"
       />
@@ -353,7 +358,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         v-if="showAdditionalActions"
         ref="arrowDownButtonRef"
         icon="i-lucide-chevron-down"
-        :disabled="isLoading"
+        :disabled="isLoading || !selectionInAccount"
         size="sm"
         no-animation
         class="ltr:rounded-l-none rtl:rounded-r-none !outline-0"
