@@ -9,6 +9,8 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
 
   after_commit :schedule_resolution, if: -> { saved_change_to_closed_at? && state == 'queued' }
 
+  after_commit :schedule_menu_deadline, if: :new_menu_deadline?
+
   scope :open, -> { where(closed_at: nil) }
 
   def self.enabled?(conversation)
@@ -32,6 +34,16 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
   end
 
   private
+
+  def new_menu_deadline?
+    closed_at.nil? && saved_change_to_resolution? && resolution.dig('ura_wait', 'state') == 'armed' &&
+      resolution_before_last_save&.dig('ura_wait', 'state') != 'armed'
+  end
+
+  def schedule_menu_deadline
+    deadline = Time.iso8601(resolution.fetch('ura_wait').fetch('deadline'))
+    JrcServiceDesk::UraMenuDeadlineJob.set(wait_until: deadline).perform_later(id)
+  end
 
   def schedule_resolution
     JrcServiceDesk::BranefResolutionJob.perform_later(id)

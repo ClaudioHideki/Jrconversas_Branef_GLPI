@@ -51,6 +51,8 @@ class JrcServiceDesk::Intake::UraInactivity
         inbox_id: @conversation.inbox_id
       )
       raise Pundit::NotAuthorizedError unless eligible?
+      # A new protocol claimed by the JRC menu clock has one owner until it closes.
+      raise Pundit::NotAuthorizedError if @conversation.branef_attendances.open.first&.resolution&.key?('ura_wait')
 
       @member = @account.account_users.find_by!(user_id: @authority.user.id)
       @fingerprint = JrcServiceDesk::CanonicalJson.digest(@args)

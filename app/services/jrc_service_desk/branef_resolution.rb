@@ -18,8 +18,17 @@ module JrcServiceDesk::BranefResolution
       demand, link = existing(attendance)
       config = configuration!
       classified = demand.present? && !demand.source_context['ura_inactivity']
+      captured = attendance&.resolution&.fetch('ura_route', nil)
+      selection = if classified
+                    demand.normalized_input if demand.intake_configuration_id == config.id
+                  elsif captured && captured['configuration_id'] == config.id
+                    captured['selectors']
+                  end
+      routes = choices(config, link)
+      index = selected_index(config, selection, routes)
       { enabled: true, protocol: attendance&.protocol, configuration_id: config.id, linked: classified,
-        subject: demand&.normalized_input&.fetch('subject_label', nil), routes: classified ? [] : choices(config, link) }
+        subject: classified ? demand.normalized_input['subject_label'] : (selection['subject_label'] if index),
+        route_index: index, routes: classified ? routes.select { |row| row[:index] == index } : routes }
     end
 
     def close(params)
@@ -34,7 +43,7 @@ module JrcServiceDesk::BranefResolution
         attendance ||= start_legacy_attendance
         config = configuration!
         demand, link = existing(attendance)
-        selection = select_route(params, config, demand, link)
+        selection = attendance.resolution.slice('ura_wait').merge(select_route(params, config, demand, link))
         last_id = @conversation.messages.maximum(:id)
         attendance.update!(closed_at: Time.current, last_message_id: last_id, account_user: @member,
                            resolution: selection, transcript: history(attendance.first_message_id, last_id), state: 'queued')
@@ -85,6 +94,16 @@ module JrcServiceDesk::BranefResolution
 
         { index: index, label: route_label(config, route) }
       end
+    end
+
+    def selected_index(config, selection, choices)
+      return unless selection
+
+      keys = JrcServiceDesk::Intake::Mapping::SELECTORS
+      indices = config.mappings.fetch('routes').each_index.select do |index|
+        config.mappings['routes'][index].values_at(*keys) == selection.values_at(*keys)
+      end
+      indices.first if indices.one? && choices.any? { |choice| choice[:index] == indices.first }
     end
 
     def route_allowed?(route, link, entity_ids)

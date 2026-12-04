@@ -11,18 +11,22 @@ class JrcServiceDesk::Intake::Input
   def call(attributes)
     raise ArgumentError, 'intake_input' unless attributes.is_a?(Hash) && (attributes.keys - FIELDS).empty?
 
+    selected = selection(attributes)
+    identifier = normalize_identifier(attributes.fetch('identifier'))
+    selected.merge('identifier' => identifier, 'identifier_type' => identifier.length == 11 ? 'cpf' : 'cnpj',
+                   'email' => normalize_email(attributes.fetch('email')), 'description' => normalize_description(attributes.fetch('description')))
+  rescue KeyError
+    raise ArgumentError, 'intake_required_field'
+  end
+
+  def selection(attributes)
     classification = classify(attributes)
-    selection = @catalogue.classify(
+    @catalogue.classify(
       system: attributes.fetch('system'), location: attributes.fetch('location'),
       reason: attributes.fetch('reason'), subject: attributes.fetch('subject'),
       profile: attributes['profile'], severity: classification['severity'],
       classification_pending: classification['classification_state'] == 'awaiting_human'
     ).merge(classification)
-    identifier = normalize_identifier(attributes.fetch('identifier'))
-    selection.merge('identifier' => identifier, 'identifier_type' => identifier.length == 11 ? 'cpf' : 'cnpj',
-                    'email' => normalize_email(attributes.fetch('email')), 'description' => normalize_description(attributes.fetch('description')))
-  rescue KeyError
-    raise ArgumentError, 'intake_required_field'
   end
 
   private

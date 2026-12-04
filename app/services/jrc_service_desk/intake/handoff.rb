@@ -10,7 +10,8 @@ class JrcServiceDesk::Intake::Handoff
     raise ArgumentError, 'intake_handoff_control' unless conversation.pending? && conversation.assignee_id.nil? && conversation.team_id.nil?
 
     target = authorized_target!
-    intake, error = admit
+    partial = JrcServiceDesk::BranefResolution::HandoffContext.capture(conversation, arguments)
+    intake, error = partial ? [nil, nil] : admit
     conversation.update!(target.merge(status: :open, assignee_agent_bot_id: nil, waiting_since: conversation.waiting_since || Time.current))
     note(intake, error)
     { 'command' => 'service_desk_handoff', 'resource_type' => 'Conversation', 'resource_id' => conversation.id,
@@ -69,7 +70,7 @@ class JrcServiceDesk::Intake::Handoff
   end
 
   def note(intake, error)
-    status = error || intake&.fetch(:state)
+    status = error || intake&.fetch(:state) || 'coleta parcial, aguardando o atendente'
     body = "Atendimento encaminhado à equipe. Registro GLPI: #{status}. Nenhum protocolo remoto foi confirmado nesta transferência.\n\n" \
            "Dados da coleta:\n#{JSON.pretty_generate(@arguments.fetch('input'))}"
     Messages::MessageBuilder.new(@authority.user, @conversation, content: body, private: true).perform

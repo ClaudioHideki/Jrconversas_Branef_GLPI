@@ -136,7 +136,7 @@ const submitBranefResolution = async draft => {
     const { data } = await ConversationApi.branefResolution(draft.conversationId, {
       configuration_id: draft.configuration_id,
       route_index: branefRoute.value,
-      subject: branefSubject.value || draft.subject,
+      subject: branefSubject.value,
       solution: branefSolution.value,
     });
     store.commit('CHANGE_CONVERSATION_STATUS', {
@@ -163,16 +163,12 @@ const onCmdResolveBranef = async () => {
     if (currentChat.value.id !== conversationId) return false;
     if (data.enabled) {
       const draft = { ...data, conversationId };
-      branefRoute.value = '';
+      branefRoute.value = data.route_index ?? '';
       branefSubject.value = data.subject || '';
       branefSolution.value = '';
-      if (data.linked) {
-        await submitBranefResolution(draft);
-      } else {
-        branefDraft.value = draft;
-        await nextTick();
-        branefDialog.value?.showModal();
-      }
+      branefDraft.value = draft;
+      await nextTick();
+      branefDialog.value?.showModal();
       return false;
     }
   } catch {
@@ -365,9 +361,9 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         <p v-if="branefDraft.protocol" class="font-medium">
           {{ branefDraft.protocol }}
         </p>
-        <label class="flex flex-col gap-1">
+        <label v-if="!branefDraft.linked || branefDraft.routes.length" class="flex flex-col gap-1">
           {{ t('CONVERSATION.BRANEF_RESOLUTION.CATEGORY') }}
-          <select v-model="branefRoute" required>
+          <select v-model="branefRoute" :disabled="branefDraft.linked" required>
             <option disabled value="">{{ t('CONVERSATION.BRANEF_RESOLUTION.SELECT') }}</option>
             <option v-for="route in branefDraft.routes" :key="route.index" :value="route.index">
               {{ route.label }}
@@ -392,7 +388,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
           <Button
             type="submit"
             :label="t('CONVERSATION.HEADER.RESOLVE_ACTION')"
-            :disabled="branefRoute === '' || !branefSubject || isLoading"
+            :disabled="(!branefDraft.linked && branefRoute === '') || !branefSubject || isLoading"
             :is-loading="isLoading"
           />
         </div>

@@ -10,7 +10,7 @@ class IntakeGlpiSource < GlpiCommandSource
     if path.match?(%r{\ATicket/\d+/Ticket_User/\z})
       id = path.split('/')[1].to_i
       requester = rows.fetch("Ticket/#{id}", {})['_users_id_requester']
-      actors += [{ 'id' => 2, 'tickets_id' => id, 'users_id' => requester, 'type' => 1 }] if requester
+      actors += [{ 'id' => 2, 'tickets_id' => id, 'users_id' => requester, 'type' => 1 }] if requester.to_i.positive?
     end
     actors
   end
