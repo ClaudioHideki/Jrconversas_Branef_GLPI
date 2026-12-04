@@ -14,6 +14,11 @@ const positive = value => Number.isSafeInteger(value) && value > 0;
 
 export function compileBranefUra(root, helpers, scope) {
   if (!positive(scope.accountId) || (scope.inboxId !== null && !positive(scope.inboxId))) throw Error('Selecione conta e caixa verificadas.');
+  const greeting = root.nodes.find(n => n.id === 'q_14833' && n.type === 'message');
+  const menu = root.nodes.find(n => n.id === 'q_14834' && n.type === 'menu');
+  if (!greeting?.data.text || !menu || !root.edges.some(e => e.source === greeting.id && e.port === 'next' && e.target === menu.id)) {
+    throw Error('Entrada aprovada não encontrada');
+  }
   const nodes = [], edges = [];
   let instance = 0;
   function link(source, port, target) {
@@ -72,8 +77,8 @@ export function compileBranefUra(root, helpers, scope) {
           if (onReturn) { type = 'branef_continue'; link(id, 'next', onReturn); }
           break;
         case 'message':
-          data.text = render(d.text);
-          if (!prefix && source === 'q_14833') data.text += '\nProtocolo de atendimento: {{branef_protocol}}';
+          if (!prefix && source === greeting.id) type = 'branef_continue';
+          else data.text = render(d.text);
           break;
         case 'menu':
         case 'input': {
@@ -81,7 +86,10 @@ export function compileBranefUra(root, helpers, scope) {
           type = menu ? 'branef_menu' : 'branef_input';
           data = { text: render(d.text), variable: variable(d.variable), attempts: d.maxAttempts,
             error: render(d.errorMessage), timeout: menu ? (source === 'q_14834' ? 600 : 0) : d.timeoutSeconds };
-          if (menu) data.options = JSON.stringify(d.options);
+          if (menu) {
+            data.options = JSON.stringify(d.options);
+            if (!prefix && source === 'q_14834') data.greeting = render(greeting.data.text) + '\nProtocolo de atendimento: {{branef_protocol}}';
+          }
           else data.format = d.inputType;
           break;
         }
@@ -125,8 +133,7 @@ export function compileBranefUra(root, helpers, scope) {
     return prefix + starts[0].id;
   }
   emitGraph(root, '', null);
-  if (!nodes.some(n => n.id === 'q_14834' && n.type === 'branef_menu') ||
-      !nodes.some(n => n.id === 'q_14833' && n.type === 'message')) throw Error('Entrada aprovada não encontrada');
+  if (!nodes.some(n => n.id === menu.id && n.data.greeting)) throw Error('Menu inicial inacessível');
   return { format: 'jrc-flows/2', flow: { engine: 'native', name: 'Branef · Atendimento WhatsApp',
     kind: 'chatbot', graph: { nodes, edges }, settings: { branef_ura_version: 1, branef_first_input_id: 'q_14834',
       inbox_ids: scope.inboxId === null ? [] : [scope.inboxId], trigger: 'message_created', days: [], pause_on_agent: true, pause_on_team: true, restart_on_resolve: true } } };

@@ -24,7 +24,8 @@ test('builds an unbound native JRC flow for the explicitly mapped inbox with no 
   assert.equal(out.flow.engine, 'native');
   assert.deepEqual(out.flow.settings.inbox_ids, [8]);
   const { nodes, edges } = out.flow.graph;
-  assert.match(nodes.find(n => n.id === 'q_14833').data.text, /Bem-vindo.*\{\{branef_protocol\}\}/s);
+  assert.equal(nodes.find(n => n.id === 'q_14833').type, 'branef_continue');
+  assert.match(nodes.find(n => n.id === 'q_14834').data.greeting, /Bem-vindo.*\{\{branef_protocol\}\}/s);
   assert.equal(nodes.find(n => n.id === 'q_14834').data.timeout, 600);
   assert.equal(nodes.find(n => n.id === 'handoff').data.team_id, 9);
   assert.ok(nodes.some(n => n.data.value === 'confirmar'));

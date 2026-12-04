@@ -123,6 +123,10 @@ jobs:
           bundle exec ruby test/jrc_service_desk/branef_resolution_workflow_test.rb
           bundle exec ruby test/jrc_service_desk/branef_native_origin_test.rb
           JRC_BROKER_ENABLED=false bundle exec rspec spec/requests/branef_native_entry_spec.rb
+          node --test script/branef_ura_native.test.mjs
+          JRC_BROKER_ENABLED=false bundle exec ruby spec/isolated/branef_native_nodes_test.rb
+          JRC_BROKER_ENABLED=false bundle exec ruby test/jrc_service_desk/branef_native_menu_turn_test.rb
+          JRC_BROKER_ENABLED=false bundle exec ruby test/jrc_service_desk/branef_native_menu_deadline_integration.rb
           JRC_BROKER_ENABLED=true bundle exec ruby test/jrc_service_desk/branef_resolution_integration.rb
           for suite in test/jrc_service_desk/intake_*_integration.rb; do
             JRC_BROKER_ENABLED=true bundle exec ruby "$suite" || result=1
