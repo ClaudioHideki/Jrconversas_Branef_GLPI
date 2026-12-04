@@ -194,7 +194,7 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
 
   def profile_system(example, system, rows)
     profiles = rows.filter_map { |row| row[1] }.uniq
-    locations = rows.map { |row| row[2] }.uniq
+    locations = rows.pluck(2).uniq
     example.merge(
       'code' => system, 'profiles' => named_codes(profiles), 'locations' => named_codes(locations), 'reasons' => [example.fetch('reasons').first]
     )
