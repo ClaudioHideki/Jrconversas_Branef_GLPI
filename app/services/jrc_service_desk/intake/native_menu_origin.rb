@@ -30,11 +30,15 @@ class JrcServiceDesk::Intake::NativeMenuOrigin
   private
 
   def flow_current?
-    flow = @run.flow
-    @run.status == 'waiting' && JrcFlows::Access.enabled?(@run.account) && flow.connection_id.nil? && flow.status == 'active' &&
-      flow.created_by_id == @source.fetch('actor_id') && flow.lock_version == @source.fetch('flow_version') &&
+    @run.status == 'waiting' && publication_current? &&
       JrcFlows::BranefUraLifecycle.profile?(@run.settings) && JrcFlows::BranefUraLifecycle.current?(@run) &&
       JrcFlows::BranefUraLifecycle.first_input?(@run) && @run.event_key == "branef-entry:#{@source.fetch('last_incoming_id')}"
+  end
+
+  def publication_current?
+    flow = @run.flow
+    JrcFlows::Access.enabled?(@run.account) && flow.connection_id.nil? && flow.status == 'active' &&
+      flow.created_by_id == @source.fetch('actor_id') && flow.lock_version == @source.fetch('flow_version')
   end
 
   def menu_current?
@@ -47,7 +51,11 @@ class JrcServiceDesk::Intake::NativeMenuOrigin
     return false if conversation.assignee_agent_bot_id
     return false if JrcServiceDesk::Intake::NativeEntryProtocol.inputs_after(conversation, attendance.first_message_id).exists?
 
-    menu = conversation.messages.outgoing.where(private: false).find(wait.fetch('menu_id'))
+    delivered_menu?(conversation, wait.fetch('menu_id'))
+  end
+
+  def delivered_menu?(conversation, menu_id)
+    menu = conversation.messages.outgoing.where(private: false).find(menu_id)
     JrcFlows::BranefUraLifecycle.confirmed_menu?(menu, @run.id, @run.node_id)
   end
 end

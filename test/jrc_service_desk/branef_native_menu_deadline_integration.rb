@@ -221,7 +221,7 @@ class BranefNativeMenuDeadlineIntegrationTest < GlpiIntegrationTest
     id = Channel::Whatsapp.insert!(attributes, returning: [:id]).rows.first.first # rubocop:disable Rails/SkipsModelValidations
     inbox = Inbox.create!(account: @account, channel: Channel::Whatsapp.find(id), name: 'Native test')
     contact = Contact.create!(account: @account, name: 'Synthetic contact')
-    binding = ContactInbox.create!(inbox: inbox, contact: contact, source_id: SecureRandom.uuid)
+    binding = ContactInbox.create!(inbox: inbox, contact: contact, source_id: "US.ENT.#{SecureRandom.hex(12)}")
     Conversation.create!(inbox: inbox, account: @account, contact: contact, contact_inbox: binding, status: :pending)
   end
 

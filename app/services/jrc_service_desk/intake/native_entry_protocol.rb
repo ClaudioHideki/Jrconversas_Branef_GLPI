@@ -52,8 +52,8 @@ class JrcServiceDesk::Intake::NativeEntryProtocol
     def inputs_after(conversation, message_id)
       return Message.none unless selected?(conversation)
 
-      receipts = JrcServiceDesk::BranefNativeInput.where(channel_id: conversation.inbox.channel_id,
-                                                        route_digest: JrcServiceDesk::BranefNativeInput.route_digest(conversation)).select(:message_id)
+      digest = JrcServiceDesk::BranefNativeInput.route_digest(conversation)
+      receipts = JrcServiceDesk::BranefNativeInput.where(channel_id: conversation.inbox.channel_id, route_digest: digest).select(:message_id)
       conversation.messages.incoming.where(private: false, account_id: conversation.account_id, inbox_id: conversation.inbox_id,
                                            sender: conversation.contact, id: receipts).where('messages.id > ?', message_id).reorder(:id)
     end
@@ -76,7 +76,8 @@ class JrcServiceDesk::Intake::NativeEntryProtocol
     private
 
     def live_contact?(message)
-      message.branef_provider_time && message.sender == message.conversation.contact && !JrcServiceDesk::Intake::UraMenuClock.survey_or_non_live?(message)
+      message.branef_provider_time && message.sender == message.conversation.contact &&
+        !JrcServiceDesk::Intake::UraMenuClock.survey_or_non_live?(message)
     end
 
     def original_time(original, source_id)

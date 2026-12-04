@@ -51,6 +51,7 @@ class JrcServiceDesk::Intake::UraInactivity
         inbox_id: @conversation.inbox_id
       )
       raise Pundit::NotAuthorizedError unless eligible?
+
       # A new protocol claimed by the JRC menu clock has one owner until it closes.
       wait = @conversation.branef_attendances.open.first&.resolution
       raise Pundit::NotAuthorizedError if wait && (wait.key?('ura_wait') || wait.key?('native_menu_wait'))
@@ -240,26 +241,7 @@ class JrcServiceDesk::Intake::UraInactivity
     end
   end
 
-  def access!
-    conversation = @demand.conversation.reload
-    origin = @demand.source_context
-    valid = self.class.enabled?(@demand.intake_configuration.reload, conversation) &&
-            self.class.waiting_for_customer?(conversation) &&
-            conversation.jrc_effect_control_revision == origin.fetch('control_revision')
-    raise Pundit::NotAuthorizedError unless valid
-
-    identity = if origin.key?('native_run_id')
-                 JrcServiceDesk::Intake::NativeMenuOrigin.new(@demand).authorize!
-               else
-                 raise Pundit::NotAuthorizedError unless conversation.messages.incoming.maximum(:id) == origin.fetch('last_incoming_id')
-
-                 JrcServiceDesk::Intake::Origin.new(@demand).authorize!
-               end
-    access = JrcServiceDesk::Glpi::Destination.new(@destination).access!(identity)
-    raise Pundit::NotAuthorizedError unless access.context.capability?(:conversations_link)
-
-    access
-  end
+  def access! = JrcServiceDesk::Intake::UraInactivityAccess.new(@demand, @destination).authorize!
 
   def record_link!(reference)
     access = access!
