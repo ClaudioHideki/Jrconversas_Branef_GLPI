@@ -82,6 +82,11 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
   end
 
   def toggle_status
+    closing = params[:status] == 'resolved' || (params[:status].blank? && @conversation.open?)
+    if closing && Current.user.is_a?(User) && JrcServiceDesk::BranefAttendance.enabled?(@conversation)
+      return render json: { error: 'branef_resolution_required' }, status: :unprocessable_entity
+    end
+
     # FIXME: move this logic into a service object
     if bot_handoff?
       @conversation.bot_handoff!

@@ -32,6 +32,7 @@ class JrcContactCenter::QualificationManager
       elsif !(conversation.inbox.whatsapp? || conversation.inbox.twilio_whatsapp?) || conversation.assignee_id != @member.user_id
         raise JrcContactCenter::OperationError.new('attendance_not_owned', status: :forbidden)
       end
+      require_branef_resolution!(conversation)
       identity = { account: @account, account_user: @member, call_session: call_session, conversation: conversation,
                    conversation_cycle: conversation ? conversation.additional_attributes.fetch('jrc_acw_cycle', 0).to_i : 0 }
       existing = JrcContactCenter::Qualification.find_by(identity)
@@ -58,6 +59,7 @@ class JrcContactCenter::QualificationManager
         unless record.conversation_cycle == record.conversation.additional_attributes.fetch('jrc_acw_cycle', 0).to_i
           raise JrcContactCenter::OperationError.new('attendance_cycle_conflict', status: :conflict)
         end
+        require_branef_resolution!(record.conversation)
       end
 
       now = Time.current
@@ -80,6 +82,12 @@ class JrcContactCenter::QualificationManager
   end
 
   private
+
+  def require_branef_resolution!(conversation)
+    return unless conversation && !conversation.resolved? && JrcServiceDesk::BranefAttendance.enabled?(conversation)
+
+    raise JrcContactCenter::OperationError, 'branef_resolution_required'
+  end
 
   def state_manager
     JrcContactCenter::AgentStateManager.new(account: @account, account_user: @member)

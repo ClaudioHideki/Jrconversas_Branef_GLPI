@@ -14,6 +14,20 @@ class JrcServiceDesk::Intake::UraMenuClock
     config_id
   end
 
+  def self.preserve_resolved?(message)
+    conversation = message.conversation
+    return false unless conversation.resolved? && configuration_id(conversation)
+    return false unless JrcServiceDesk::Intake::UraInactivity.selected_contact?(conversation)
+
+    attributes = message.content_attributes
+    return true if message.private? || message.input_csat? || attributes['jrc_broker_historical'] || attributes.key?('submitted_values')
+    return false if message.in_reply_to.blank? && message.in_reply_to_external_id.blank?
+
+    surveys = conversation.messages.where(content_type: :input_csat)
+    (message.in_reply_to.present? && surveys.exists?(id: message.in_reply_to)) ||
+      (message.in_reply_to_external_id.present? && surveys.exists?(source_id: message.in_reply_to_external_id))
+  end
+
   def self.capture(conversation, user, token)
     config_id = configuration_id(conversation)
     return yield unless config_id && user.is_a?(User) && token&.owner == user
@@ -31,13 +45,15 @@ class JrcServiceDesk::Intake::UraMenuClock
   end
 
   def observe(message, user, token)
-    return unless live_mirror?(message) && unattended?
+    return unless live_mirror?(message)
+
+    @conversation.reload
 
     @attendance = @conversation.branef_attendances.open.first
     return unless @attendance
 
     @wait = @attendance.resolution[WAIT]
-    if first_incoming?(message)
+    if first_incoming?(message) && (unattended? || resolved_reentry?(message))
       capture_entry(user, token)
     elsif awaiting_prompt?(message, user)
       capture_prompt(message, user, token)
@@ -63,8 +79,14 @@ class JrcServiceDesk::Intake::UraMenuClock
   private
 
   def unattended?
-    @conversation.reload
-    !@conversation.team_id && !@conversation.assignee_id && !@conversation.snoozed?
+    !@conversation.team_id && !@conversation.assignee_id && (@conversation.pending? || @conversation.open?)
+  end
+
+  def resolved_reentry?(message)
+    return false unless @conversation.resolved? && !@conversation.muted? && !@conversation.assignee_id && !@conversation.assignee_agent_bot_id
+    return false unless message.text? && message.content.present? && !message.content_attributes.key?('submitted_values')
+
+    @conversation.branef_attendances.where.not(closed_at: nil).where('id < ?', @attendance.id).exists?
   end
 
   def first_incoming?(message)
@@ -101,7 +123,7 @@ class JrcServiceDesk::Intake::UraMenuClock
 
   def capture_entry(user, token)
     config = configuration
-    return unless config && !config.current? && config.enabled? && config.remote_writes_enabled?
+    return unless config && JrcServiceDesk::Intake::UraInactivity.enabled?(config, @conversation)
 
     authority = JrcFlowEffects::Authority.new(account: @conversation.account, user: user, access_token: token).authorize!
     member = @conversation.account.account_users.find_by!(user: user)
@@ -109,18 +131,33 @@ class JrcServiceDesk::Intake::UraMenuClock
     return unless context.native_operator? && context.capability?(:tickets_create)
 
     origin = JrcServiceDesk::Intake::Origin.capture(authority: authority, context: context, conversation: @conversation, configuration: config)
+    if @conversation.resolved?
+      @conversation.update!(status: :pending, team: nil)
+      @conversation.reload
+      origin = origin.merge('conversation_status' => @conversation.status, 'team_id' => @conversation.team_id)
+    end
     @wait = { 'episode_key' => SecureRandom.uuid, 'configuration_id' => config.id.to_s, 'member_id' => member.id,
               'origin' => origin, 'revision' => @conversation.jrc_effect_control_revision, 'menu_sha256' => ENV.fetch('BRANEF_URA_MENU_SHA256') }
     update('entry')
   end
 
   def capture_prompt(message, user, token)
-    return unless original_actor?(user, token) && prompt_context_matches?
+    return unless original_actor?(user, token)
+
+    menu = Digest::SHA256.hexdigest(message.content.to_s) == @wait.fetch('menu_sha256')
+    reason = prompt_blocker
+    reason ||= 'conversation_not_pending' if menu && !@conversation.pending?
+    if reason
+      return unless menu
+
+      check = { 'message_id' => message.id, 'reason' => reason, 'observed_revision' => @conversation.jrc_effect_control_revision,
+                'expected_revision' => expected_prompt_revision }
+      return update('entry', 'menu_check' => check)
+    end
 
     @wait = @wait.merge('revision' => @conversation.jrc_effect_control_revision,
                         'origin' => @wait.fetch('origin').merge('conversation_status' => @conversation.status))
-    return update('entry') unless Digest::SHA256.hexdigest(message.content.to_s) == @wait.fetch('menu_sha256')
-    return unless @conversation.pending?
+    return update('entry') unless menu
 
     update('armed', 'menu_id' => message.id, 'deadline' => 10.minutes.from_now.iso8601(6))
   end
@@ -129,23 +166,27 @@ class JrcServiceDesk::Intake::UraMenuClock
     @wait.fetch('origin')['service_token_id'] == token.id && @wait['member_id'] == @conversation.account.account_users.find_by(user: user)&.id
   end
 
-  def prompt_context_matches?
-    valid_prompt_revision? && awaiting_first_reply? && selected_menu? && @wait['configuration_id'] == @config_id
+  def prompt_blocker
+    return 'scope_changed' unless selected_menu? && @wait['configuration_id'] == @config_id
+    return 'customer_replied' unless awaiting_first_reply?
+
+    origin = @wait.fetch('origin')
+    return 'ownership_changed' unless unattended? && @conversation.assignee_agent_bot_id == origin['assignee_agent_bot_id']
+    return 'status_changed' unless @conversation.pending? || @conversation.status == origin.fetch('conversation_status')
+    return 'control_revision_changed' unless @conversation.jrc_effect_control_revision == expected_prompt_revision
+
+    nil
   end
 
   def awaiting_first_reply?
     @conversation.messages.incoming.maximum(:id) == @attendance.first_message_id
   end
 
-  def valid_prompt_revision?
-    origin = @wait.fetch('origin')
-    # The SQL trigger advances once for this service user's outgoing mirror.
-    # A newly opened or reopened bot cycle may also transition once to pending.
-    entered_pending = origin.fetch('conversation_status') != 'pending' && @conversation.pending?
-    return false unless entered_pending || origin.fetch('conversation_status') == @conversation.status
-
-    expected = @wait.fetch('revision') + 1 + (entered_pending ? 1 : 0)
-    @conversation.jrc_effect_control_revision == expected && @conversation.assignee_agent_bot_id == origin['assignee_agent_bot_id']
+  def expected_prompt_revision
+    # The service user's outgoing insert and an optional transition to pending
+    # are the only control changes admitted between authenticated mirrors.
+    entered_pending = @wait.fetch('origin').fetch('conversation_status') != 'pending' && @conversation.pending?
+    @wait.fetch('revision') + (entered_pending ? 2 : 1)
   end
 
   def unchanged?

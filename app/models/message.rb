@@ -345,6 +345,7 @@ class Message < ApplicationRecord
 
   def capture_branef_attendance
     return if private? || !JrcServiceDesk::BranefAttendance.enabled?(conversation)
+    return if JrcServiceDesk::Intake::UraMenuClock.preserve_resolved?(self)
 
     JrcServiceDesk::BranefAttendance.capture!(self)
   end
@@ -431,7 +432,7 @@ class Message < ApplicationRecord
 
     conversation.open! if conversation.snoozed?
 
-    reopen_resolved_conversation if conversation.resolved?
+    reopen_resolved_conversation if conversation.resolved? && !JrcServiceDesk::Intake::UraMenuClock.preserve_resolved?(self)
   end
 
   def mark_pending_conversation_as_open_for_human_response

@@ -1,7 +1,13 @@
-import { flushPromises, shallowMount } from '@vue/test-utils';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ResolveAction from './ResolveAction.vue';
 import ConversationApi from 'dashboard/api/inbox/conversation';
+import { ref } from 'vue';
+
+const chat = ref();
+const account = ref(1);
+const dispatch = vi.fn();
+enableAutoUnmount(afterEach);
 
 vi.mock('dashboard/api/inbox/conversation', () => ({ default: { branefResolution: vi.fn() } }));
 vi.mock('dashboard/composables', () => ({ useAlert: vi.fn() }));
@@ -11,13 +17,66 @@ vi.mock('dashboard/composables/useConversationRequiredAttributes', () => ({
   useConversationRequiredAttributes: () => ({}),
 }));
 vi.mock('dashboard/composables/store', () => ({
-  useStore: () => ({ commit: vi.fn() }),
-  useStoreGetters: () => ({ getSelectedChat: { value: { id: 11, status: 'open', branef_resolution: { enabled: true } } } }),
+  useStore: () => ({ commit: vi.fn(), dispatch }),
+  useStoreGetters: () => ({ getSelectedChat: chat, getCurrentAccountId: account }),
 }));
 
 beforeEach(() => {
+  account.value = 1;
+  chat.value = { id: 11, account_id: 1, inbox_id: 8, status: 'open', branef_resolution: { enabled: true } };
   HTMLDialogElement.prototype.showModal = vi.fn();
   HTMLDialogElement.prototype.close = vi.fn();
+});
+
+it('ignores a delayed preview when a second account selects the same display ID', async () => {
+  let finish;
+  ConversationApi.branefResolution.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const wrapper = shallowMount(ResolveAction);
+  const pending = wrapper.vm.$.setupState.onCmdResolveConversation();
+  account.value = 2;
+  chat.value = { id: 11, account_id: 2, inbox_id: 80, status: 'open', branef_resolution_enabled: false };
+  finish({ data: { enabled: true, protocol: 'JRC-11-101', routes: [] } });
+  await pending;
+  expect(wrapper.find('form').exists()).toBe(false);
+  expect(HTMLDialogElement.prototype.showModal).not.toHaveBeenCalled();
+});
+
+it('hydrates the protocol from a cached row and opens the Branef resolver', async () => {
+  delete chat.value.branef_resolution;
+  const requestClosing = vi.fn();
+  dispatch.mockImplementation(async () => {
+    chat.value = { ...chat.value, branef_resolution: { enabled: true, protocol: 'JRC-11-101' } };
+    return chat.value;
+  });
+  ConversationApi.branefResolution.mockResolvedValue({ data: { enabled: true, protocol: 'JRC-11-101', routes: [] } });
+  const wrapper = shallowMount(ResolveAction, { props: { requestClosing } });
+  await flushPromises();
+  expect(wrapper.get('strong').text()).toContain('JRC-11-101');
+  await wrapper.vm.$.setupState.onCmdResolveConversation();
+  expect(ConversationApi.branefResolution).toHaveBeenCalledWith(11);
+  expect(requestClosing).not.toHaveBeenCalled();
+  expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a cached row open when resolution eligibility cannot be loaded', async () => {
+  delete chat.value.branef_resolution;
+  dispatch.mockResolvedValue(null);
+  const requestClosing = vi.fn();
+  const wrapper = shallowMount(ResolveAction, { props: { requestClosing } });
+  await wrapper.vm.$.setupState.onCmdResolveConversation();
+  expect(requestClosing).not.toHaveBeenCalled();
+  expect(dispatch).not.toHaveBeenCalledWith('toggleStatus', expect.anything());
+});
+
+it('retains native closing for a row explicitly outside the configured inboxes', async () => {
+  delete chat.value.branef_resolution;
+  chat.value.branef_resolution_enabled = false;
+  const requestClosing = vi.fn();
+  const wrapper = shallowMount(ResolveAction, { props: { requestClosing } });
+  await wrapper.vm.$.setupState.onCmdResolveConversation();
+  expect(requestClosing).toHaveBeenCalledOnce();
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(ConversationApi.branefResolution).not.toHaveBeenCalled();
 });
 
 it.each([false, true])('retains the proposed route and lets the agent edit the subject before resolving (linked=%s)', async linked => {

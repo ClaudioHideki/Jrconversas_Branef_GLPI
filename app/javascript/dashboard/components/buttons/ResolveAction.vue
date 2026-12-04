@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, nextTick, watch } from 'vue';
 import { useAlert } from 'dashboard/composables';
 import { useToggle } from '@vueuse/core';
 import { useI18n } from 'vue-i18n';
@@ -46,6 +46,47 @@ const closeDropdown = () => toggleDropdown(false);
 const openDropdown = () => toggleDropdown(true);
 
 const currentChat = computed(() => getters.getSelectedChat.value);
+const selectionKey = computed(() =>
+  [
+    getters.getCurrentAccountId.value,
+    currentChat.value.account_id,
+    currentChat.value.inbox_id,
+    currentChat.value.id,
+  ].join(':')
+);
+const selectionInAccount = computed(
+  () => !currentChat.value.account_id ||
+    String(currentChat.value.account_id) === String(getters.getCurrentAccountId.value)
+);
+const resolutionEnabled = computed(
+  () => currentChat.value.branef_resolution_enabled ?? currentChat.value.branef_resolution?.enabled
+);
+let detailRequest;
+const loadResolutionContext = () => {
+  if (detailRequest?.key === selectionKey.value) return detailRequest.promise;
+  const key = selectionKey.value;
+  const promise = store
+    .dispatch('getConversation', currentChat.value.id)
+    .finally(() => {
+      if (detailRequest?.promise === promise) detailRequest = null;
+    });
+  detailRequest = { key, promise };
+  return promise;
+};
+
+watch(
+  () => selectionInAccount.value && currentChat.value.id &&
+    resolutionEnabled.value !== false && !currentChat.value.branef_resolution && selectionKey.value,
+  key => {
+    if (key) loadResolutionContext();
+  },
+  { immediate: true }
+);
+
+watch(selectionKey, () => {
+  branefDialog.value?.close();
+  branefDraft.value = null;
+});
 
 const isOpen = computed(
   () => currentChat.value.status === wootConstants.STATUS_TYPE.OPEN
@@ -130,7 +171,7 @@ const onCmdOpenConversation = () => {
 };
 
 const submitBranefResolution = async draft => {
-  if (currentChat.value.id !== draft.conversationId) return;
+  if (isLoading.value || selectionKey.value !== draft.selectionKey) return;
   isLoading.value = true;
   try {
     const { data } = await ConversationApi.branefResolution(draft.conversationId, {
@@ -139,6 +180,7 @@ const submitBranefResolution = async draft => {
       subject: branefSubject.value,
       solution: branefSolution.value,
     });
+    if (selectionKey.value !== draft.selectionKey) return;
     store.commit('CHANGE_CONVERSATION_STATUS', {
       conversationId: draft.conversationId,
       status: data.current_status,
@@ -157,18 +199,19 @@ const submitBranefResolution = async draft => {
 const onCmdResolveBranef = async () => {
   if (isLoading.value) return false;
   const conversationId = currentChat.value.id;
+  const key = selectionKey.value;
   isLoading.value = true;
   try {
     const { data } = await ConversationApi.branefResolution(conversationId);
-    if (currentChat.value.id !== conversationId) return false;
+    if (selectionKey.value !== key) return false;
     if (data.enabled) {
-      const draft = { ...data, conversationId };
+      const draft = { ...data, conversationId, selectionKey: key };
       branefRoute.value = data.route_index ?? '';
       branefSubject.value = data.subject || '';
       branefSolution.value = '';
       branefDraft.value = draft;
       await nextTick();
-      branefDialog.value?.showModal();
+      if (selectionKey.value === key) branefDialog.value?.showModal();
       return false;
     }
   } catch {
@@ -181,8 +224,18 @@ const onCmdResolveBranef = async () => {
 };
 
 const onCmdResolveConversation = async () => {
-  if (currentChat.value.branef_resolution?.enabled) {
+  if (!currentChat.value.id || !selectionInAccount.value || isLoading.value) return false;
+  const key = selectionKey.value;
+  if (resolutionEnabled.value == null) {
+    await loadResolutionContext();
+    if (selectionKey.value !== key) return false;
+  }
+  if (resolutionEnabled.value === true) {
     return onCmdResolveBranef();
+  }
+  if (resolutionEnabled.value !== false) {
+    useAlert(t('CONVERSATION.BRANEF_RESOLUTION.ERROR'));
+    return false;
   }
   if (props.requestClosing) {
     props.requestClosing();
@@ -246,7 +299,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
 <template>
   <div class="flex relative justify-end items-center resolve-actions">
     <span
-      v-if="currentChat.branef_resolution?.protocol"
+      v-if="selectionInAccount && resolutionEnabled && currentChat.branef_resolution?.protocol"
       class="me-2 inline-flex flex-wrap items-center gap-x-1 rounded-md bg-n-alpha-1 px-2 py-1 text-xs text-n-slate-12"
     >
       <strong class="select-all whitespace-nowrap">

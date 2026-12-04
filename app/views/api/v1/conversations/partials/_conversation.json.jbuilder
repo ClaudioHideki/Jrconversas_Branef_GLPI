@@ -46,6 +46,9 @@ json.can_reply conversation.can_reply?
 json.contact_last_seen_at conversation.contact_last_seen_at.to_i
 json.custom_attributes conversation.custom_attributes
 json.inbox_id conversation.inbox_id
+if Current.user.is_a?(User) && Current.account_user&.account_id == conversation.account_id
+  json.branef_resolution_enabled JrcServiceDesk::BranefAttendance.enabled?(conversation)
+end
 json.labels conversation.cached_label_list_array
 json.muted conversation.muted?
 json.snoozed_until conversation.snoozed_until

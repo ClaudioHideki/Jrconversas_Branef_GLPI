@@ -118,6 +118,8 @@ jobs:
           bundle exec rails db:schema:load
           bash "$GITHUB_WORKSPACE/script/branef_ci_migrate.sh"
           bundle exec ruby test/jrc_service_desk/branef_resolution_workflow_test.rb
+          node --test script/branef_ura_protocol_graph.test.mjs
+          JRC_BROKER_ENABLED=true bundle exec ruby test/jrc_service_desk/branef_entry_protocol_integration.rb
           JRC_BROKER_ENABLED=true bundle exec ruby test/jrc_service_desk/branef_resolution_integration.rb
           JRC_BROKER_CREDENTIAL_KEY="$(ruby -rsecurerandom -rbase64 -e 'puts Base64.strict_encode64(SecureRandom.random_bytes(32))')" \
             bundle exec rspec spec/finders/conversation_finder_spec.rb spec/requests/jrc_domain_commands_spec.rb
@@ -202,7 +204,7 @@ jobs:
         with:
           run_install: false
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec vitest run app/javascript/dashboard/routes/dashboard/serviceDesk --maxWorkers=2 --no-file-parallelism
+      - run: pnpm exec vitest run app/javascript/dashboard/routes/dashboard/serviceDesk app/javascript/dashboard/components/buttons/ResolveAction.spec.js --maxWorkers=2 --no-file-parallelism
       - run: pnpm exec eslint app/javascript/dashboard/routes/dashboard/serviceDesk/glpi app/javascript/dashboard/api/serviceDeskGlpi.js app/javascript/dashboard/routes/dashboard/serviceDesk/helpers/contracts.js app/javascript/dashboard/api/serviceDeskIntake.js app/javascript/dashboard/routes/dashboard/serviceDesk/components/IntakeConfiguration.vue
 
   build-and-push:

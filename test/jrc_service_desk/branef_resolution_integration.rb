@@ -109,6 +109,63 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
     assert_equal({ 'enabled' => false }, JSON.parse(http.response.body))
   end
 
+  def test_selected_row_advertises_resolution_and_detail_returns_the_attendance_protocol
+    incoming('Synthetic attendance for the selected row.')
+    @conversation.update!(status: :open)
+    path = "/api/v1/accounts/#{@account.id}/conversations"
+    http = ActionDispatch::Integration::Session.new(Rails.application)
+    headers = { 'api_access_token' => @access_token.token }
+    http.get(path, params: { status: 'open', assignee_type: 'all' }, headers: headers, as: :json)
+    assert_equal 200, http.response.status, http.response.body
+    row = JSON.parse(http.response.body).fetch('data').fetch('payload').find { |item| item.fetch('id') == @conversation.display_id }
+    assert_equal true, row.fetch('branef_resolution_enabled')
+    http.get("#{path}/#{@conversation.display_id}", headers: headers, as: :json)
+    assert_equal 200, http.response.status, http.response.body
+    assert_equal @conversation.branef_attendances.open.sole.protocol, JSON.parse(http.response.body).dig('branef_resolution', 'protocol')
+    ENV.delete('BRANEF_GLPI_RESOLUTION_ACCOUNT_ID')
+    http.get(path, params: { status: 'open', assignee_type: 'all' }, headers: headers, as: :json)
+    row = JSON.parse(http.response.body).fetch('data').fetch('payload').find { |item| item.fetch('id') == @conversation.display_id }
+    assert_equal false, row.fetch('branef_resolution_enabled')
+  end
+
+  def test_generic_toggle_preserves_open_attendance_until_canonical_resolution
+    incoming('Synthetic attendance for the selected row.')
+    @conversation.update!(status: :open)
+    path = "/api/v1/accounts/#{@account.id}/conversations"
+    http = ActionDispatch::Integration::Session.new(Rails.application)
+    headers = { 'api_access_token' => @access_token.token }
+    [{ status: 'resolved' }, {}].each do |params|
+      http.post("#{path}/#{@conversation.display_id}/toggle_status", params: params, headers: headers, as: :json)
+      assert_equal 422, http.response.status, http.response.body
+      assert_equal 'branef_resolution_required', JSON.parse(http.response.body).fetch('error')
+      assert @conversation.reload.open?
+      assert_nil @conversation.branef_attendances.open.sole.closed_at
+    end
+    ENV.delete('BRANEF_GLPI_RESOLUTION_ACCOUNT_ID')
+    http.post("#{path}/#{@conversation.display_id}/toggle_status", params: { status: 'resolved' }, headers: headers, as: :json)
+    assert_equal 200, http.response.status, http.response.body
+    assert @conversation.reload.resolved?
+  end
+
+  def test_whatsapp_tabulation_cannot_close_an_attendance_requiring_the_branef_resolver
+    @account.enable_features!('jrc_contact_center')
+    channel = Channel::TwilioSms.create!(account: @account, medium: :whatsapp, account_sid: SecureRandom.uuid,
+                                         auth_token: 'synthetic', messaging_service_sid: SecureRandom.uuid)
+    @inbox.update!(channel: channel)
+    @conversation.update!(status: :open, assignee: @user)
+    manager = JrcContactCenter::QualificationManager.new(account: @account, member: @member)
+    error = assert_raises(JrcContactCenter::OperationError) { manager.start!(conversation: @conversation) }
+    assert_equal 'branef_resolution_required', error.message
+    assert_empty JrcContactCenter::Qualification.where(conversation: @conversation)
+    # A qualification already pending when the inbox was enabled must also preserve the open attendance.
+    pending = JrcContactCenter::Qualification.create!(account: @account, conversation: @conversation, account_user: @member,
+                                                      channel: 'whatsapp', started_at: Time.current, acw_limit_seconds: 180)
+    error = assert_raises(JrcContactCenter::OperationError) { manager.complete!(pending, reason_code: 'support', outcome_code: 'done') }
+    assert_equal 'branef_resolution_required', error.message
+    assert @conversation.reload.open?
+    assert_nil pending.reload.completed_at
+  end
+
   def test_route_preview_reads_entity_scope_once_for_the_whole_matrix
     access = JrcServiceDesk::Glpi::Access.new(account: @account, user: @user, account_user: @member)
     route = @delivery_configuration.mappings.fetch('routes').first
