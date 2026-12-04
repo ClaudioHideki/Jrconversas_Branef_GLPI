@@ -41,3 +41,8 @@ test('rejects missing subflow versions, unmapped teams and cross-account handoff
   const withRecovery = { ...graph, edges: [...graph.edges, edge('helper','error','handoff')] };
   assert.throws(() => compileBranefUra(withRecovery, [helper], scope), /saída de subfluxo/);
 });
+
+test('can prepare a draft before the direct Meta inbox exists, without selecting another inbox', () => {
+  assert.deepEqual(compileBranefUra(graph, [helper], { ...scope, inboxId: null }).flow.settings.inbox_ids, []);
+  assert.throws(() => compileBranefUra(graph, [helper], { ...scope, inboxId: 0 }), /caixa/);
+});

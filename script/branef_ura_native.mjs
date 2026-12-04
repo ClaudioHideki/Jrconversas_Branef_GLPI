@@ -13,7 +13,7 @@ const literal = value => render(typeof value === 'object' ? JSON.stringify(value
 const positive = value => Number.isSafeInteger(value) && value > 0;
 
 export function compileBranefUra(root, helpers, scope) {
-  if (!positive(scope.accountId) || !positive(scope.inboxId)) throw Error('Selecione conta e caixa verificadas.');
+  if (!positive(scope.accountId) || (scope.inboxId !== null && !positive(scope.inboxId))) throw Error('Selecione conta e caixa verificadas.');
   const nodes = [], edges = [];
   let instance = 0;
   function link(source, port, target) {
@@ -129,7 +129,7 @@ export function compileBranefUra(root, helpers, scope) {
       !nodes.some(n => n.id === 'q_14833' && n.type === 'message')) throw Error('Entrada aprovada não encontrada');
   return { format: 'jrc-flows/2', flow: { engine: 'native', name: 'Branef · Atendimento WhatsApp',
     kind: 'chatbot', graph: { nodes, edges }, settings: { branef_ura_version: 1, branef_first_input_id: 'q_14834',
-      inbox_ids: [scope.inboxId], trigger: 'message_created', days: [], pause_on_agent: true, pause_on_team: true, restart_on_resolve: true } } };
+      inbox_ids: scope.inboxId === null ? [] : [scope.inboxId], trigger: 'message_created', days: [], pause_on_agent: true, pause_on_team: true, restart_on_resolve: true } } };
 }
 
 // Scope JSON contains only accountId, inboxId and the verified source-to-JRC team IDs.
