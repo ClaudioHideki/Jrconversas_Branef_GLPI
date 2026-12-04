@@ -53,3 +53,13 @@ test('pins the published greeting without changing any menu or return path', () 
   assert.throws(() => linkProtocolGreeting(root, childId, 2));
   assert.throws(() => linkProtocolGreeting(fixture, childId, 0));
 });
+
+test('exports an unbound draft without invented resource IDs or credentials', () => {
+  const draft = createProtocolGreeting(fixture);
+  assert.equal(draft.nodes.length, 9);
+  for (const node of draft.nodes) {
+    for (const key of ['credentialId', 'credentialRevision', 'resourceId', 'resourceRevision', 'channelId']) {
+      assert.equal(Object.hasOwn(node.data, key), false);
+    }
+  }
+});

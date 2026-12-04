@@ -15,15 +15,21 @@ function originalGreeting(root) {
 }
 
 // Import and publish this unbound child first, using the destination's actual catalog.
-export function createProtocolGreeting(original, { credentialId, credentialRevision, channelId, resourceId, resourceRevision }) {
+export function createProtocolGreeting(original, catalog) {
   const greeting = originalGreeting(original);
-  for (const id of [credentialId, channelId, resourceId]) assert.match(id, uuid);
-  assert.ok(Number.isSafeInteger(credentialRevision) && credentialRevision > 0);
-  assert.match(resourceRevision, /^[\da-f]{64}$/u);
-
+  let httpResource = {};
+  let conversationResource = {};
+  if (catalog) {
+    const { credentialId, credentialRevision, channelId, resourceId, resourceRevision } = catalog;
+    for (const id of [credentialId, channelId, resourceId]) assert.match(id, uuid);
+    assert.ok(Number.isSafeInteger(credentialRevision) && credentialRevision > 0);
+    assert.match(resourceRevision, /^[\da-f]{64}$/u);
+    httpResource = { credentialId, credentialRevision };
+    conversationResource = { channelId, resourceId, resourceRevision };
+  }
   const endpoint = 'https://branef.jrcws.cloud/api/v1/branef/ura_protocol/';
   const request = (path, target, queryParameters = {}) => ({
-    httpConfigVersion: 1, method: 'GET', credentialId, credentialRevision, url: endpoint + path,
+    httpConfigVersion: 1, method: 'GET', ...httpResource, url: endpoint + path,
     queryParameters, target, timeoutMs: 5000, maxResponseBytes: 1024, retryAttempts: 0
   });
   const body = (source, target) => ({
@@ -33,7 +39,7 @@ export function createProtocolGreeting(original, { credentialId, credentialRevis
     ['ura_challenge', 'http', 'Iniciar consulta do protocolo', request('challenge', 'uraChallengeResponse')],
     ['ura_extract_challenge', 'expression', 'Ler referência da entrada', body('uraChallengeResponse', 'uraChallenge')],
     ['ura_bind_challenge', 'attribute', 'Vincular a entrada ao atendimento', {
-      conversationEffectVersion: 2, operation: 'attribute', channelId, resourceId, resourceRevision,
+      conversationEffectVersion: 2, operation: 'attribute', ...conversationResource,
       valueSource: { kind: 'VARIABLE', variable: 'uraChallenge' }, target: 'uraBindResult', timeoutMs: 5000
     }],
     ['ura_lookup_protocol', 'http', 'Consultar protocolo do atendimento',

@@ -25,16 +25,16 @@ class JrcServiceDesk::Intake::EntryProtocolOrigin
 
   def self.live_entry?(message, conversation)
     attrs = message.content_attributes
-    message.incoming? && !message.private? && message.sender == conversation.contact &&
-      !attrs['jrc_broker_historical'] && !attrs['jrc_broker_message_origin'] &&
-      !attrs.key?('submitted_values') && !JrcServiceDesk::Intake::UraMenuClock.replies_to_survey?(message) &&
-      JrcFlowEffects::Request::UUID.match?(attrs['jrc_broker_message_id'].to_s)
+    return false unless message.incoming? && message.sender == conversation.contact
+    return false if JrcServiceDesk::Intake::UraMenuClock.survey_or_non_live?(message)
+
+    !attrs['jrc_broker_message_origin'] && JrcFlowEffects::Request::UUID.match?(attrs['jrc_broker_message_id'].to_s)
   end
 
   def self.record(conversation, message, user, token)
     attendance = conversation.branef_attendances.open.first
     return unless attendance && attendance.first_message_id == message.id && !attendance.resolution.key?(KEY)
-    return if conversation.assignee_id || conversation.team_id || conversation.snoozed? || conversation.muted?
+    return if unavailable?(conversation)
 
     authority = JrcFlowEffects::Authority.new(account: conversation.account, user: user, access_token: token).authorize!
     origin = evidence(conversation, authority)
@@ -44,13 +44,19 @@ class JrcServiceDesk::Intake::EntryProtocolOrigin
     nil
   end
 
+  def self.unavailable?(conversation)
+    conversation.assignee_id || conversation.team_id || conversation.snoozed? || conversation.muted?
+  end
+
   def self.evidence(conversation, authority)
     integration = JrcBrokerIntegration.find_by!(account_id: conversation.account_id)
     binding = JrcBrokerInboxBinding.find_by!(account_id: conversation.account_id, inbox_id: conversation.inbox_id)
     snapshot = JrcFlowEffects::ControlRevision.snapshot(conversation)
-    authority.credential_identity.merge('organization_id' => integration.organization_id, 'integration_id' => binding.integration_id,
-                                       'contact_id' => conversation.contact_id, 'contact_inbox_id' => conversation.contact_inbox_id,
-                                       'assignee_agent_bot_id' => conversation.assignee_agent_bot_id, 'conversation_status' => conversation.status,
-                                       'routing_source_hash' => snapshot.fetch('routing_source_hash'))
+    authority.credential_identity.merge(
+      'organization_id' => integration.organization_id, 'integration_id' => binding.integration_id,
+      'contact_id' => conversation.contact_id, 'contact_inbox_id' => conversation.contact_inbox_id,
+      'assignee_agent_bot_id' => conversation.assignee_agent_bot_id, 'conversation_status' => conversation.status,
+      'routing_source_hash' => snapshot.fetch('routing_source_hash')
+    )
   end
 end
