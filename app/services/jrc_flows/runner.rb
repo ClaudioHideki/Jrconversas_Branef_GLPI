@@ -53,7 +53,7 @@ class JrcFlows::Runner
         @run.save!
         return
       end
-      consume_input if @run.status == 'waiting'
+      return if @run.status == 'waiting' && consume_input(message) == :waiting
     elsif wake_version
       advance!(@run.status == 'waiting' ? 'timeout' : 'next')
     end
@@ -92,19 +92,35 @@ class JrcFlows::Runner
     @run.node_id = edge&.fetch('target')
   end
 
-  def consume_input
+  def consume_input(message)
+    return consume_branef_input(message) if branef? && JrcFlows::BranefUraNodes::WAITS.include?(node['type'])
+
     data = node.fetch('data')
     @run.variables[data.fetch('variable')] = @run.variables['message']
     advance!
   end
 
   def execute
+    synchronous_steps = 0
     while (current = authorized_node)
       @run.steps += 1
-      raise 'Limite de execução excedido.' if @run.steps > 200
+      synchronous_steps += 1
+      raise 'Limite de execução excedido.' if synchronous_steps > (branef? ? 2048 : 200) || @run.steps > (branef? ? 10_000 : 200)
 
       @run.trace = (@run.trace + [{ node_id: current['id'], label: current['label'], type: current['type'], at: Time.current.iso8601 }]).last(200)
       type, data = current.values_at('type', 'data')
+      if JrcFlows::BranefUraNodes::TYPES.include?(type)
+        raise 'Perfil da URA Branef inválido.' unless branef?
+        return wait_for_branef_input(current) if JrcFlows::BranefUraNodes::WAITS.include?(type)
+
+        port = case type
+               when 'branef_field' then JrcFlows::BranefUraNodes.field(data, @run.variables)
+               when 'branef_schedule' then JrcFlows::BranefUraNodes.open?(data) ? 'open' : 'closed'
+               else 'next'
+               end
+        advance!(port)
+        next
+      end
       case type
       when 'input' then return wait!(data.fetch('timeout').to_i, 'waiting')
       when 'delay' then return wait!(data.fetch('seconds').to_i, 'delayed')
@@ -136,7 +152,61 @@ class JrcFlows::Runner
     current
   end
 
+  def branef? = JrcFlows::BranefUraLifecycle.profile?(@run.settings)
+
+  def wait_for_branef_input(current)
+    if current['type'] == 'branef_menu'
+      trail = (@run.settings['_branef_menu_trail'] ||= [])
+      unless trail.last&.fetch('node_id') == current['id']
+        trail.shift if trail.size >= 100
+        trail << { 'node_id' => current['id'], 'variables' => @run.variables.except('message').deep_dup }
+      end
+    end
+    @run.settings['_branef_attempts'] = 0
+    first_visit = JrcFlows::BranefUraLifecycle.first_input?(@run) && !@run.settings['_branef_greeted']
+    prompt = branef_prompt(JrcFlows::BranefUraNodes.prompt(current, first_visit: first_visit))
+    @run.settings['_branef_greeted'] = true if first_visit
+    JrcFlows::BranefUraLifecycle.wait_for_menu(@run, prompt) if current['type'] == 'branef_menu'
+    wait!(current['data'].fetch('timeout'), 'waiting')
+  end
+
+  def branef_prompt(text) = JrcFlows::Actions.new(@run).execute('message', { 'text' => text })
+
+  def consume_branef_input(message)
+    current = node
+    data = current.fetch('data')
+    reply = @run.variables.fetch('message')
+    menu = current['type'] == 'branef_menu'
+    if menu && %w[0 voltar].include?(reply.strip.downcase)
+      trail = @run.settings.fetch('_branef_menu_trail')
+      trail.pop if trail.size > 1
+      target = trail.fetch(-1)
+      @run.variables = target.fetch('variables').deep_dup.merge('message' => reply)
+      @run.node_id = target.fetch('node_id')
+      return
+    end
+    return advance!('timeout') if !menu && @run.wake_at && message.created_at > @run.wake_at
+
+    value = if menu
+              reply.strip if JrcFlows::BranefUraNodes.rows(data['options']).any? { |row| row['value'] == reply.strip }
+            else
+              JrcFlows::BranefUraNodes.capture(data.fetch('format'), reply)
+            end
+    if value
+      @run.variables[data.fetch('variable')] = value
+      return advance!(menu ? "option-#{value}" : 'next')
+    end
+    @run.settings['_branef_attempts'] += 1
+    return advance!('exhausted') if @run.settings['_branef_attempts'] >= data.fetch('attempts')
+
+    branef_prompt(JrcFlows::BranefUraNodes.prompt(current, retrying: true))
+    @run.save!
+    :waiting
+  end
+
   def wait!(seconds, status)
+    return @run.update!(status: status, wake_at: nil) if branef? && seconds.zero?
+
     @run.update!(status: status, wake_at: seconds.seconds.from_now)
     return if JrcRelationship::PlaybookFlowContinuation.managed?(@run)
 
@@ -144,4 +214,5 @@ class JrcFlows::Runner
   end
 end
 
+JrcFlows::Runner.prepend(JrcFlows::BranefUraTurns)
 JrcFlows::Runner.prepend(JrcFlows::OwnershipEntrypoints::Runner)

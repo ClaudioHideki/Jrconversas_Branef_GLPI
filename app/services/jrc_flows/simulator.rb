@@ -7,6 +7,8 @@ class JrcFlows::Simulator
 
   def perform
     variables = @variables&.deep_dup || { 'contact.name' => 'Cliente de teste', 'message' => 'Olá', 'conversation.id' => 'simulação' }
+    branef = JrcFlows::BranefUraLifecycle.profile?(@flow.settings)
+    variables['branef_protocol'] ||= 'JRC-SIMULACAO' if branef
     nodes = @flow.graph.fetch('nodes')
     current = nodes.find { |node| node['type'] == 'start' }
     trace = []
@@ -17,6 +19,12 @@ class JrcFlows::Simulator
       data, type = current.values_at('data', 'type')
       item = { node_id: current['id'], label: current['label'], type: type, simulated: true }
       port = 'next'
+      if branef && JrcFlows::BranefUraNodes::WAITS.include?(type)
+        first_visit = current['id'] == @flow.settings['branef_first_input_id']
+        prompt = evaluator.render(JrcFlows::BranefUraNodes.prompt(current, first_visit: first_visit))
+        item[:content] = "#{prompt}\n\nA prévia termina nesta pergunta. As próximas respostas são tratadas na execução do fluxo."
+        return { trace: trace << item.merge(waiting: true), variables: variables, status: 'waiting' }
+      end
       case type
       when 'message', 'note' then item[:content] = evaluator.render(data['text'])
       when 'variable' then variables[data['variable']] = evaluator.render(data['value'])
@@ -32,6 +40,9 @@ class JrcFlows::Simulator
       when 'condition', 'switch'
         port = evaluator.port(current)
         item[:content] = port
+      when 'branef_continue' then item[:content] = 'Continuação da URA'
+      when 'branef_field' then port = JrcFlows::BranefUraNodes.field(data, variables)
+      when 'branef_schedule' then port = JrcFlows::BranefUraNodes.open?(data) ? 'open' : 'closed'
       when 'delay' then item[:content] = "Espera simulada: #{data['seconds']} segundos"
       when 'end' then item[:content] = 'Fim do fluxo'
       else item[:content] = 'Ação simulada; nenhum dado ou mensagem foi enviado.'

@@ -18,10 +18,12 @@ class JrcFlows::Definition
     graph = @flow.graph
     return ['O fluxo deve conter blocos e conexões.'] unless graph.is_a?(Hash) && graph['nodes'].is_a?(Array) && graph['edges'].is_a?(Array)
     @nodes, @edges = graph.values_at('nodes', 'edges')
-    return ['Limite de 150 blocos e 300 conexões por fluxo.'] if @nodes.size > 150 || @edges.size > 300 || graph.to_json.bytesize > 250_000
+    max_nodes, max_edges, max_bytes = branef? ? [2048, 4096, 2_000_000] : [150, 300, 250_000]
+    return ["Limite de #{max_nodes} blocos e #{max_edges} conexões por fluxo."] if @nodes.size > max_nodes || @edges.size > max_edges || graph.to_json.bytesize > max_bytes
     return ['Formato de bloco ou conexão inválido.'] unless @nodes.all? { |n| n.is_a?(Hash) && n['data'].is_a?(Hash) } && @edges.all? { |e| e.is_a?(Hash) }
 
     return ['Configurações inválidas.'] unless @flow.settings.is_a?(Hash)
+    return ['Configuração reservada à execução da URA.'] if branef? && @flow.settings.keys.any? { |key| key.start_with?('_branef_') }
     return ['Identificador, nome ou posição de bloco inválidos.'] unless @nodes.all? do |node|
       node['id'].is_a?(String) && node['id'].size <= 80 && node['label'].is_a?(String) && node['label'].size <= 120 &&
         node['position'].is_a?(Hash) && %w[x y].all? { |key| node['position'][key].is_a?(Numeric) && (0..100_000).cover?(node['position'][key]) }
@@ -58,14 +60,17 @@ class JrcFlows::Definition
 
     ids = @nodes.pluck('id')
     @errors << 'Os blocos precisam ter identificadores únicos.' if ids.any?(&:blank?) || ids.uniq.size != ids.size
-    @errors << 'Há um tipo de bloco desconhecido.' if @nodes.any? { |node| TYPES.exclude?(node['type']) }
+    types = branef? ? TYPES + JrcFlows::BranefUraNodes::TYPES : TYPES
+    @errors << 'Há um tipo de bloco desconhecido.' if @nodes.any? { |node| types.exclude?(node['type']) }
     @errors << 'O fluxo precisa de exatamente um início.' unless @nodes.count { |n| n['type'] == 'start' } == 1
     @errors << 'Uma conexão aponta para um bloco inexistente.' if @edges.any? { |e| !ids.include?(e['source']) || !ids.include?(e['target']) }
     @errors << 'Cada saída permite uma única conexão.' if @edges.map { |e| [e['source'], e['port']] }.uniq.size != @edges.size
+    @by_id = @nodes.index_by { |node| node['id'] }
+    @outgoing = @edges.group_by { |edge| edge['source'] }
     @edges.each do |edge|
-      source = @nodes.find { |node| node['id'] == edge['source'] }
+      source = @by_id[edge['source']]
       @errors << 'Saída de conexão inválida.' if source && ports(source).exclude?(edge['port'])
-      @errors << 'Não conecte ao bloco de início.' if @nodes.any? { |n| n['id'] == edge['target'] && n['type'] == 'start' }
+      @errors << 'Não conecte ao bloco de início.' if @by_id.dig(edge['target'], 'type') == 'start'
     end
     return @errors unless complete
 
@@ -84,6 +89,8 @@ class JrcFlows::Definition
   end
 
   def ports(node)
+    return JrcFlows::BranefUraNodes.ports(node) if branef? && JrcFlows::BranefUraNodes::TYPES.include?(node['type'])
+
     case node['type']
     when *TERMINAL then []
     when 'switch' then Array(node.dig('data', 'cases')).filter_map { |item| item['id'] if item.is_a?(Hash) } + ['fallback']
@@ -95,8 +102,17 @@ class JrcFlows::Definition
 
   private
 
+  def branef?
+    @flow.settings.is_a?(Hash) && @flow.settings['branef_ura_version'] == 1 &&
+      @flow.kind == 'chatbot' && (!@flow.respond_to?(:engine) || @flow.engine == 'native') &&
+      (!@flow.respond_to?(:connection_id) || @flow.connection_id.nil?)
+  end
+
   def validate_settings
     settings = @flow.settings
+    if branef? && (@by_id.dig(settings['branef_first_input_id'], 'type') != 'branef_menu' || settings['inbox_ids'].size != 1)
+      @errors << 'Selecione uma única caixa e o primeiro menu da URA Branef.'
+    end
     unless settings.is_a?(Hash) && TRIGGERS.include?(settings['trigger'])
       @errors << 'Selecione um gatilho válido.'
       return
@@ -128,12 +144,19 @@ class JrcFlows::Definition
 
   def validate_node(node)
     data = node['data']
+    if branef? && JrcFlows::BranefUraNodes::TYPES.include?(node['type']) && !JrcFlows::BranefUraNodes.valid?(node, @flow.settings['branef_first_input_id'])
+      @errors << "#{node['label']}: configuração de bloco Branef inválida."
+    end
     required = {
       'message' => %w[text], 'media' => %w[url], 'input' => %w[variable], 'condition' => %w[field operator],
       'note' => %w[text], 'status' => %w[status], 'variable' => %w[variable value], 'contact' => %w[field value],
       'webhook' => %w[url], 'activity' => %w[title user_id], 'nico' => %w[objective], 'move_deal' => %w[stage_id]
     }.fetch(node['type'], [])
-    required.each { |key| @errors << "#{node['label']}: preencha #{key}." if data[key].blank? }
+    required.each do |key|
+      next if branef? && node['type'] == 'variable' && key == 'value' && data[key] == ''
+
+      @errors << "#{node['label']}: preencha #{key}." if data[key].blank?
+    end
     if %w[condition switch].include?(node['type'])
       cases = node['type'] == 'switch' ? Array(data['cases']) : [data]
       @errors << 'Switch precisa de 1 a 10 opções válidas e únicas.' if node['type'] == 'switch' &&
@@ -175,12 +198,15 @@ class JrcFlows::Definition
     end
     return if TERMINAL.include?(node['type'])
 
-    ports(node).each { |port| @errors << "#{node['label']}: conecte a saída #{port}." unless @edges.any? { |e| e['source'] == node['id'] && e['port'] == port } }
+    connected = Array(@outgoing[node['id']]).pluck('port')
+    ports(node).each { |port| @errors << "#{node['label']}: conecte a saída #{port}." unless connected.include?(port) }
   rescue URI::InvalidURIError
     @errors << 'URL inválida.'
   end
 
   def validate_paths
+    return validate_branef_paths if branef?
+
     visited, visiting = [], []
     walk = lambda do |id|
       if visiting.include?(id)
@@ -196,5 +222,28 @@ class JrcFlows::Definition
     end
     walk.call(@nodes.find { |n| n['type'] == 'start' }['id'])
     @errors << 'Existem blocos desconectados do início.' unless visited.size == @nodes.size
+  end
+
+  def validate_branef_paths
+    visited = Set.new
+    pending = [@nodes.find { |n| n['type'] == 'start' }.fetch('id')]
+    until pending.empty?
+      id = pending.pop
+      pending.concat(Array(@outgoing[id]).pluck('target')) if visited.add?(id)
+    end
+    @errors << 'Existem blocos desconectados do início.' unless visited.size == @nodes.size
+
+    # Removing the exits of customer waits must leave an acyclic graph, including paths out of each wait.
+    immediate = @edges.reject { |edge| JrcFlows::BranefUraNodes::WAITS.include?(@by_id.fetch(edge['source'])['type']) }
+    exits = immediate.group_by { |edge| edge['source'] }
+    incoming = immediate.map { |edge| edge['target'] }.tally
+    ready = @by_id.keys.reject { |id| incoming.key?(id) }
+    processed = 0
+    until ready.empty?
+      id = ready.pop
+      processed += 1
+      Array(exits[id]).each { |edge| ready << edge['target'] if (incoming[edge['target']] -= 1).zero? }
+    end
+    @errors << 'Cada ciclo da URA deve aguardar uma resposta do cliente.' unless processed == @nodes.size
   end
 end
