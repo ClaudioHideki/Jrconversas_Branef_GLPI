@@ -58,6 +58,7 @@ class JrcFlows::Actions
   end
 
   def assign(data)
+    JrcFlows::BranefUraLifecycle.handoff!(@run) if JrcFlows::BranefUraLifecycle.profile?(@run.settings)
     @conversation.update!(team: @account.teams.find(data['team_id'])) if data['team_id'].present?
     if data['agent_id'].present?
       user = @account.users.find(data['agent_id'])

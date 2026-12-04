@@ -43,7 +43,7 @@ module JrcServiceDesk::BranefResolution
         attendance ||= start_legacy_attendance
         config = configuration!
         demand, link = existing(attendance)
-        selection = attendance.resolution.slice('ura_wait', 'entry_protocol').merge(select_route(params, config, demand, link))
+        selection = attendance.resolution.slice('ura_wait', 'native_menu_wait').merge(select_route(params, config, demand, link))
         last_id = @conversation.messages.maximum(:id)
         attendance.assign_attributes(closed_at: Time.current, last_message_id: last_id, account_user: @member,
                                      resolution: selection, transcript: history(attendance.first_message_id, last_id), state: 'queued')

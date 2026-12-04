@@ -52,7 +52,8 @@ class JrcServiceDesk::Intake::UraInactivity
       )
       raise Pundit::NotAuthorizedError unless eligible?
       # A new protocol claimed by the JRC menu clock has one owner until it closes.
-      raise Pundit::NotAuthorizedError if @conversation.branef_attendances.open.first&.resolution&.key?('ura_wait')
+      wait = @conversation.branef_attendances.open.first&.resolution
+      raise Pundit::NotAuthorizedError if wait && (wait.key?('ura_wait') || wait.key?('native_menu_wait'))
 
       @member = @account.account_users.find_by!(user_id: @authority.user.id)
       @fingerprint = JrcServiceDesk::CanonicalJson.digest(@args)
@@ -115,6 +116,21 @@ class JrcServiceDesk::Intake::UraInactivity
   end
 
   def deliver!
+    return deliver_with_origin unless @demand.source_context.key?('native_run_id')
+
+    JrcFlows::OwnershipGuard.with_local(@demand.account_id, @demand.inbox_id, path: 'native-ura-inactivity', reference: "intake/#{@demand.id}") do
+      deliver_with_origin
+    end
+  rescue JrcFlows::OwnershipGuard::Closed
+    return @demand.receipt unless %w[queued sending].include?(@demand.reload.state)
+    return finish('indeterminate', 'ura_ownership_changed') if @demand.state == 'sending' && !@demand.remote_id
+
+    finish_failure('ura_ownership_changed')
+  end
+
+  private
+
+  def deliver_with_origin
     @route = self.class.route!(@demand.intake_configuration.mappings.fetch('ura_inactivity_test'))
     return finish_failure('ura_template_requires_classification') unless @route['category_id']
 
@@ -127,8 +143,6 @@ class JrcServiceDesk::Intake::UraInactivity
   rescue ArgumentError, KeyError
     finish_failure('ura_mapping_invalid')
   end
-
-  private
 
   def create_and_solve(template_version)
     @demand.update!(state: 'sending')
@@ -179,15 +193,28 @@ class JrcServiceDesk::Intake::UraInactivity
   def confirm
     @demand.conversation.with_lock do
       identity = access!.context.to_h
-      if (id = @demand.source_context['attendance_id'])
-        attendance = @demand.conversation.branef_attendances.open.find(id)
-        attendance.update!(state: 'confirmed', closed_at: Time.current, remote_id: @demand.remote_id,
-                           last_message_id: @demand.source_context.fetch('last_incoming_id'))
-      end
+      attendance = completed_attendance
       @demand.update!(state: 'confirmed', completion_cause: CAUSE, completed_at: Time.current, error_code: nil)
-      JrcServiceDesk::NativeExecutionContext.with(identity) { @demand.conversation.resolved! }
+      JrcServiceDesk::NativeExecutionContext.with(identity) do
+        if attendance && @demand.source_context.key?('native_run_id')
+          @demand.conversation.resolve_branef_attendance!(attendance)
+        else
+          attendance&.save!
+          @demand.conversation.resolved!
+        end
+      end
     end
     @demand.receipt
+  end
+
+  def completed_attendance
+    id = @demand.source_context['attendance_id']
+    return unless id
+
+    attendance = @demand.conversation.branef_attendances.open.find(id)
+    attendance.assign_attributes(state: 'confirmed', closed_at: Time.current, remote_id: @demand.remote_id,
+                                 last_message_id: @demand.source_context.fetch('last_incoming_id'))
+    attendance
   end
 
   def finish_failure(code)
@@ -218,11 +245,16 @@ class JrcServiceDesk::Intake::UraInactivity
     origin = @demand.source_context
     valid = self.class.enabled?(@demand.intake_configuration.reload, conversation) &&
             self.class.waiting_for_customer?(conversation) &&
-            conversation.jrc_effect_control_revision == origin.fetch('control_revision') &&
-            conversation.messages.incoming.maximum(:id) == origin.fetch('last_incoming_id')
+            conversation.jrc_effect_control_revision == origin.fetch('control_revision')
     raise Pundit::NotAuthorizedError unless valid
 
-    identity = JrcServiceDesk::Intake::Origin.new(@demand).authorize!
+    identity = if origin.key?('native_run_id')
+                 JrcServiceDesk::Intake::NativeMenuOrigin.new(@demand).authorize!
+               else
+                 raise Pundit::NotAuthorizedError unless conversation.messages.incoming.maximum(:id) == origin.fetch('last_incoming_id')
+
+                 JrcServiceDesk::Intake::Origin.new(@demand).authorize!
+               end
     access = JrcServiceDesk::Glpi::Destination.new(@destination).access!(identity)
     raise Pundit::NotAuthorizedError unless access.context.capability?(:conversations_link)
 

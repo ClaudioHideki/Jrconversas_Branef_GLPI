@@ -17,9 +17,8 @@ class JrcFlows::DispatchJob < ApplicationJob
       unless run
         candidates = JrcFlow.active.where(account: account, connection_id: nil).order(:id)
         candidates = candidates.where(id: flow_id) if flow_id
-        flow = candidates.detect { |candidate| eligible?(candidate, conversation, event_name, message, label) }
+        flow = select_flow(candidates, conversation, event_name, message, label)
         return unless flow
-        return if flow.runs.exists?(event_key: event_key)
 
         variables = {
           'message' => message&.content.to_s.first(10_000),
@@ -29,6 +28,16 @@ class JrcFlows::DispatchJob < ApplicationJob
           'conversation.id' => conversation.display_id.to_s,
           'inbox.name' => conversation.inbox.name
         }
+        if JrcFlows::BranefUraLifecycle.profile?(flow.settings)
+          protocol = JrcFlows::BranefUraLifecycle.admit(conversation, flow.settings, message)
+          return unless protocol
+
+          event_key = "branef-entry:#{message.id}"
+          variables['branef_protocol'] = protocol
+        end
+        return if flow.runs.exists?(event_key: event_key)
+        conversation.pending! if variables.key?('branef_protocol') && conversation.open?
+
         run = flow.runs.create!(account: account, conversation: conversation, event_key: event_key,
                                 graph: flow.graph, settings: flow.settings.merge('_flow_version' => flow.lock_version), variables: variables,
                                 node_id: flow.graph.fetch('nodes').find { |n| n['type'] == 'start' }.fetch('id'),
@@ -41,9 +50,24 @@ class JrcFlows::DispatchJob < ApplicationJob
 
   private
 
+  def select_flow(candidates, conversation, event, message, label)
+    if JrcServiceDesk::Intake::NativeEntryProtocol.selected?(conversation)
+      profiles = candidates.where("settings ->> 'branef_ura_version' = '1'").select { |candidate| candidate.settings['inbox_ids'] == [conversation.inbox_id] }
+      if profiles.any?
+        return profiles.first if profiles.one? && eligible?(profiles.first, conversation, event, message, label)
+
+        return
+      end
+    end
+    candidates.detect { |candidate| eligible?(candidate, conversation, event, message, label) }
+  end
+
   def eligible?(flow, conversation, event, message, label)
     settings = flow.settings
     return false unless settings['trigger'] == event
+    if JrcFlows::BranefUraLifecycle.profile?(settings)
+      return false unless JrcFlows::BranefUraLifecycle.incoming?(conversation, settings, message)
+    end
     return false unless flow.account.account_users.exists?(user_id: flow.created_by_id, role: 'administrator')
     return false if event == 'stage_changed' && settings['stage_id'].to_s != label.to_s
     return false unless Array(settings['inbox_ids']).map(&:to_i).include?(conversation.inbox_id)

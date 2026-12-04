@@ -43,6 +43,7 @@ class JrcFlows::Delivery
     yield
     @message.reload
     mark!(@message.failed? ? 'failed' : 'channel_processed')
+    JrcFlows::BranefUraLifecycle.menu_delivered(@message) unless @message.failed?
   end
 
   def with_managed_sources(&)
@@ -68,6 +69,7 @@ class JrcFlows::Delivery
     run = eligible_run
     return false unless run
 
+    return false if JrcFlows::BranefUraLifecycle.profile?(run.settings) && !JrcFlows::BranefUraLifecycle.current?(run)
     return false if JrcFlows::Access.inbox_bot_owned?(@conversation)
     return false unless run.flow.status == 'active' && run.flow.lock_version == run.settings['_flow_version']
     return false unless JrcFlows::Access.enabled?(run.account) && run.account.account_users.exists?(user_id: run.flow.created_by_id,
