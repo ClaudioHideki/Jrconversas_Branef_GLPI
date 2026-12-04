@@ -85,7 +85,7 @@ class JrcFlows::BranefMenuDeadline
   end
 
   def unchanged?
-    JrcServiceDesk::Intake::UraInactivity.waiting_for_customer?(@conversation) &&
+    JrcServiceDesk::Intake::UraInactivity.waiting_for_customer?(@conversation.reload) &&
       @conversation.jrc_effect_control_revision == @wait.fetch('revision') &&
       !JrcServiceDesk::Intake::NativeEntryProtocol.inputs_after(@conversation, @wait.fetch('first_message_id')).exists?
   end
