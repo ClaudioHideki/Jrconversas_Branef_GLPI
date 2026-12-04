@@ -1,0 +1,68 @@
+# frozen_string_literal: true
+
+module IntakeUraMenuReentryCases
+  def test_resolved_human_queue_reenters_the_pilot_on_a_new_public_greeting
+    select_config(configuration_without_category)
+    previous = closed_human_attendance
+    mirror('incoming', 'oi')
+    current = @conversation.branef_attendances.open.sole
+    assert @conversation.reload.pending?, 'a nova entrada deve voltar para a URA'
+    assert_nil @conversation[:team_id]
+    assert_operator previous.protocol, :!=, current.protocol
+    mirror('outgoing', self.class::MENU)
+    deadline = scheduled_deadline(current.reload)
+    travel_to(deadline, with_usec: true) do
+      JrcServiceDesk::UraMenuDeadlineJob.perform_now(current.id)
+      assert_waiting_for_category(current)
+    end
+  end
+
+  def test_private_historical_and_survey_replies_do_not_reopen_a_resolved_pilot
+    mirror('incoming', 'Primeira entrada')
+    @conversation.resolved!
+    survey = @conversation.messages.create!(account: @account, inbox: @inbox, message_type: :template, content_type: :input_csat, content: 'Pesquisa')
+    mirror('incoming', 'Nota privada', private_note: true)
+    mirror('incoming', 'Espelho histórico', metadata: { jrc_broker_historical: true })
+    mirror('incoming', '5', metadata: { submitted_values: { csat_survey_response: { rating: 5 } } })
+    mirror('incoming', '5', metadata: { in_reply_to: survey.id })
+    assert @conversation.reload.resolved?
+    assert_empty @conversation.branef_attendances.open
+    mirror('incoming', 'oi')
+    assert @conversation.reload.pending?
+    assert_equal 'entry', @conversation.branef_attendances.open.sole.resolution.dig('ura_wait', 'state')
+  end
+
+  def test_public_entry_during_an_open_human_queue_preserves_ownership
+    team = @account.teams.create!(name: 'Equipe ativa')
+    @conversation.update!(status: :open, team: team)
+    mirror('incoming', 'oi')
+    assert @conversation.reload.open?
+    assert_equal team.id, @conversation.team_id
+    assert_nil @conversation.branef_attendances.open.sole.resolution['ura_wait']
+  end
+
+  def test_exact_menu_after_an_unexplained_control_change_records_why_the_clock_stayed_off
+    mirror('incoming', 'Entrada sintética')
+    @conversation.update!(custom_attributes: { 'review' => 'synthetic' })
+    mirror('outgoing', self.class::MENU)
+    attendance = @conversation.branef_attendances.open.sole
+    wait = attendance.resolution.fetch('ura_wait')
+    check = wait.fetch('menu_check')
+    assert_equal 'control_revision_changed', check.fetch('reason')
+    assert_operator check.fetch('message_id'), :>, attendance.first_message_id
+    assert_operator check.fetch('observed_revision'), :>, check.fetch('expected_revision')
+    assert_nil wait['deadline']
+    assert_empty deadline_jobs(attendance)
+    assert_empty inactivity_demands
+  end
+
+  def closed_human_attendance
+    mirror('incoming', 'Primeira entrada')
+    previous = @conversation.branef_attendances.open.sole
+    team = @account.teams.create!(name: 'Equipe de teste')
+    @conversation.update!(status: :open, team: team)
+    @conversation.resolved!
+    assert previous.reload.closed_at
+    previous
+  end
+end

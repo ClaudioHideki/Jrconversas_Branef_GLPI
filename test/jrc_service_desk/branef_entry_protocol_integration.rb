@@ -6,10 +6,12 @@ class BranefEntryProtocolIntegrationTest < IntakeUraMenuClockIntegrationTest
   def setup
     super
     @secret = SecureRandom.hex(32)
-    @prior_secret = ENV['BRANEF_URA_PROTOCOL_READ_TOKEN_SHA256']
+    @prior_secret = ENV.fetch('BRANEF_URA_PROTOCOL_READ_TOKEN_SHA256', nil)
     ENV['BRANEF_URA_PROTOCOL_READ_TOKEN_SHA256'] = Digest::SHA256.hexdigest(@secret)
-    @definition = @account.custom_attribute_definitions.create!(attribute_key: 'branef_ura_protocol_challenge',
-      attribute_display_name: 'Correlação do protocolo', attribute_display_type: :text, attribute_model: :conversation_attribute)
+    @definition = @account.custom_attribute_definitions.create!(
+      attribute_key: 'branef_ura_protocol_challenge', attribute_display_name: 'Correlação do protocolo',
+      attribute_display_type: :text, attribute_model: :conversation_attribute
+    )
   end
 
   def teardown
@@ -18,8 +20,10 @@ class BranefEntryProtocolIntegrationTest < IntakeUraMenuClockIntegrationTest
   end
 
   def read(action, challenge = nil, secret: @secret)
-    @http.get("/api/v1/branef/ura_protocol/#{action}", params: challenge ? { challenge: challenge } : {},
-              headers: { 'Authorization' => "Bearer #{secret}" })
+    @http.get(
+      "/api/v1/branef/ura_protocol/#{action}",
+      params: challenge ? { challenge: challenge } : {}, headers: { 'Authorization' => "Bearer #{secret}" }
+    )
     @http.response
   end
 
@@ -41,25 +45,33 @@ class BranefEntryProtocolIntegrationTest < IntakeUraMenuClockIntegrationTest
     JrcFlowEffects::Apply.new(account: @account, user: @user, access_token: @access_token).call(@conversation.display_id, input)
   end
 
-  def test_protocol_lookup_matches_first_incoming_once_and_preserves_menu_clock
-    demand_ids = JrcServiceDesk::IntakeDemand.where(conversation: @conversation).ids
-    mirror('incoming', 'Entrada de teste')
-    attendance = @conversation.branef_attendances.open.sole
-    first = issue
-    second = issue
-    assert_equal 404, read('lookup', first).status
-    input = effect(first)
+  def current_attendance = @conversation.branef_attendances.open.sole
+  def demand_ids = JrcServiceDesk::IntakeDemand.where(conversation: @conversation).ids
+  def lookup_status(key) = read('lookup', key).status
+  def lookup_protocol(key) = read('lookup', key).body
+
+  def verify_one_claim(key)
+    other = issue
+    assert_equal 404, lookup_status(key)
+    input = effect(key)
     assert_equal bind(input).id, bind(input).id
-    assert_raises(Pundit::NotAuthorizedError) { bind(effect(second)) }
-    assert_equal 404, read('lookup', second).status
-    assert_equal attendance.protocol, read('lookup', first).body
-    assert_equal attendance.protocol, read('lookup', first).body
+    assert_raises(Pundit::NotAuthorizedError) { bind(effect(other)) }
+    assert_equal 404, lookup_status(other)
+  end
+
+  def test_protocol_lookup_matches_first_incoming_once_and_preserves_menu_clock
+    initial_demands = demand_ids
+    mirror('incoming', 'Entrada de teste')
+    attendance = current_attendance
+    first = issue
+    verify_one_claim(first)
+    2.times { assert_equal attendance.protocol, lookup_protocol(first) }
     assert_empty @conversation.messages.outgoing
     mirror('outgoing', "Seu protocolo de atendimento é #{attendance.protocol}.")
     mirror('outgoing', MENU)
     assert_equal 'armed', attendance.reload.resolution.dig('ura_wait', 'state')
-    assert_equal 404, read('lookup', first).status
-    assert_equal demand_ids, JrcServiceDesk::IntakeDemand.where(conversation: @conversation).ids
+    assert_equal 404, lookup_status(first)
+    assert_equal initial_demands, demand_ids
   end
 
   def test_protocol_lookup_requires_bearer_and_declines_changed_contact_activity
@@ -77,16 +89,16 @@ class BranefEntryProtocolIntegrationTest < IntakeUraMenuClockIntegrationTest
     early = issue
     mirror('incoming', 'Primeira entrada')
     bind(effect(early))
-    prior = @conversation.branef_attendances.open.sole
-    assert_equal prior.protocol, read('lookup', early).body
+    prior = current_attendance
+    assert_equal prior.protocol, lookup_protocol(early)
     stale = issue
     prior.update!(closed_at: Time.current, state: 'confirmed')
     mirror('incoming', 'Entrada de outro ciclo')
-    assert_equal 404, read('lookup', early).status
+    assert_equal 404, lookup_status(early)
     assert_raises(Pundit::NotAuthorizedError) { bind(effect(stale)) }
     fresh = issue
     bind(effect(fresh))
-    assert_equal @conversation.branef_attendances.open.sole.protocol, read('lookup', fresh).body
+    assert_equal current_attendance.protocol, lookup_protocol(fresh)
   end
 
   def test_protocol_lookup_ignores_unbound_attribute_and_human_intervention
@@ -102,16 +114,16 @@ class BranefEntryProtocolIntegrationTest < IntakeUraMenuClockIntegrationTest
     mirror('incoming', 'Entrada de teste')
     key = issue
     bind(effect(key))
-    assert_equal 200, read('lookup', key).status
+    assert_equal 200, lookup_status(key)
     assert_equal 'no-store', @http.response.headers['Cache-Control']
     original_scope = ENV.fetch('BRANEF_URA_INACTIVITY_TEST_SCOPE')
     ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'] = '1/1/1/invalid'
-    assert_equal 404, read('lookup', key).status
+    assert_equal 404, lookup_status(key)
     ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'] = original_scope
-    travel(181.seconds) { assert_equal 404, read('lookup', key).status }
+    travel(181.seconds) { assert_equal 404, lookup_status(key) }
     @conversation.update!(assignee_id: @user.id)
     @conversation.update!(assignee_id: nil)
-    assert_equal 404, read('lookup', key).status
+    assert_equal 404, lookup_status(key)
   ensure
     ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'] = original_scope if original_scope
   end
@@ -119,7 +131,12 @@ class BranefEntryProtocolIntegrationTest < IntakeUraMenuClockIntegrationTest
   def test_protocol_lookup_concurrent_grants_only_one_binding
     mirror('incoming', 'Entrada de teste')
     keys = [issue, issue]
-    inputs = keys.map { |key| effect(key) }
+    outcomes = concurrent_claims(keys.map { |key| effect(key) })
+    assert_equal [:blocked, :bound], outcomes.sort
+    assert_equal [200, 404], keys.map { |key| lookup_status(key) }.sort
+  end
+
+  def concurrent_claims(inputs)
     ready = Queue.new
     start = Queue.new
     workers = inputs.map do |input|
@@ -136,7 +153,6 @@ class BranefEntryProtocolIntegrationTest < IntakeUraMenuClockIntegrationTest
     end
     workers.size.times { ready.pop }
     workers.size.times { start << true }
-    assert_equal [:blocked, :bound], workers.map(&:value).sort
-    assert_equal [200, 404], keys.map { |key| read('lookup', key).status }.sort
+    workers.map(&:value)
   end
 end

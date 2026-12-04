@@ -19,11 +19,20 @@ class JrcServiceDesk::Intake::UraMenuClock
     return false unless conversation.resolved? && configuration_id(conversation)
     return false unless JrcServiceDesk::Intake::UraInactivity.selected_contact?(conversation)
 
+    survey_or_non_live?(message)
+  end
+
+  def self.survey_or_non_live?(message)
     attributes = message.content_attributes
     return true if message.private? || message.input_csat? || attributes['jrc_broker_historical'] || attributes.key?('submitted_values')
+
+    replies_to_survey?(message)
+  end
+
+  def self.replies_to_survey?(message)
     return false if message.in_reply_to.blank? && message.in_reply_to_external_id.blank?
 
-    surveys = conversation.messages.where(content_type: :input_csat)
+    surveys = message.conversation.messages.where(content_type: :input_csat)
     (message.in_reply_to.present? && surveys.exists?(id: message.in_reply_to)) ||
       (message.in_reply_to_external_id.present? && surveys.exists?(source_id: message.in_reply_to_external_id))
   end
@@ -47,13 +56,11 @@ class JrcServiceDesk::Intake::UraMenuClock
   def observe(message, user, token)
     return unless live_mirror?(message)
 
-    @conversation.reload
-
-    @attendance = @conversation.branef_attendances.open.first
+    @attendance = @conversation.reload.branef_attendances.open.first
     return unless @attendance
 
     @wait = @attendance.resolution[WAIT]
-    if first_incoming?(message) && (unattended? || resolved_reentry?(message))
+    if first_incoming?(message) && eligible_entry?(message)
       capture_entry(user, token)
     elsif awaiting_prompt?(message, user)
       capture_prompt(message, user, token)
@@ -82,11 +89,15 @@ class JrcServiceDesk::Intake::UraMenuClock
     !@conversation.team_id && !@conversation.assignee_id && (@conversation.pending? || @conversation.open?)
   end
 
+  def eligible_entry?(message)
+    unattended? || resolved_reentry?(message)
+  end
+
   def resolved_reentry?(message)
     return false unless @conversation.resolved? && !@conversation.muted? && !@conversation.assignee_id && !@conversation.assignee_agent_bot_id
-    return false unless message.text? && message.content.present? && !message.content_attributes.key?('submitted_values')
+    return false unless message.text? && message.content.present?
 
-    @conversation.branef_attendances.where.not(closed_at: nil).where('id < ?', @attendance.id).exists?
+    @conversation.branef_attendances.where.not(closed_at: nil).exists?(['id < ?', @attendance.id])
   end
 
   def first_incoming?(message)
@@ -131,29 +142,25 @@ class JrcServiceDesk::Intake::UraMenuClock
     return unless context.native_operator? && context.capability?(:tickets_create)
 
     origin = JrcServiceDesk::Intake::Origin.capture(authority: authority, context: context, conversation: @conversation, configuration: config)
-    if @conversation.resolved?
-      @conversation.update!(status: :pending, team: nil)
-      @conversation.reload
-      origin = origin.merge('conversation_status' => @conversation.status, 'team_id' => @conversation.team_id)
-    end
+    origin = reopen_for_ura(origin) if @conversation.resolved?
     @wait = { 'episode_key' => SecureRandom.uuid, 'configuration_id' => config.id.to_s, 'member_id' => member.id,
               'origin' => origin, 'revision' => @conversation.jrc_effect_control_revision, 'menu_sha256' => ENV.fetch('BRANEF_URA_MENU_SHA256') }
     update('entry')
+  end
+
+  def reopen_for_ura(origin)
+    @conversation.update!(status: :pending, team: nil)
+    @conversation.reload
+    origin.merge('conversation_status' => @conversation.status, 'team_id' => @conversation.team_id)
   end
 
   def capture_prompt(message, user, token)
     return unless original_actor?(user, token)
 
     menu = Digest::SHA256.hexdigest(message.content.to_s) == @wait.fetch('menu_sha256')
-    reason = prompt_blocker
-    reason ||= 'conversation_not_pending' if menu && !@conversation.pending?
-    if reason
-      return unless menu
-
-      check = { 'message_id' => message.id, 'reason' => reason, 'observed_revision' => @conversation.jrc_effect_control_revision,
-                'expected_revision' => expected_prompt_revision }
-      return update('entry', 'menu_check' => check)
-    end
+    reason = prompt_blocker(menu)
+    return record_blocked_menu(message, reason) if menu && reason
+    return if reason
 
     @wait = @wait.merge('revision' => @conversation.jrc_effect_control_revision,
                         'origin' => @wait.fetch('origin').merge('conversation_status' => @conversation.status))
@@ -166,16 +173,29 @@ class JrcServiceDesk::Intake::UraMenuClock
     @wait.fetch('origin')['service_token_id'] == token.id && @wait['member_id'] == @conversation.account.account_users.find_by(user: user)&.id
   end
 
-  def prompt_blocker
+  def record_blocked_menu(message, reason)
+    check = { 'message_id' => message.id, 'reason' => reason, 'observed_revision' => @conversation.jrc_effect_control_revision,
+              'expected_revision' => expected_prompt_revision }
+    update('entry', 'menu_check' => check)
+  end
+
+  def prompt_blocker(menu)
     return 'scope_changed' unless selected_menu? && @wait['configuration_id'] == @config_id
     return 'customer_replied' unless awaiting_first_reply?
 
-    origin = @wait.fetch('origin')
-    return 'ownership_changed' unless unattended? && @conversation.assignee_agent_bot_id == origin['assignee_agent_bot_id']
-    return 'status_changed' unless @conversation.pending? || @conversation.status == origin.fetch('conversation_status')
+    return 'ownership_changed' unless same_prompt_owner?
+    return 'status_changed' unless valid_prompt_status?(menu)
     return 'control_revision_changed' unless @conversation.jrc_effect_control_revision == expected_prompt_revision
 
     nil
+  end
+
+  def same_prompt_owner?
+    unattended? && @conversation.assignee_agent_bot_id == @wait.fetch('origin')['assignee_agent_bot_id']
+  end
+
+  def valid_prompt_status?(menu)
+    @conversation.pending? || (!menu && @conversation.status == @wait.fetch('origin').fetch('conversation_status'))
   end
 
   def awaiting_first_reply?

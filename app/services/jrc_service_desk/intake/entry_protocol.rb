@@ -17,7 +17,7 @@ class JrcServiceDesk::Intake::EntryProtocol
   end
 
   def self.purpose
-    Digest::SHA256.hexdigest([ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'], secret_digest].to_json)
+    Digest::SHA256.hexdigest([ENV.fetch('BRANEF_URA_INACTIVITY_TEST_SCOPE', nil), secret_digest].to_json)
   end
 
   def self.issue
@@ -37,24 +37,7 @@ class JrcServiceDesk::Intake::EntryProtocol
     return unless issued_at(challenge)
 
     attendance = JrcServiceDesk::BranefAttendance.open.find_by(protocol_challenge_digest: Digest::SHA256.hexdigest(challenge))
-    return unless attendance
-
-    conversation = attendance.conversation
-    conversation.with_lock do
-      attendance.reload
-      wait = attendance.resolution['ura_wait']
-      return unless attendance.closed_at.nil? && eligible?(conversation, attendance, wait) &&
-                    conversation.custom_attributes[ATTRIBUTE] == challenge && wait['revision'] == conversation.jrc_effect_control_revision
-
-      origin = wait.fetch('origin')
-      token = AccessToken.find_by(id: origin['service_token_id'], owner_type: 'User')
-      return unless token && Digest::SHA256.hexdigest(token.token) == origin['service_token_fingerprint']
-
-      JrcFlowEffects::Authority.new(account: conversation.account, user: token.owner, access_token: token).authorize!
-      return unless valid_binding?(conversation, origin, origin['organization_id'])
-
-      attendance.protocol
-    end
+    new(attendance).lookup(challenge) if attendance
   rescue ActiveRecord::RecordNotFound, Pundit::NotAuthorizedError
     nil
   end
@@ -62,36 +45,83 @@ class JrcServiceDesk::Intake::EntryProtocol
   def self.bind!(conversation, authority, input, challenge)
     time = issued_at(challenge)
     attendance = conversation.branef_attendances.open.first
-    wait = attendance&.resolution&.fetch('ura_wait', nil)
-    raise Pundit::NotAuthorizedError unless time && attendance && eligible?(conversation, attendance, wait)
-    # The HTTP challenge may precede the persisted mirror. A challenge that
-    # spans closure of a previous attendance may never bind to its successor.
-    raise Pundit::NotAuthorizedError if conversation.branef_attendances.where(closed_at: time..).exists?
+    raise Pundit::NotAuthorizedError unless time && attendance
 
-    origin = wait.fetch('origin')
+    # A challenge may precede its mirror but may never cross a previous closure.
+    raise Pundit::NotAuthorizedError if conversation.branef_attendances.exists?(closed_at: time..)
+
+    new(attendance, conversation).bind!(authority, input, challenge)
+  end
+
+  def initialize(attendance, conversation = attendance.conversation)
+    @attendance = attendance
+    @conversation = conversation
+  end
+
+  def lookup(challenge)
+    @conversation.with_lock do
+      @attendance.reload
+      next unless eligible? && @conversation.custom_attributes[ATTRIBUTE] == challenge
+      next unless wait.fetch('revision') == @conversation.jrc_effect_control_revision
+      next unless current_actor? && valid_binding?(origin.fetch('organization_id'))
+
+      @attendance.protocol
+    end
+  end
+
+  def bind!(authority, input, challenge)
+    raise Pundit::NotAuthorizedError unless eligible? && @attendance.protocol_challenge_digest.nil?
+    raise Pundit::NotAuthorizedError unless authority.credential_identity.all? { |key, value| origin[key] == value }
+    raise Pundit::NotAuthorizedError unless valid_binding?(input.fetch('organization_id')) && expected_attribute_change?(input)
+
+    updated_origin = origin.merge('conversation_status' => @conversation.status)
+    updated = wait.merge('revision' => @conversation.jrc_effect_control_revision, 'origin' => updated_origin)
+    @attendance.update!(protocol_challenge_digest: Digest::SHA256.hexdigest(challenge),
+                        resolution: @attendance.resolution.merge('ura_wait' => updated))
+  end
+
+  private
+
+  def wait = @attendance.resolution['ura_wait']
+  def origin = wait.fetch('origin')
+
+  def eligible?
+    return false unless @attendance.closed_at.nil? && @attendance.resolution.dig('ura_wait', 'state') == 'entry'
+    return false unless unattended? && JrcServiceDesk::Intake::UraInactivity.selected_contact?(@conversation)
+
+    JrcServiceDesk::Intake::UraMenuClock.configuration_id(@conversation) == wait.fetch('configuration_id') &&
+      wait.fetch('menu_sha256') == ENV.fetch('BRANEF_URA_MENU_SHA256', nil) &&
+      @conversation.messages.incoming.maximum(:id) == @attendance.first_message_id
+  end
+
+  def unattended?
+    (@conversation.pending? || @conversation.open?) && !@conversation.assignee_id && !@conversation.team_id &&
+      @conversation.assignee_agent_bot_id == origin['assignee_agent_bot_id']
+  end
+
+  def current_actor?
+    token = AccessToken.find_by(id: origin.fetch('service_token_id'), owner_type: 'User')
+    return false unless token && Digest::SHA256.hexdigest(token.token) == origin.fetch('service_token_fingerprint')
+
+    JrcFlowEffects::Authority.new(account: @conversation.account, user: token.owner, access_token: token).authorize!
+    true
+  end
+
+  def expected_attribute_change?(input)
     before = JrcFlowEffects::Request.integer(input.fetch('expected_control_revision'), zero: true)
-    valid = attendance.protocol_challenge_digest.nil? && authority.credential_identity.all? { |key, value| origin[key] == value } &&
-            valid_binding?(conversation, origin, input.fetch('organization_id')) && conversation.jrc_effect_control_revision == before + 1
-    # Only the one native reopening transition can precede this controlled attribute write.
-    entered_pending = conversation.pending? && origin['conversation_status'] == 'open'
-    valid &&= before == wait.fetch('revision') + (entered_pending ? 1 : 0) && (entered_pending || origin['conversation_status'] == conversation.status)
-    raise Pundit::NotAuthorizedError unless valid
+    return false unless @conversation.jrc_effect_control_revision == before + 1
 
-    wait = wait.merge('revision' => conversation.jrc_effect_control_revision, 'origin' => origin.merge('conversation_status' => conversation.status))
-    attendance.update!(protocol_challenge_digest: Digest::SHA256.hexdigest(challenge), resolution: attendance.resolution.merge('ura_wait' => wait))
+    entered_pending = @conversation.pending? && origin['conversation_status'] == 'open'
+    return false unless entered_pending || origin['conversation_status'] == @conversation.status
+
+    before == wait.fetch('revision') + (entered_pending ? 1 : 0)
   end
 
-  def self.eligible?(conversation, attendance, wait)
-    wait && wait['state'] == 'entry' && (conversation.pending? || conversation.open?) && !conversation.team_id && !conversation.assignee_id &&
-      conversation.assignee_agent_bot_id == wait.dig('origin', 'assignee_agent_bot_id') &&
-      JrcServiceDesk::Intake::UraMenuClock.configuration_id(conversation) == wait['configuration_id'] &&
-      JrcServiceDesk::Intake::UraInactivity.selected_contact?(conversation) &&
-      wait['menu_sha256'] == ENV['BRANEF_URA_MENU_SHA256'] && conversation.messages.incoming.maximum(:id) == attendance.first_message_id
-  end
-
-  def self.valid_binding?(conversation, origin, organization_id)
-    origin['organization_id'] == organization_id && JrcBrokerIntegration.exists?(account_id: conversation.account_id, organization_id: organization_id) &&
-      JrcBrokerInboxBinding.exists?(account_id: conversation.account_id, inbox_id: conversation.inbox_id, integration_id: origin['integration_id']) &&
-      JrcFlowEffects::ControlRevision.snapshot(conversation).fetch('routing_source_hash') == origin['routing_source_hash']
+  def valid_binding?(organization_id)
+    binding = { account_id: @conversation.account_id, inbox_id: @conversation.inbox_id, integration_id: origin['integration_id'] }
+    origin['organization_id'] == organization_id &&
+      JrcBrokerIntegration.exists?(account_id: @conversation.account_id, organization_id: organization_id) &&
+      JrcBrokerInboxBinding.exists?(binding) &&
+      JrcFlowEffects::ControlRevision.snapshot(@conversation).fetch('routing_source_hash') == origin['routing_source_hash']
   end
 end
