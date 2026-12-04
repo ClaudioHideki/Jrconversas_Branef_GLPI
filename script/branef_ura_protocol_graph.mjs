@@ -1,13 +1,8 @@
 import assert from 'node:assert/strict';
 
-// Transform only the exported Branef entry edge. Supply catalog revisions from the destination.
-export function withEntryProtocol(original, { credentialId, credentialRevision, channelId, resourceId, resourceRevision, childId, childVersion }) {
-  const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu;
-  for (const id of [credentialId, channelId, resourceId, childId]) assert.match(id, uuid);
-  assert.ok(Number.isSafeInteger(credentialRevision) && credentialRevision > 0);
-  assert.match(resourceRevision, /^[\da-f]{64}$/u);
-  assert.ok(Number.isSafeInteger(childVersion) && childVersion > 0);
-  const root = structuredClone(original);
+const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu;
+
+function originalGreeting(root) {
   const greeting = root.nodes.find(node => node.id === 'q_14833');
   const menu = root.nodes.find(node => node.id === 'q_14834');
   assert.equal(greeting?.type, 'message');
@@ -16,6 +11,15 @@ export function withEntryProtocol(original, { credentialId, credentialRevision, 
   assert.equal(entries.length, 1);
   assert.equal(entries[0].target, greeting.id);
   assert.ok(root.edges.some(edge => edge.source === greeting.id && edge.port === 'next' && edge.target === menu.id));
+  return greeting;
+}
+
+// Import and publish this unbound child first, using the destination's actual catalog.
+export function createProtocolGreeting(original, { credentialId, credentialRevision, channelId, resourceId, resourceRevision }) {
+  const greeting = originalGreeting(original);
+  for (const id of [credentialId, channelId, resourceId]) assert.match(id, uuid);
+  assert.ok(Number.isSafeInteger(credentialRevision) && credentialRevision > 0);
+  assert.match(resourceRevision, /^[\da-f]{64}$/u);
 
   const endpoint = 'https://branef.jrcws.cloud/api/v1/branef/ura_protocol/';
   const request = (path, target, queryParameters = {}) => ({
@@ -44,26 +48,35 @@ export function withEntryProtocol(original, { credentialId, credentialRevision, 
   const fallback = structuredClone(greeting);
   const graph = {
     nodes: [
-      { id: "start", type: "start", label: "Entrada", position: { x: 0, y: 0 }, data: {} },
+      { id: 'start', type: 'start', label: 'Entrada', position: { x: 0, y: 0 }, data: {} },
       fallback,
-      { id: "end", type: "end", label: "Retornar ao menu", position: { x: 1600, y: 0 }, data: {} }
+      { id: 'end', type: 'end', label: 'Retornar ao menu', position: { x: 1600, y: 0 }, data: {} }
     ],
     edges: [
-      { id: "entry", source: "start", port: "next", target: steps[0][0] },
-      { id: "fallback", source: fallback.id, port: "next", target: "end" }
+      { id: 'entry', source: 'start', port: 'next', target: steps[0][0] },
+      { id: 'fallback', source: fallback.id, port: 'next', target: 'end' }
     ]
   };
-  greeting.type = "subflow";
-  greeting.label = "Saudação com protocolo";
-  greeting.data = { automationId: childId, version: childVersion, timeoutMs: 30000 };
 
   for (const [index, [id, type, label, data]] of steps.entries()) {
     assert.ok(!graph.nodes.some(node => node.id === id));
     const position = { x: greeting.position.x + index * 260, y: greeting.position.y - 220 };
     graph.nodes.push({ id, type, label, position, data });
     const connect = (port, target) => graph.edges.push({ id: id + '-' + port, source: id, port, target });
-    connect(type === 'message' ? 'next' : 'success', steps[index + 1]?.[0] ?? "end");
+    connect(type === 'message' ? 'next' : 'success', steps[index + 1]?.[0] ?? 'end');
     for (const port of errors[type]) connect(port, greeting.id);
   }
-  return { root, child: graph };
+  return graph;
+}
+
+// Use the ID and version confirmed by the Broker after child publication.
+export function linkProtocolGreeting(original, childId, childVersion) {
+  assert.match(childId, uuid);
+  assert.ok(Number.isSafeInteger(childVersion) && childVersion > 0);
+  const root = structuredClone(original);
+  const greeting = originalGreeting(root);
+  greeting.type = 'subflow';
+  greeting.label = 'Saudação com protocolo';
+  greeting.data = { automationId: childId, version: childVersion, timeoutMs: 30000 };
+  return root;
 }

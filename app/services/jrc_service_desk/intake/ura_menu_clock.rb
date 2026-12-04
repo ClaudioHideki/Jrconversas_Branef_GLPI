@@ -94,10 +94,10 @@ class JrcServiceDesk::Intake::UraMenuClock
   end
 
   def resolved_reentry?(message)
-    return false unless @conversation.resolved? && !@conversation.muted? && !@conversation.assignee_id && !@conversation.assignee_agent_bot_id
+    return false unless @conversation.resolved? && !@conversation.muted? && !@conversation.assignee_agent_bot_id
     return false unless message.text? && message.content.present?
 
-    @conversation.branef_attendances.where.not(closed_at: nil).exists?(['id < ?', @attendance.id])
+    JrcServiceDesk::Intake::ResolvedMenuReentry.permitted?(@conversation, @attendance)
   end
 
   def first_incoming?(message)
@@ -149,9 +149,9 @@ class JrcServiceDesk::Intake::UraMenuClock
   end
 
   def reopen_for_ura(origin)
-    @conversation.update!(status: :pending, team: nil)
-    @conversation.reload
-    origin.merge('conversation_status' => @conversation.status, 'team_id' => @conversation.team_id)
+    @conversation.update!(status: :pending, team: nil, assignee: nil)
+    @conversation = Conversation.find(@conversation.id)
+    origin.merge('conversation_status' => @conversation.status, 'team_id' => @conversation.team_id, 'assignee_id' => @conversation.assignee_id)
   end
 
   def capture_prompt(message, user, token)

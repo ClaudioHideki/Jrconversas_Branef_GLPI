@@ -17,7 +17,7 @@ class JrcServiceDesk::Intake::EntryProtocol
   end
 
   def self.purpose
-    Digest::SHA256.hexdigest([ENV.fetch('BRANEF_URA_INACTIVITY_TEST_SCOPE', nil), secret_digest].to_json)
+    Digest::SHA256.hexdigest([ENV.fetch('BRANEF_URA_PROTOCOL_SCOPE', nil), secret_digest].to_json)
   end
 
   def self.issue
@@ -74,24 +74,32 @@ class JrcServiceDesk::Intake::EntryProtocol
     raise Pundit::NotAuthorizedError unless authority.credential_identity.all? { |key, value| origin[key] == value }
     raise Pundit::NotAuthorizedError unless valid_binding?(input.fetch('organization_id')) && expected_attribute_change?(input)
 
-    updated_origin = origin.merge('conversation_status' => @conversation.status)
-    updated = wait.merge('revision' => @conversation.jrc_effect_control_revision, 'origin' => updated_origin)
-    @attendance.update!(protocol_challenge_digest: Digest::SHA256.hexdigest(challenge),
-                        resolution: @attendance.resolution.merge('ura_wait' => updated))
+    @attendance.update!(protocol_challenge_digest: Digest::SHA256.hexdigest(challenge), resolution: bound_resolution)
   end
 
   private
 
-  def wait = @attendance.resolution['ura_wait']
+  def wait = @attendance.resolution[JrcServiceDesk::Intake::EntryProtocolOrigin::KEY]
   def origin = wait.fetch('origin')
 
   def eligible?
-    return false unless @attendance.closed_at.nil? && @attendance.resolution.dig('ura_wait', 'state') == 'entry'
-    return false unless unattended? && JrcServiceDesk::Intake::UraInactivity.selected_contact?(@conversation)
+    return false unless @attendance.closed_at.nil? && wait && JrcServiceDesk::Intake::EntryProtocolOrigin.selected?(@conversation)
 
-    JrcServiceDesk::Intake::UraMenuClock.configuration_id(@conversation) == wait.fetch('configuration_id') &&
-      wait.fetch('menu_sha256') == ENV.fetch('BRANEF_URA_MENU_SHA256', nil) &&
+    unattended? && @conversation.contact_id == origin['contact_id'] && @conversation.contact_inbox_id == origin['contact_inbox_id'] &&
       @conversation.messages.incoming.maximum(:id) == @attendance.first_message_id
+  end
+
+  def bound_resolution
+    revision = @conversation.jrc_effect_control_revision
+    advanced = wait.merge('revision' => revision, 'origin' => origin.merge('conversation_status' => @conversation.status))
+    resolution = @attendance.resolution.merge(JrcServiceDesk::Intake::EntryProtocolOrigin::KEY => advanced)
+    timer = resolution['ura_wait']
+    return resolution unless timer && timer['state'] == 'entry' && timer['revision'] == wait['revision']
+    return resolution unless timer.fetch('origin').slice('service_token_id', 'service_token_fingerprint') ==
+                             origin.slice('service_token_id', 'service_token_fingerprint')
+
+    timer_origin = timer.fetch('origin').merge('conversation_status' => @conversation.status)
+    resolution.merge('ura_wait' => timer.merge('revision' => revision, 'origin' => timer_origin))
   end
 
   def unattended?
@@ -111,10 +119,10 @@ class JrcServiceDesk::Intake::EntryProtocol
     before = JrcFlowEffects::Request.integer(input.fetch('expected_control_revision'), zero: true)
     return false unless @conversation.jrc_effect_control_revision == before + 1
 
-    entered_pending = @conversation.pending? && origin['conversation_status'] == 'open'
-    return false unless entered_pending || origin['conversation_status'] == @conversation.status
+    return before == wait.fetch('revision') if origin['conversation_status'] == @conversation.status
 
-    before == wait.fetch('revision') + (entered_pending ? 1 : 0)
+    entered_bot_cycle = origin['conversation_status'] == 'resolved' || (@conversation.pending? && origin['conversation_status'] == 'open')
+    entered_bot_cycle && before == wait.fetch('revision') + 1
   end
 
   def valid_binding?(organization_id)

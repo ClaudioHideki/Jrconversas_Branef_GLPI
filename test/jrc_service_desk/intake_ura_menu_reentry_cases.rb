@@ -56,12 +56,37 @@ module IntakeUraMenuReentryCases
     assert_empty inactivity_demands
   end
 
-  def closed_human_attendance
+  def test_named_agent_from_the_canonical_close_is_released_for_the_next_greeting
+    previous = closed_human_attendance(assignee: @user)
+    jobs = ActiveJob::Base.queue_adapter.enqueued_jobs
+    assert_equal 1, jobs.count { |job| job[:job] == JrcServiceDesk::BranefResolutionJob && job[:args] == [previous.id] }
+    assert_equal @user.id, @conversation.reload.assignee_id
+    mirror('incoming', 'oi')
+    assert @conversation.reload.pending?
+    assert_nil @conversation.assignee_id
+    assert_nil @conversation.team_id
+    assert_equal 'entry', @conversation.branef_attendances.open.sole.resolution.dig('ura_wait', 'state')
+  end
+
+  def test_assignment_changed_after_close_is_preserved_even_when_returned_to_the_same_user
+    closed_human_attendance(assignee: @user)
+    @conversation.update!(assignee: nil)
+    @conversation.update!(assignee: @user)
+    mirror('incoming', 'oi')
+    assert_equal @user.id, @conversation.reload.assignee_id
+    assert_nil @conversation.branef_attendances.open.sole.resolution['ura_wait']
+  end
+
+  def closed_human_attendance(assignee: nil)
     mirror('incoming', 'Primeira entrada')
     previous = @conversation.branef_attendances.open.sole
     team = @account.teams.create!(name: 'Equipe de teste')
-    @conversation.update!(status: :open, team: team)
-    @conversation.resolved!
+    @conversation.update!(status: :open, team: team, assignee: assignee)
+    @configuration.update!(current: false)
+    @delivery_configuration.update!(current: true)
+    JrcServiceDesk::BranefResolution::Request.new(@conversation, @member).close(
+      configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Atendimento sintético'
+    )
     assert previous.reload.closed_at
     previous
   end

@@ -166,6 +166,14 @@ class Conversation < ApplicationRecord
     messages.where(account_id: account_id)&.incoming&.last
   end
 
+  # The resolution request holds this conversation lock and supplies the completed transcript and routing.
+  def resolve_branef_attendance!(attendance)
+    @closing_branef_attendance = attendance
+    resolved!
+  ensure
+    @closing_branef_attendance = nil
+  end
+
   def toggle_status
     # FIXME: implement state machine with aasm
     self.status = open? ? :resolved : :open
@@ -268,9 +276,12 @@ class Conversation < ApplicationRecord
   end
 
   def end_branef_attendance
-    return unless JrcServiceDesk::BranefAttendance.enabled?(self)
-
-    branef_attendances.open.update_all(closed_at: Time.current, state: 'closed')
+    if @closing_branef_attendance
+      JrcServiceDesk::Intake::ResolvedMenuReentry.capture(self, @closing_branef_attendance)
+      @closing_branef_attendance.save!
+    elsif JrcServiceDesk::BranefAttendance.enabled?(self)
+      branef_attendances.open.update_all(closed_at: Time.current, state: 'closed')
+    end
   end
 
   def handle_resolved_status_change
