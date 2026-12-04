@@ -4,9 +4,8 @@ require 'minitest/autorun'
 require 'active_support'
 require 'active_support/core_ext/object/blank'
 
-module JrcServiceDesk
-  module Intake; end
-end
+module JrcServiceDesk; end
+module JrcServiceDesk::Intake; end
 require_relative '../../app/services/jrc_service_desk/intake/catalogue'
 require_relative '../../app/services/jrc_service_desk/intake/classification'
 require_relative '../../app/services/jrc_service_desk/intake/input'

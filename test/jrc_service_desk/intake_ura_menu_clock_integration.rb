@@ -61,10 +61,7 @@ class IntakeUraMenuClockIntegrationTest < IntakeUraInactivityIntegrationTest
   def test_updating_other_attendance_metadata_does_not_schedule_a_second_deadline
     attendance = begin_menu
     attendance.update!(resolution: attendance.resolution.merge('ura_route' => { 'system' => 'synthetic' }))
-    jobs = ActiveJob::Base.queue_adapter.enqueued_jobs.select do |item|
-      item[:job].name == 'JrcServiceDesk::UraMenuDeadlineJob' && item[:args] == [attendance.id]
-    end
-    assert_equal 1, jobs.size
+    assert_equal 1, deadline_jobs(attendance).size
   end
 
   def test_manual_resolution_retains_the_captured_deadline
@@ -83,47 +80,26 @@ class IntakeUraMenuClockIntegrationTest < IntakeUraInactivityIntegrationTest
 
   def test_local_clock_waits_for_ten_minutes_and_creates_one_confirmed_ticket_with_the_protocol
     attendance = begin_menu
-    job = ActiveJob::Base.queue_adapter.enqueued_jobs.find do |item|
-      item[:job].name == 'JrcServiceDesk::UraMenuDeadlineJob' && item[:args] == [attendance.id]
-    end
-    refute_nil job, 'the authenticated menu mirror must schedule its attendance deadline'
-    deadline = Time.iso8601(attendance.resolution.fetch('ura_wait').fetch('deadline'))
-    assert_in_delta deadline.to_f, job.fetch(:at), 0.001
-    assert_in_delta 600, deadline - @conversation.messages.find(attendance.resolution.fetch('ura_wait').fetch('menu_id')).created_at, 2
+    deadline = scheduled_deadline(attendance)
     travel 9.minutes do
       JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id)
       assert_empty inactivity_demands
     end
     travel_to(deadline, with_usec: true) do
       2.times { JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id) }
-      demand = inactivity_demands.sole
-      repeat_delivery(demand)
-      assert_equal 'confirmed', demand.reload.state
-      assert_equal demand.remote_id, attendance.reload.remote_id
-      assert_includes @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('name'), attendance.protocol
-      assert_resolved_without_handoff
-      assert_single_post('Ticket')
-      assert_single_post('ITILSolution')
+      assert_confirmed_delivery(attendance, inactivity_demands.sole)
     end
   end
 
   def test_local_clock_records_missing_category_without_delivery_and_allows_explicit_review
-    route = @test_config.mappings.deep_dup
-    route.fetch('ura_inactivity_test').delete('category_id')
-    initial = @test_config
-    @test_config = initial.dup
-    @test_config.update!(revision: 4, mappings: route)
-    ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'] = [@account.id, @inbox.id, @test_config.id, @conversation.contact_id].join('/')
+    select_config(configuration_without_category)
     attendance = begin_menu
     travel 11.minutes do
       2.times { JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id) }
-      assert_equal 'category_pending', attendance.reload.resolution.dig('ura_wait', 'state')
-      assert @conversation.reload.pending?
-      assert_empty inactivity_demands
-      assert_empty @remote.writes
-      ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'] = [@account.id, @inbox.id, initial.id, @conversation.contact_id].join('/')
+      assert_waiting_for_category(attendance)
+      select_config(@test_config)
       JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id)
-      assert_equal initial.id, inactivity_demands.sole.intake_configuration_id
+      assert_equal @test_config.id, inactivity_demands.sole.intake_configuration_id
     end
   end
 
@@ -174,5 +150,48 @@ class IntakeUraMenuClockIntegrationTest < IntakeUraInactivityIntegrationTest
 
   def inactivity_demands
     JrcServiceDesk::IntakeDemand.where(conversation: @conversation).where("source_context->>'ura_inactivity' = 'true'")
+  end
+
+  def deadline_jobs(attendance)
+    ActiveJob::Base.queue_adapter.enqueued_jobs.select do |item|
+      item[:job].name == 'JrcServiceDesk::UraMenuDeadlineJob' && item[:args] == [attendance.id]
+    end
+  end
+
+  def scheduled_deadline(attendance)
+    job = deadline_jobs(attendance).first
+    assert job, 'the authenticated menu mirror must schedule its attendance deadline'
+    wait = attendance.resolution.fetch('ura_wait')
+    deadline = Time.iso8601(wait.fetch('deadline'))
+    assert_in_delta deadline.to_f, job.fetch(:at), 0.001
+    assert_in_delta 600, deadline - @conversation.messages.find(wait.fetch('menu_id')).created_at, 2
+    deadline
+  end
+
+  def assert_confirmed_delivery(attendance, demand)
+    repeat_delivery(demand)
+    assert_equal 'confirmed', demand.reload.state
+    assert_equal demand.remote_id, attendance.reload.remote_id
+    assert_includes @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('name'), attendance.protocol
+    assert_resolved_without_handoff
+    assert_single_post('Ticket')
+    assert_single_post('ITILSolution')
+  end
+
+  def configuration_without_category
+    route = @test_config.mappings.deep_dup
+    route.fetch('ura_inactivity_test').delete('category_id')
+    @test_config.dup.tap { |config| config.update!(revision: 4, mappings: route) }
+  end
+
+  def assert_waiting_for_category(attendance)
+    assert_equal 'category_pending', attendance.reload.resolution.dig('ura_wait', 'state')
+    assert @conversation.reload.pending?
+    assert_empty inactivity_demands
+    assert_empty @remote.writes
+  end
+
+  def select_config(config)
+    ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'] = [@account.id, @inbox.id, config.id, @conversation.contact_id].join('/')
   end
 end

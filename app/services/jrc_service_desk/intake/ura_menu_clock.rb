@@ -8,7 +8,7 @@ class JrcServiceDesk::Intake::UraMenuClock
   def self.configuration_id(conversation)
     account_id, inbox_id, config_id, contact_id, extra = ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'].to_s.split('/', -1)
     return unless extra.nil? && config_id.to_s.match?(/\A[1-9]\d*\z/) && ENV['BRANEF_URA_MENU_SHA256'].to_s.match?(/\A[a-f0-9]{64}\z/)
-    return unless [account_id, inbox_id, contact_id] == [conversation.account_id, conversation.inbox_id, conversation.contact_id].map(&:to_s)
+    return unless [conversation.account_id, conversation.inbox_id, conversation.contact_id].map(&:to_s) == [account_id, inbox_id, contact_id]
     return unless JrcServiceDesk::BranefAttendance.enabled?(conversation)
 
     config_id
@@ -31,17 +31,15 @@ class JrcServiceDesk::Intake::UraMenuClock
   end
 
   def observe(message, user, token)
-    return unless live_mirror?(message)
-    @conversation.reload
-    return if @conversation.team_id || @conversation.assignee_id || @conversation.snoozed?
+    return unless live_mirror?(message) && unattended?
 
     @attendance = @conversation.branef_attendances.open.first
     return unless @attendance
 
     @wait = @attendance.resolution[WAIT]
-    if message.incoming? && @attendance.first_message_id == message.id && @wait.nil? && message.sender == @conversation.contact
+    if first_incoming?(message)
       capture_entry(user, token)
-    elsif @wait && @wait['state'] == 'entry' && message.outgoing? && message.sender == user
+    elsif awaiting_prompt?(message, user)
       capture_prompt(message, user, token)
     end
   rescue Pundit::NotAuthorizedError, ActiveRecord::RecordNotFound
@@ -52,19 +50,48 @@ class JrcServiceDesk::Intake::UraMenuClock
   def expire(attendance)
     @attendance = attendance
     @wait = attendance.resolution[WAIT]
-    return unless @wait && %w[armed category_pending].include?(@wait['state']) && attendance.closed_at.nil?
-    return if Time.current < Time.iso8601(@wait.fetch('deadline'))
-    return update('cancelled') unless unchanged? && @config_id && @wait['menu_sha256'] == ENV['BRANEF_URA_MENU_SHA256']
+    return unless due?
+    return update('cancelled') unless unchanged? && selected_menu?
 
-    config = JrcServiceDesk::IntakeConfiguration.find_by(id: @config_id, account_id: @conversation.account_id, inbox_id: @conversation.inbox_id)
-    return update('category_pending') unless config && JrcServiceDesk::Intake::UraInactivity.enabled?(config, @conversation) &&
-                                             config.mappings.dig('ura_inactivity_test', 'category_id').present?
+    config = configuration
+    return update('category_pending') unless category_configured?(config)
     return update('configuration_changed') if @wait['state'] == 'armed' && @wait['configuration_id'] != config.id.to_s
 
     create_demand(config)
   end
 
   private
+
+  def unattended?
+    @conversation.reload
+    !@conversation.team_id && !@conversation.assignee_id && !@conversation.snoozed?
+  end
+
+  def first_incoming?(message)
+    message.incoming? && @attendance.first_message_id == message.id && @wait.nil? && message.sender == @conversation.contact
+  end
+
+  def awaiting_prompt?(message, user)
+    @wait && @wait['state'] == 'entry' && message.outgoing? && message.sender == user
+  end
+
+  def due?
+    @attendance.closed_at.nil? && @wait && %w[armed category_pending].include?(@wait['state']) &&
+      Time.current >= Time.iso8601(@wait.fetch('deadline'))
+  end
+
+  def configuration
+    JrcServiceDesk::IntakeConfiguration.find_by(id: @config_id, account_id: @conversation.account_id, inbox_id: @conversation.inbox_id)
+  end
+
+  def category_configured?(config)
+    config && JrcServiceDesk::Intake::UraInactivity.enabled?(config, @conversation) &&
+      config.mappings.dig('ura_inactivity_test', 'category_id').present?
+  end
+
+  def selected_menu?
+    @config_id && @wait['menu_sha256'] == ENV['BRANEF_URA_MENU_SHA256']
+  end
 
   def live_mirror?(message)
     attributes = message.content_attributes
@@ -73,7 +100,7 @@ class JrcServiceDesk::Intake::UraMenuClock
   end
 
   def capture_entry(user, token)
-    config = JrcServiceDesk::IntakeConfiguration.find_by(id: @config_id, account_id: @conversation.account_id, inbox_id: @conversation.inbox_id)
+    config = configuration
     return unless config && !config.current? && config.enabled? && config.remote_writes_enabled?
 
     authority = JrcFlowEffects::Authority.new(account: @conversation.account, user: user, access_token: token).authorize!
@@ -88,17 +115,26 @@ class JrcServiceDesk::Intake::UraMenuClock
   end
 
   def capture_prompt(message, user, token)
-    origin = @wait.fetch('origin')
-    return unless origin['service_token_id'] == token.id && @wait['member_id'] == @conversation.account.account_users.find_by(user: user)&.id
-    return unless valid_prompt_revision? && @conversation.messages.incoming.maximum(:id) == @attendance.first_message_id
-    return unless @wait['menu_sha256'] == ENV['BRANEF_URA_MENU_SHA256'] && @wait['configuration_id'] == @config_id
+    return unless original_actor?(user, token) && prompt_context_matches?
 
     @wait = @wait.merge('revision' => @conversation.jrc_effect_control_revision,
-                        'origin' => origin.merge('conversation_status' => @conversation.status))
+                        'origin' => @wait.fetch('origin').merge('conversation_status' => @conversation.status))
     return update('entry') unless Digest::SHA256.hexdigest(message.content.to_s) == @wait.fetch('menu_sha256')
     return unless @conversation.pending?
 
-    update('armed', 'menu_id' => message.id, 'deadline' => (Time.current + 10.minutes).iso8601(6))
+    update('armed', 'menu_id' => message.id, 'deadline' => 10.minutes.from_now.iso8601(6))
+  end
+
+  def original_actor?(user, token)
+    @wait.fetch('origin')['service_token_id'] == token.id && @wait['member_id'] == @conversation.account.account_users.find_by(user: user)&.id
+  end
+
+  def prompt_context_matches?
+    valid_prompt_revision? && awaiting_first_reply? && selected_menu? && @wait['configuration_id'] == @config_id
+  end
+
+  def awaiting_first_reply?
+    @conversation.messages.incoming.maximum(:id) == @attendance.first_message_id
   end
 
   def valid_prompt_revision?
@@ -115,7 +151,7 @@ class JrcServiceDesk::Intake::UraMenuClock
   def unchanged?
     JrcServiceDesk::Intake::UraInactivity.waiting_for_customer?(@conversation) &&
       @conversation.jrc_effect_control_revision == @wait.fetch('revision') &&
-      @conversation.messages.incoming.maximum(:id) == @attendance.first_message_id
+      awaiting_first_reply?
   end
 
   def create_demand(config)
