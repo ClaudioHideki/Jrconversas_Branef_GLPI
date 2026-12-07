@@ -46,3 +46,15 @@ Comandos e turnos de atendimento têm idempotência no JRC, travas, validade e v
 `qa-synthetic-voice.ts` gera exclusivamente a frase fixa de homologação em `qa-voice.wav` e consome a API de voz; não faz parte da experiência do produto. O arquivo permite repetir o teste sem usar o microfone de uma pessoa.
 
 Consulte `../../docs/NICO-ASSISTENTE-OPERACIONAL-20260909.md` para uso, cobertura, limites e inicialização do sistema completo.
+
+### Anthropic nullable response rubric
+
+The provider can reject `enum: [null]` combined with a nullable type union even
+though the same key, workspace and model accept a minimal inference. The wire
+adapter emits a null-only type for an unassessed criterion, or an `anyOf` of the
+exact non-null enum and null. Local response validation and other providers keep
+the original rubric. The regression in `test/native-providers.test.ts` first
+failed on the original adapter and then passed (6 tests); TypeScript also passed.
+The full Windows suite encountered a PGlite/WASM startup failure; the Linux CI
+and published image remain separate release gates. No production validation is
+claimed by these local tests.

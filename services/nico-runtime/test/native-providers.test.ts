@@ -76,3 +76,21 @@ test('Anthropic receives supported schema constraints while the original sentime
   const compatible=providerRequest('https://api.openai.com/v1/chat/completions','isolated-test-key',{...body,response_format:{json_schema:{schema}}});
   assert.equal(compatible.body.response_format.json_schema.schema.properties.quality_score.maximum,100);
 });
+
+test('Anthropic nullable rubric enums preserve the allowed values without enum null', () => {
+  const schema = { type: 'object', additionalProperties: false, required: ['missing', 'score', 'reference'], properties: {
+    missing: { type: ['integer', 'null'], enum: [null] },
+    score: { type: ['integer', 'null'], enum: [0, 25, 50, 75, 100, null] },
+    reference: { type: ['string', 'null'], enum: ['ITILFollowup/1', null] },
+  } };
+  const original = JSON.stringify(schema);
+  const requestBody = { ...body, response_format: { json_schema: { schema } } };
+  const wire = providerRequest('https://api.anthropic.com/v1/chat/completions', 'isolated-test-key', requestBody, 'anthropic');
+  const properties = wire.body.output_config.format.schema.properties;
+  assert.deepEqual(properties.missing, { type: 'null' });
+  assert.deepEqual(properties.score.anyOf, [{ type: 'integer', enum: [0, 25, 50, 75, 100] }, { type: 'null' }]);
+  assert.deepEqual(properties.reference.anyOf, [{ type: 'string', enum: ['ITILFollowup/1'] }, { type: 'null' }]);
+  assert.equal(JSON.stringify(schema), original);
+  const openai = providerRequest('https://api.openai.com/v1/chat/completions', 'isolated-test-key', requestBody);
+  assert.deepEqual(openai.body.response_format.json_schema.schema, schema);
+});

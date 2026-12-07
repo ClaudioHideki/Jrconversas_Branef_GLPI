@@ -13,6 +13,18 @@ function anthropicSchema(schema: any): any {
   for (const key of ['properties', '$defs', 'definitions']) if (result[key]) result[key] = Object.fromEntries(Object.entries(result[key]).map(([name, child]) => [name, anthropicSchema(child)]));
   for (const key of ['items', 'additionalProperties']) if (typeof result[key] === 'object') result[key] = anthropicSchema(result[key]);
   for (const key of ['anyOf', 'allOf']) if (Array.isArray(result[key])) result[key] = result[key].map(anthropicSchema);
+  // Claude rejects null enum values inside a nullable type union. Preserve the
+  // exact domain with separate branches; a null-only rubric stays unassessed.
+  if (Array.isArray(result.type) && result.type.includes('null') && Array.isArray(result.enum) && result.enum.includes(null)) {
+    const values = result.enum.filter((value: unknown) => value !== null);
+    const types = result.type.filter((type: string) => type !== 'null');
+    delete result.enum;
+    delete result.type;
+    if (!values.length) return { ...result, type: 'null' };
+    const alternatives = [{ type: types.length === 1 ? types[0] : types, enum: values }, { type: 'null' }];
+    if (result.anyOf) return { ...result, allOf: [...(result.allOf || []), { anyOf: alternatives }] };
+    return { ...result, anyOf: alternatives };
+  }
   return result;
 }
 
