@@ -28,6 +28,11 @@ class MessageContentPresenter < SimpleDelegator
   end
 
   def survey_url(conversation_uuid)
-    "#{ENV.fetch('FRONTEND_URL', nil)}/survey/responses/#{conversation_uuid}"
+    reference = if JrcServiceDesk::BranefAttendance.enabled?(conversation) && content_attributes['branef_protocol'].present?
+                  "#{conversation_uuid}--#{id}"
+                else
+                  conversation_uuid
+                end
+    "#{ENV.fetch('FRONTEND_URL', nil)}/survey/responses/#{reference}"
   end
 end

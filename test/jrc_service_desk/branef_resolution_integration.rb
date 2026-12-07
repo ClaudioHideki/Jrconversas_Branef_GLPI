@@ -203,6 +203,12 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
       assert_operator surveys.last.id, :>, attendance.first_message_id
       assert_equal attendance.protocol, surveys.last.content_attributes['branef_protocol']
       assert_includes MessageContentPresenter.new(surveys.last).webhook_content, "/survey/responses/#{@conversation.uuid}--#{surveys.last.id}"
+      get "/public/api/v1/csat_survey/#{@conversation.uuid}--#{surveys.last.id}"
+      assert_response :success
+      assert_equal surveys.last.id, response.parsed_body['id']
+      get "/public/api/v1/csat_survey/#{@conversation.uuid}"
+      assert_response :success
+      assert_equal previous.id, response.parsed_body['id']
     end
   end
 

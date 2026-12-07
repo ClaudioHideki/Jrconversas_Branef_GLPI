@@ -15,11 +15,20 @@ class Public::Api::V1::CsatSurveyController < PublicController
   def set_conversation
     return if params[:id].blank?
 
-    @conversation = Conversation.find_by!(uuid: params[:id])
+    uuid, @attendance_survey_message_id = params[:id].to_s.split('--', 2)
+    @conversation = Conversation.find_by!(uuid: uuid)
   end
 
   def set_message
-    @message = @conversation.messages.find_by!(content_type: 'input_csat')
+    surveys = @conversation.messages.where(content_type: 'input_csat')
+    if @attendance_survey_message_id.present?
+      unless JrcServiceDesk::BranefAttendance.enabled?(@conversation) && @attendance_survey_message_id.match?(/\A[1-9][0-9]*\z/)
+        raise ActiveRecord::RecordNotFound
+      end
+      @message = surveys.where("content_attributes ->> 'branef_protocol' IS NOT NULL").find(@attendance_survey_message_id)
+    else
+      @message = surveys.first!
+    end
   end
 
   def message_update_params
