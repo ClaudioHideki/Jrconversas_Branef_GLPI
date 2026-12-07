@@ -847,6 +847,13 @@ const legacyMenuItems = computed(() => {
           to: accountScopedRoute('conversation_reports'),
         },
         ...reportRoutes.value,
+        ...(isAccountAdministrator.value && navigationAccount.value?.telephony_reports_enabled
+          ? [{
+              name: 'Reports Telephony',
+              label: t('TELEPHONY_REPORTS.TITLE'),
+              to: accountScopedRoute('telephony_reports'),
+            }]
+          : []),
         {
           name: 'Reports CSAT',
           label: t('SIDEBAR.CSAT'),

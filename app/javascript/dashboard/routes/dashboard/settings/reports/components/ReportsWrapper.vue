@@ -11,7 +11,10 @@ const showBackButton = computed(
 
 <template>
   <div class="w-full overflow-auto bg-n-background px-4 sm:px-6">
-    <div class="mx-auto max-w-7xl pb-12">
+    <div
+      class="mx-auto pb-12"
+      :class="route.name === 'telephony_reports' ? 'w-full' : 'max-w-7xl'"
+    >
       <div v-if="showBackButton" class="pt-4">
         <RouterLink
           :to="{ name: 'account_overview_reports' }"

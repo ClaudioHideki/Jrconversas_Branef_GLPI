@@ -3,6 +3,8 @@
 
 ## Em progresso (WIP)
 
+- [ ] **TELEFONIA-RELATORIOS-20261207:** Candidata sobre a imagem Branef 0b836ac, com consulta assíncrona, ramais sem SIP, escopo de administrador, métricas, filtros e exportações. CI Rails/PG, regressão do histórico individual e Vue passaram em f6b85a3 ([execução 47928504647](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/47928504647)); prévia do componente e XLSX conferidos com dados sintéticos. Ajuste final agenda a expiração independentemente do sucesso do gerador. [PR em rascunho](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/pull/3). Pendentes: CI do ajuste, clique de download em navegador, imagem, configuração protegida e aceite real. Ver [operação](docs/operations/tenant-telephony-reports.md) e [ADR](docs/adr/20261207-tenant-telephony-reports.md). Não altera Broker/GLPI.
+
 - [ ] **GLPI-18-RETORNO:** Aplicar perfil 14/categoria 190 e rotas aprovadas, prioridade BUG explícita, validar CI do SHA final, publicar imagem e configuração, testar JRC Conversas/URA/GLPI e registrar regras que substituem os atributos enviados. Perfil 14 e categoria 190 confirmados por leitura autenticada em 18/11; ver ADR 0004. Não confundir validação documental com homologação operacional.
 
 Nenhuma execução funcional é iniciada por este bootstrap. As frentes já em andamento permanecem nos planos/checkpoints existentes.

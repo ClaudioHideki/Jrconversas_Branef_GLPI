@@ -11,11 +11,12 @@ class Hodupbx::CallHistoryService
   REQUEST_TIMEOUT = 20
   EMPTY_VALUES = ['', '-', ' - ', 'N/A', '00-00-0000 00:00:00'].freeze
 
-  def initialize(integration:, extension:, start_date:, end_date:)
+  def initialize(integration:, extension:, start_date:, end_date:, purpose: :history)
     @integration = integration
     @extension = extension.to_s
     @start_date = start_date
     @end_date = end_date
+    @purpose = purpose
   end
 
   def call
@@ -24,7 +25,18 @@ class Hodupbx::CallHistoryService
     payload = parse_payload(response)
     validate_payload!(response, payload)
 
-    calls = Array(payload['data']).map { |record| normalize(record) }
+    return { count: 0, calls: [] } if empty_call_log_response?(response, payload)
+
+    unless payload['data'].is_a?(Array) && payload['data'].all? { |row| row.is_a?(Hash) }
+      raise Error.new('Resposta inválida do PABX', code: :invalid_response)
+    end
+    calls = payload['data'].map do |record|
+      if @purpose == :report
+        Hodupbx::ReportNormalizer.new(zone: Time.find_zone!(@integration.cdr_timezone)).call(record, @extension)
+      else
+        normalize(record)
+      end
+    end
     { count: calls.size, calls: calls }
   rescue Timeout::Error
     raise Error.new('Tempo limite ao consultar o PABX', code: :timeout)
@@ -35,28 +47,22 @@ class Hodupbx::CallHistoryService
   private
 
   def validate_configuration!
-    raise Error.new('Histórico desativado', code: :history_disabled) unless @integration.history_enabled?
+    enabled = @purpose == :report ? @integration.reports_enabled? : @integration.history_enabled?
+    raise Error.new('Histórico desativado', code: :history_disabled) unless enabled
     raise Error.new('Configuração incompleta', code: :configuration_missing) if @integration.cdr_token.blank? || @extension.blank?
   end
 
   def perform_request
-    Rails.logger.info(
-      "[HoduPBX CallLog] extension=#{@extension} start_date=#{@start_date.strftime('%d-%m-%Y')} end_date=#{@end_date.strftime('%d-%m-%Y')}"
-    )
-    HTTParty.post(
-      endpoint,
-      body: { token_id: @integration.cdr_token, number: @extension }.to_json,
-      headers: { 'Content-Type' => 'application/json', 'Accept' => 'application/json' },
-      timeout: REQUEST_TIMEOUT
-    )
+    Hodupbx::CallLogClient.post(endpoint, token: @integration.cdr_token, extension: @extension)
   end
 
   def endpoint
     base = @integration.cdr_base_url.delete_suffix('/')
     version = @integration.cdr_api_version.delete_prefix('/').delete_suffix('/')
     tenant = @integration.tenant_type.upcase
-    start_value = @start_date.strftime('%d-%m-%Y')
-    end_value = @end_date.strftime('%d-%m-%Y')
+    format = @integration.cdr_date_format == 'iso' ? '%Y-%m-%d' : '%d-%m-%Y'
+    start_value = @start_date.strftime(format)
+    end_value = @end_date.strftime(format)
     "#{base}/hodupbx_api/#{version}/api/info/#{start_value}/#{end_value}/#{tenant}/callLog"
   end
 
@@ -74,7 +80,8 @@ class Hodupbx::CallHistoryService
     return if empty_call_log_response?(response, payload)
 
     unless response.success?
-      code = [401, 403, 412].include?(response.code) ? :invalid_credentials : :provider_error
+      code = { 401 => :invalid_credentials, 403 => :invalid_credentials, 602 => :invalid_credentials,
+               412 => :invalid_date_format, 429 => :rate_limited }.fetch(response.code, :provider_error)
       raise Error.new('Falha na consulta ao PABX', code: code)
     end
     return if payload['status'].to_s.casecmp('SUCCESS').zero?

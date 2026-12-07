@@ -25,6 +25,7 @@ import LiveReports from './LiveReports.vue';
 import MyPerformance from './MyPerformance.vue';
 import OperationalLiveReports from './OperationalLiveReports.vue';
 import SLAReports from './SLAReports.vue';
+import TelephonyReports from './telephony/TelephonyReports.vue';
 
 const meta = {
   featureFlag: FEATURE_FLAGS.REPORTS,
@@ -132,6 +133,12 @@ export default {
       path: frontendURL('accounts/:accountId/reports'),
       component: ReportsWrapper,
       children: [
+        {
+          path: 'telephony',
+          name: 'telephony_reports',
+          meta: { ...meta, permissions: ['administrator'] },
+          component: TelephonyReports,
+        },
         {
           path: 'my-performance',
           name: 'my_performance',

@@ -1,0 +1,59 @@
+name: Branef telephony reports validation
+on:
+  push:
+    branches: [codex/branef-relatorios-telefonia]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rails-and-vue:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: branef_telephony_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: isolated-telephony-test-only
+        ports: ['127.0.0.1:5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 15
+      redis:
+        image: redis:7-alpine
+        ports: ['127.0.0.1:6379:6379']
+    env:
+      RAILS_ENV: test
+      POSTGRES_HOST: localhost
+      POSTGRES_DATABASE: branef_telephony_test
+      POSTGRES_USERNAME: postgres
+      POSTGRES_PASSWORD: isolated-telephony-test-only
+      REDIS_URL: redis://localhost:6379/0
+      SECRET_KEY_BASE: isolated-telephony-test-only-012345678901234567890123456789012345678901234567890123456789
+      FRONTEND_URL: https://telephony.example.test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libpq-dev libvips libvips-dev
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4.4'
+          bundler: 2.5.16
+          bundler-cache: true
+      - name: Disposable Rails schema
+        run: |
+          test "$POSTGRES_DATABASE" = branef_telephony_test
+          bundle exec rails db:schema:load
+          bundle exec rails runner 'raise "Expected disposable test database" unless Rails.env.test? && ActiveRecord::Base.connection_db_config.database == "branef_telephony_test"; migrations = ActiveRecord::MigrationContext.new(Rails.root.join("db/migrate")); migrations.migrate; raise "Pending migrations" if migrations.needs_migration?'
+      - name: Reports and individual-history regression
+        run: |
+          bundle exec ruby -Itest -e 'Dir["test/telephony_reports/*_test.rb"].each { |file| require_relative file }'
+          bundle exec rspec spec/requests/api/v1/accounts/telephony_reports_spec.rb spec/requests/super_admin/telephony_reports_configuration_spec.rb spec/jobs/telephony_report_job_spec.rb spec/services/hodupbx/call_history_service_spec.rb spec/services/hodupbx/call_log_client_spec.rb spec/requests/api/v1/accounts/call_history_spec.rb
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run --config vitest.telephony.config.mts --maxWorkers=2 --minWorkers=1
+      - run: git diff --check

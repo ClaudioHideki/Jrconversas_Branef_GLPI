@@ -320,6 +320,10 @@ Rails.application.routes.draw do
             get :me, on: :collection
           end
           resource :call_history, only: :show, controller: :call_history
+          resources :telephony_reports, only: [:create, :show] do
+            get :configuration, on: :collection
+            get :export, on: :member
+          end
           resource :telephony_integration, only: [:show, :update], controller: :telephony_integration do
             post :test_connection
             post :synchronize

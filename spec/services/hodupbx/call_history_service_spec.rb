@@ -39,15 +39,15 @@ RSpec.describe Hodupbx::CallHistoryService do
   end
 
   before do
-    allow(HTTParty).to receive(:post).and_return(response)
+    allow(Hodupbx::CallLogClient).to receive(:post).and_return(response)
   end
 
   it 'uses POST with converted dates, tenant token and agent extension' do
     service.call
 
-    expect(HTTParty).to have_received(:post).with(
+    expect(Hodupbx::CallLogClient).to have_received(:post).with(
       'https://portal-cloud.jrcpabx.com.br/hodupbx_api/v1.4/api/info/01-08-2026/06-08-2026/TENANT/callLog',
-      hash_including(body: { token_id: 'protected-tenant-token', number: '1110' }.to_json, timeout: 20)
+      token: 'protected-tenant-token', extension: '1110'
     )
   end
 
@@ -70,11 +70,11 @@ RSpec.describe Hodupbx::CallHistoryService do
     expect(call[:recording_url]).to be_nil
   end
 
-  it 'returns a safe invalid credentials error for HTTP 412' do
+  it 'distinguishes date format errors from authentication errors for HTTP 412' do
     allow(response).to receive_messages(success?: false, code: 412)
 
     expect { service.call }.to raise_error(described_class::Error) do |error|
-      expect(error.code).to eq(:invalid_credentials)
+      expect(error.code).to eq(:invalid_date_format)
     end
   end
 
@@ -99,6 +99,6 @@ RSpec.describe Hodupbx::CallHistoryService do
     expect { service.call }.to raise_error(described_class::Error) do |error|
       expect(error.code).to eq(:history_disabled)
     end
-    expect(HTTParty).not_to have_received(:post)
+    expect(Hodupbx::CallLogClient).not_to have_received(:post)
   end
 end
