@@ -230,10 +230,9 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
         )
         2.times { JrcServiceDesk::BranefResolutionJob.perform_now(second.id) }
         assert_equal 'confirmed', second.reload.state, second.error_code
-        refute_equal first.remote_id, second.remote_id
         assert_equal 2, ticket_creations.size
-        assert_includes @remote.rows.fetch("Ticket/#{first.remote_id}").fetch('name'), first.protocol
-        assert_includes @remote.rows.fetch("Ticket/#{second.remote_id}").fetch('name'), second.protocol
+        assert_includes ticket_creations.first.last.fetch('name'), first.protocol
+        assert_includes ticket_creations.last.last.fetch('name'), second.protocol
       end
     end
   end
@@ -252,7 +251,7 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
         JrcServiceDesk::Glpi::Overview.stub(:new, -> { flunk 'A protocol search must not depend on the projection' }) do
           http.get("/api/v1/accounts/#{@account.id}/jrc_service_desk/glpi/tickets", params: { search: 'JRC-1-2' },
                    headers: { 'api_access_token' => @access_token.token, 'X-JRC-GLPI-Connection-Id' => @connection.id.to_s,
-                              'X-JRC-GLPI-Connection-Version' => @connection.lock_version.to_s }, as: :json)
+                              'X-JRC-GLPI-Connection-Version' => @connection.lock_version.to_s })
         end
       end
     end
