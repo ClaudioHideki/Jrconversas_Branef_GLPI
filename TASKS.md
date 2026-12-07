@@ -47,3 +47,10 @@ Uma tarefa deve registrar problema, escopo, critério de aceite, evidência/arqu
 
 - [x] Implementar recuperação autenticada para um encaminhamento rejeitado antes do comando de abertura, conservar a origem e exigir conciliação de ativos e lixeira. [Decisão e contrato](docs/adr/20261130-intake-recuperacao-handoff.md)
 - [ ] Validar a identidade efetiva da credencial da URA e o vínculo da unidade, publicar a revisão autorizada da rota e conferir o protocolo único da solicitação 5 e o status após criação e atualização no GLPI.
+
+## Busca de categoria no Resolver — 07/12/2026
+
+- [x] Usar o ComboBox existente para pesquisar as categorias da conta sem percorrer manualmente toda a lista.
+- [x] Preservar o índice original da rota e o bloqueio de categoria já vinculada; não alterar regras, SLA ou chamadas GLPI.
+- [x] Cobrir pesquisa, seleção, Enter durante busca, submissão sem categoria e o botão nativo de envio. TDD: falhas reproduzidas antes das correções; 13 testes passaram depois. Lint e diff check aprovados; revisão independente concluída.
+- [ ] CI, imagem e implantação da aplicação na Branef; a validação local não representa publicação em produção.

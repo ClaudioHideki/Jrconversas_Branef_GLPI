@@ -1,4 +1,8 @@
-import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils';
+import {
+  enableAutoUnmount,
+  flushPromises,
+  shallowMount,
+} from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ResolveAction from './ResolveAction.vue';
 import ConversationApi from 'dashboard/api/inbox/conversation';
@@ -9,21 +13,32 @@ const account = ref(1);
 const dispatch = vi.fn();
 enableAutoUnmount(afterEach);
 
-vi.mock('dashboard/api/inbox/conversation', () => ({ default: { branefResolution: vi.fn() } }));
+vi.mock('dashboard/api/inbox/conversation', () => ({
+  default: { branefResolution: vi.fn() },
+}));
 vi.mock('dashboard/composables', () => ({ useAlert: vi.fn() }));
-vi.mock('dashboard/composables/useKeyboardEvents', () => ({ useKeyboardEvents: vi.fn() }));
+vi.mock('dashboard/composables/useKeyboardEvents', () => ({
+  useKeyboardEvents: vi.fn(),
+}));
 vi.mock('dashboard/composables/emitter', () => ({ useEmitter: vi.fn() }));
 vi.mock('dashboard/composables/useConversationRequiredAttributes', () => ({
   useConversationRequiredAttributes: () => ({}),
 }));
 vi.mock('dashboard/composables/store', () => ({
   useStore: () => ({ commit: vi.fn(), dispatch }),
-  useMapGetter: key => ({ getSelectedChat: chat, getCurrentAccountId: account })[key],
+  useMapGetter: key =>
+    ({ getSelectedChat: chat, getCurrentAccountId: account })[key],
 }));
 
 beforeEach(() => {
   account.value = 1;
-  chat.value = { id: 11, account_id: 1, inbox_id: 8, status: 'open', branef_resolution: { enabled: true } };
+  chat.value = {
+    id: 11,
+    account_id: 1,
+    inbox_id: 8,
+    status: 'open',
+    branef_resolution: { enabled: true },
+  };
   HTMLDialogElement.prototype.showModal = vi.fn();
   HTMLDialogElement.prototype.close = vi.fn();
 });
@@ -33,32 +48,46 @@ it.each([
   [1, undefined],
   [null, undefined],
   [2, 1],
-])('waits for matching account scope before operating (active=%s, selected=%s)', async (active, selected) => {
-  account.value = active;
-  chat.value.account_id = selected;
-  delete chat.value.branef_resolution;
-  dispatch.mockResolvedValue(null);
-  const requestClosing = vi.fn();
-  const wrapper = shallowMount(ResolveAction, { props: { requestClosing } });
-  await wrapper.vm.$.setupState.onCmdResolveConversation();
-  wrapper.vm.$.setupState.onCmdOpenConversation();
-  expect(dispatch).not.toHaveBeenCalled();
-  expect(ConversationApi.branefResolution).not.toHaveBeenCalled();
-  expect(requestClosing).not.toHaveBeenCalled();
-  chat.value.branef_resolution_enabled = false;
-  account.value = 1;
-  chat.value.account_id = 1;
-  await wrapper.vm.$.setupState.onCmdResolveConversation();
-  expect(requestClosing).toHaveBeenCalledOnce();
-});
+])(
+  'waits for matching account scope before operating (active=%s, selected=%s)',
+  async (active, selected) => {
+    account.value = active;
+    chat.value.account_id = selected;
+    delete chat.value.branef_resolution;
+    dispatch.mockResolvedValue(null);
+    const requestClosing = vi.fn();
+    const wrapper = shallowMount(ResolveAction, { props: { requestClosing } });
+    await wrapper.vm.$.setupState.onCmdResolveConversation();
+    wrapper.vm.$.setupState.onCmdOpenConversation();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(ConversationApi.branefResolution).not.toHaveBeenCalled();
+    expect(requestClosing).not.toHaveBeenCalled();
+    chat.value.branef_resolution_enabled = false;
+    account.value = 1;
+    chat.value.account_id = 1;
+    await wrapper.vm.$.setupState.onCmdResolveConversation();
+    expect(requestClosing).toHaveBeenCalledOnce();
+  }
+);
 
 it('ignores a delayed preview when a second account selects the same display ID', async () => {
   let finish;
-  ConversationApi.branefResolution.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  ConversationApi.branefResolution.mockImplementation(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      })
+  );
   const wrapper = shallowMount(ResolveAction);
   const pending = wrapper.vm.$.setupState.onCmdResolveConversation();
   account.value = 2;
-  chat.value = { id: 11, account_id: 2, inbox_id: 80, status: 'open', branef_resolution_enabled: false };
+  chat.value = {
+    id: 11,
+    account_id: 2,
+    inbox_id: 80,
+    status: 'open',
+    branef_resolution_enabled: false,
+  };
   finish({ data: { enabled: true, protocol: 'JRC-11-101', routes: [] } });
   await pending;
   expect(wrapper.find('form').exists()).toBe(false);
@@ -69,10 +98,15 @@ it('hydrates the protocol from a cached row and opens the Branef resolver', asyn
   delete chat.value.branef_resolution;
   const requestClosing = vi.fn();
   dispatch.mockImplementation(async () => {
-    chat.value = { ...chat.value, branef_resolution: { enabled: true, protocol: 'JRC-11-101' } };
+    chat.value = {
+      ...chat.value,
+      branef_resolution: { enabled: true, protocol: 'JRC-11-101' },
+    };
     return chat.value;
   });
-  ConversationApi.branefResolution.mockResolvedValue({ data: { enabled: true, protocol: 'JRC-11-101', routes: [] } });
+  ConversationApi.branefResolution.mockResolvedValue({
+    data: { enabled: true, protocol: 'JRC-11-101', routes: [] },
+  });
   const wrapper = shallowMount(ResolveAction, { props: { requestClosing } });
   await flushPromises();
   expect(wrapper.get('strong').text()).toContain('JRC-11-101');
@@ -103,17 +137,148 @@ it('retains native closing for a row explicitly outside the configured inboxes',
   expect(ConversationApi.branefResolution).not.toHaveBeenCalled();
 });
 
-it.each([false, true])('retains the proposed route and lets the agent edit the subject before resolving (linked=%s)', async linked => {
-  ConversationApi.branefResolution.mockResolvedValueOnce({ data: {
-    enabled: true, linked, configuration_id: 7, subject: 'Acesso e Cadastro', route_index: 0, routes: [{ index: 0, label: 'Rota A' }],
-  } });
+it.each([false, true])(
+  'retains the proposed route and lets the agent edit the subject before resolving (linked=%s)',
+  async linked => {
+    ConversationApi.branefResolution.mockResolvedValueOnce({
+      data: {
+        enabled: true,
+        linked,
+        configuration_id: 7,
+        subject: 'Acesso e Cadastro',
+        route_index: 0,
+        routes: [{ index: 0, label: 'Rota A' }],
+      },
+    });
+    const wrapper = shallowMount(ResolveAction);
+    await wrapper.vm.$.setupState.onCmdResolveConversation();
+    await flushPromises();
+    expect(ConversationApi.branefResolution).toHaveBeenCalledTimes(1);
+    expect(wrapper.getComponent({ name: 'ComboBox' }).props('modelValue')).toBe(
+      0
+    );
+    expect(wrapper.getComponent({ name: 'ComboBox' }).props('disabled')).toBe(
+      linked
+    );
+    await wrapper.get('input').setValue('Assunto editado');
+    ConversationApi.branefResolution.mockResolvedValueOnce({
+      data: { current_status: 'resolved' },
+    });
+    await wrapper.get('form').trigger('submit');
+    expect(ConversationApi.branefResolution).toHaveBeenLastCalledWith(
+      11,
+      expect.objectContaining({ route_index: 0, subject: 'Assunto editado' })
+    );
+  }
+);
+
+it('searches the category list and submits its original route index', async () => {
+  ConversationApi.branefResolution.mockResolvedValueOnce({
+    data: {
+      enabled: true,
+      linked: false,
+      configuration_id: 7,
+      subject: 'Assunto de teste',
+      route_index: null,
+      routes: [
+        { index: 4, label: 'PGCP · Dúvida · ACESSO E CADASTRO' },
+        { index: 77, label: 'PGCP · BUG · CONTRATO · low' },
+        { index: 111, label: 'SISVISA · Solicitação · PERFIL E ACESSO' },
+      ],
+    },
+  });
+  const wrapper = shallowMount(ResolveAction, {
+    global: {
+      stubs: {
+        ComboBox: false,
+        ComboBoxDropdown: false,
+        OnClickOutside: false,
+      },
+    },
+  });
+  await wrapper.vm.$.setupState.onCmdResolveConversation();
+  const combo = wrapper.getComponent({ name: 'ComboBox' });
+  combo.vm.$.setupState.toggleDropdown();
+  await flushPromises();
+  await combo.get('input[type="search"]').setValue('contrato');
+  expect(combo.findAll('[role="option"]').map(row => row.text())).toEqual([
+    'PGCP · BUG · CONTRATO · low',
+  ]);
+  await combo.get('[role="option"]').trigger('click');
+  expect(combo.props('modelValue')).toBe(77);
+  combo.vm.$.setupState.toggleDropdown();
+  await flushPromises();
+  await combo.get('input[type="search"]').setValue('outra busca');
+  const enter = new KeyboardEvent('keydown', {
+    key: 'Enter',
+    bubbles: true,
+    cancelable: true,
+  });
+  combo.get('input[type="search"]').element.dispatchEvent(enter);
+  expect(enter.defaultPrevented).toBe(true);
+  expect(combo.props('modelValue')).toBe(77);
+  ConversationApi.branefResolution.mockResolvedValueOnce({
+    data: { current_status: 'resolved' },
+  });
+  await wrapper.get('form').trigger('submit');
+  expect(ConversationApi.branefResolution).toHaveBeenLastCalledWith(
+    11,
+    expect.objectContaining({ route_index: 77 })
+  );
+});
+
+it('does not submit an unclassified category after replacing the native required select', async () => {
+  ConversationApi.branefResolution.mockResolvedValueOnce({
+    data: {
+      enabled: true,
+      linked: false,
+      configuration_id: 7,
+      subject: 'Assunto de teste',
+      routes: [],
+    },
+  });
   const wrapper = shallowMount(ResolveAction);
   await wrapper.vm.$.setupState.onCmdResolveConversation();
-  await flushPromises();
-  expect(ConversationApi.branefResolution).toHaveBeenCalledTimes(1);
-  expect(wrapper.get('select').element.value).toBe('0');
-  await wrapper.get('input').setValue('Assunto editado');
-  ConversationApi.branefResolution.mockResolvedValueOnce({ data: { current_status: 'resolved' } });
   await wrapper.get('form').trigger('submit');
-  expect(ConversationApi.branefResolution).toHaveBeenLastCalledWith(11, expect.objectContaining({ route_index: 0, subject: 'Assunto editado' }));
+  expect(ConversationApi.branefResolution).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the Resolver as the first native submit button when a category is selected', async () => {
+  ConversationApi.branefResolution.mockResolvedValueOnce({
+    data: {
+      enabled: true,
+      linked: false,
+      configuration_id: 7,
+      subject: 'Assunto de teste',
+      route_index: 77,
+      routes: [{ index: 77, label: 'PGCP · BUG · CONTRATO · low' }],
+    },
+  });
+  const wrapper = shallowMount(ResolveAction, {
+    attachTo: document.body,
+    global: {
+      stubs: {
+        ComboBox: false,
+        ComboBoxDropdown: false,
+        OnClickOutside: false,
+        Button: false,
+      },
+    },
+  });
+  await wrapper.vm.$.setupState.onCmdResolveConversation();
+  await flushPromises();
+  const submitters = wrapper
+    .get('form')
+    .findAll('button')
+    .filter(button => button.element.type === 'submit');
+  expect(submitters.map(button => button.text())).toEqual(['Resolve']);
+  ConversationApi.branefResolution.mockResolvedValueOnce({
+    data: { current_status: 'resolved' },
+  });
+  submitters[0].element.click();
+  await flushPromises();
+  expect(ConversationApi.branefResolution).toHaveBeenLastCalledWith(
+    11,
+    expect.objectContaining({ route_index: 77 })
+  );
 });

@@ -18,6 +18,7 @@ import {
 
 import ButtonGroup from 'dashboard/components-next/buttonGroup/ButtonGroup.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
+import ComboBox from 'dashboard/components-next/combobox/ComboBox.vue';
 import ConversationResolveAttributesModal from 'dashboard/components-next/ConversationWorkflow/ConversationResolveAttributesModal.vue';
 import ConversationApi from 'dashboard/api/inbox/conversation';
 
@@ -41,6 +42,12 @@ const branefDialog = ref(null);
 const branefRoute = ref('');
 const branefSubject = ref('');
 const branefSolution = ref('');
+const branefRouteOptions = computed(() =>
+  (branefDraft.value?.routes || []).map(route => ({
+    value: route.index,
+    label: route.label,
+  }))
+);
 
 const [showActionsDropdown, toggleDropdown] = useToggle();
 const closeDropdown = () => toggleDropdown(false);
@@ -60,7 +67,9 @@ const selectionInAccount = computed(
     String(currentChat.value.account_id) === String(currentAccountId.value)
 );
 const resolutionEnabled = computed(
-  () => currentChat.value.branef_resolution_enabled ?? currentChat.value.branef_resolution?.enabled
+  () =>
+    currentChat.value.branef_resolution_enabled ??
+    currentChat.value.branef_resolution?.enabled
 );
 let detailRequest;
 const loadResolutionContext = () => {
@@ -76,8 +85,12 @@ const loadResolutionContext = () => {
 };
 
 watch(
-  () => selectionInAccount.value && currentChat.value.id &&
-    resolutionEnabled.value !== false && !currentChat.value.branef_resolution && selectionKey.value,
+  () =>
+    selectionInAccount.value &&
+    currentChat.value.id &&
+    resolutionEnabled.value !== false &&
+    !currentChat.value.branef_resolution &&
+    selectionKey.value,
   key => {
     if (key) loadResolutionContext();
   },
@@ -174,14 +187,22 @@ const onCmdOpenConversation = () => {
 
 const submitBranefResolution = async draft => {
   if (isLoading.value || selectionKey.value !== draft.selectionKey) return;
+  if (
+    (!draft.linked && branefRoute.value === '') ||
+    !branefSubject.value.trim()
+  )
+    return;
   isLoading.value = true;
   try {
-    const { data } = await ConversationApi.branefResolution(draft.conversationId, {
-      configuration_id: draft.configuration_id,
-      route_index: branefRoute.value,
-      subject: branefSubject.value,
-      solution: branefSolution.value,
-    });
+    const { data } = await ConversationApi.branefResolution(
+      draft.conversationId,
+      {
+        configuration_id: draft.configuration_id,
+        route_index: branefRoute.value,
+        subject: branefSubject.value,
+        solution: branefSolution.value,
+      }
+    );
     if (selectionKey.value !== draft.selectionKey) return;
     store.commit('CHANGE_CONVERSATION_STATUS', {
       conversationId: draft.conversationId,
@@ -190,7 +211,11 @@ const submitBranefResolution = async draft => {
     });
     branefDialog.value?.close();
     branefDraft.value = null;
-    useAlert(t('CONVERSATION.BRANEF_RESOLUTION.REGISTERED', { protocol: data.protocol }));
+    useAlert(
+      t('CONVERSATION.BRANEF_RESOLUTION.REGISTERED', {
+        protocol: data.protocol,
+      })
+    );
   } catch {
     useAlert(t('CONVERSATION.BRANEF_RESOLUTION.ERROR'));
   } finally {
@@ -226,7 +251,8 @@ const onCmdResolveBranef = async () => {
 };
 
 const onCmdResolveConversation = async () => {
-  if (!currentChat.value.id || !selectionInAccount.value || isLoading.value) return false;
+  if (!currentChat.value.id || !selectionInAccount.value || isLoading.value)
+    return false;
   const key = selectionKey.value;
   if (resolutionEnabled.value == null) {
     await loadResolutionContext();
@@ -301,7 +327,11 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
 <template>
   <div class="flex relative justify-end items-center resolve-actions">
     <span
-      v-if="selectionInAccount && resolutionEnabled && currentChat.branef_resolution?.protocol"
+      v-if="
+        selectionInAccount &&
+        resolutionEnabled &&
+        currentChat.branef_resolution?.protocol
+      "
       class="me-2 inline-flex flex-wrap items-center gap-x-1 rounded-md bg-n-alpha-1 px-2 py-1 text-xs text-n-slate-12"
     >
       <strong class="select-all whitespace-nowrap">
@@ -314,7 +344,9 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
       <template v-if="currentChat.branef_resolution.state === 'confirmed'">
         · {{ t('CONVERSATION.BRANEF_RESOLUTION.TICKET') }}
       </template>
-      <template v-else-if="currentChat.branef_resolution.state === 'needs_attention'">
+      <template
+        v-else-if="currentChat.branef_resolution.state === 'needs_attention'"
+      >
         · {{ t('CONVERSATION.BRANEF_RESOLUTION.PENDING_REVIEW') }}
       </template>
     </span>
@@ -419,15 +451,25 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         <p v-if="branefDraft.protocol" class="font-medium">
           {{ branefDraft.protocol }}
         </p>
-        <label v-if="!branefDraft.linked || branefDraft.routes.length" class="flex flex-col gap-1">
-          {{ t('CONVERSATION.BRANEF_RESOLUTION.CATEGORY') }}
-          <select v-model="branefRoute" :disabled="branefDraft.linked" required>
-            <option disabled value="">{{ t('CONVERSATION.BRANEF_RESOLUTION.SELECT') }}</option>
-            <option v-for="route in branefDraft.routes" :key="route.index" :value="route.index">
-              {{ route.label }}
-            </option>
-          </select>
-        </label>
+        <div
+          v-if="!branefDraft.linked || branefDraft.routes.length"
+          role="group"
+          aria-labelledby="branef-resolution-category"
+          class="flex flex-col gap-1"
+        >
+          <span id="branef-resolution-category">
+            {{ t('CONVERSATION.BRANEF_RESOLUTION.CATEGORY') }}
+          </span>
+          <ComboBox
+            v-model="branefRoute"
+            :options="branefRouteOptions"
+            :disabled="branefDraft.linked"
+            :placeholder="t('CONVERSATION.BRANEF_RESOLUTION.SELECT')"
+            @keydown.enter="
+              $event.target.type === 'search' && $event.preventDefault()
+            "
+          />
+        </div>
         <label class="flex flex-col gap-1">
           {{ t('CONVERSATION.BRANEF_RESOLUTION.SUBJECT') }}
           <input v-model.trim="branefSubject" maxlength="200" required />
@@ -446,7 +488,11 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
           <Button
             type="submit"
             :label="t('CONVERSATION.HEADER.RESOLVE_ACTION')"
-            :disabled="(!branefDraft.linked && branefRoute === '') || !branefSubject || isLoading"
+            :disabled="
+              (!branefDraft.linked && branefRoute === '') ||
+              !branefSubject ||
+              isLoading
+            "
             :is-loading="isLoading"
           />
         </div>
