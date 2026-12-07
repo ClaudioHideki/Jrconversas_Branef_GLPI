@@ -3,6 +3,7 @@
 require_relative 'intake_delivery_test_helper'
 
 class BranefResolutionIntegrationTest < IntakeDeliveryTest
+  include ActiveSupport::Testing::TimeHelpers
   def setup
     super
     ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] = @account.id.to_s
@@ -249,7 +250,8 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
       JrcServiceDesk::Glpi::TicketQuery.stub(:new, factory) do
         JrcServiceDesk::Glpi::Overview.stub(:new, -> { flunk 'A protocol search must not depend on the projection' }) do
           http.get("/api/v1/accounts/#{@account.id}/jrc_service_desk/glpi/tickets", params: { search: 'JRC-1-2' },
-                   headers: { 'api_access_token' => @access_token.token }, as: :json)
+                   headers: { 'api_access_token' => @access_token.token, 'X-JRC-GLPI-Connection-Id' => @connection.id.to_s,
+                              'X-JRC-GLPI-Connection-Version' => @connection.lock_version.to_s }, as: :json)
         end
       end
     end
