@@ -48,7 +48,7 @@ jobs:
       - name: Reports and individual-history regression
         run: |
           bundle exec ruby -Itest -e 'Dir["test/telephony_reports/*_test.rb"].each { |file| require_relative file }'
-          bundle exec rspec spec/requests/api/v1/accounts/telephony_reports_spec.rb spec/jobs/telephony_report_job_spec.rb spec/services/hodupbx/call_history_service_spec.rb spec/services/hodupbx/call_log_client_spec.rb spec/requests/api/v1/accounts/call_history_spec.rb
+          bundle exec rspec spec/requests/api/v1/accounts/telephony_reports_spec.rb spec/requests/super_admin/telephony_reports_configuration_spec.rb spec/jobs/telephony_report_job_spec.rb spec/services/hodupbx/call_history_service_spec.rb spec/services/hodupbx/call_log_client_spec.rb spec/requests/api/v1/accounts/call_history_spec.rb
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

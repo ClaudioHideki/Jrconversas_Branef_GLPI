@@ -19,6 +19,8 @@ class SuperAdmin::TelephonyIntegrationsController < SuperAdmin::ApplicationContr
     integration.assign_attributes(attributes)
     integration.report_diagnostic = {} if integration.changed?
     integration.save!
+    Rails.logger.info({ event: 'telephony_configuration_updated', account_id: @account.id,
+                        actor_id: current_super_admin.id, fields: integration.saved_changes.keys }.to_json)
 
     redirect_to configuration_path, notice: I18n.t('super_admin.telephony_integrations.saved')
   rescue ActiveRecord::RecordInvalid => e
