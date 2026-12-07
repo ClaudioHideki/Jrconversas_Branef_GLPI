@@ -70,7 +70,7 @@
           </label>
           <label class="md:col-span-2">
             <span class="mb-2 block text-sm font-medium text-slate-700">Token do tenant</span>
-            <%= password_field_tag 'telephony_integration[cdr_token]', nil, required: @telephony_integration&.cdr_token.blank?, autocomplete: 'new-password', placeholder: @telephony_integration&.cdr_token.present? ? 'Token protegido — deixe em branco para preservar' : 'Informe o token fornecido pelo HoduPBX', class: 'h-11 w-full rounded-lg border border-slate-200 px-3 text-sm text-slate-900 focus:border-woot-500 focus:outline-none' %>
+            <%= password_field_tag 'telephony_integration[cdr_token]', nil, autocomplete: 'new-password', placeholder: @telephony_integration&.cdr_token.present? ? 'Token protegido — deixe em branco para preservar' : 'Informe o token fornecido pelo HoduPBX', class: 'h-11 w-full rounded-lg border border-slate-200 px-3 text-sm text-slate-900 focus:border-woot-500 focus:outline-none' %>
             <span class="mt-2 block text-xs text-slate-500">O token salvo nunca é exibido novamente.</span>
           </label>
           <label>
@@ -88,16 +88,42 @@
           </label>
         </div>
 
+        <fieldset class="mt-6 rounded-lg border border-slate-200 p-4">
+          <legend class="px-2 text-sm font-semibold"><%= t('telephony_reports.title') %></legend>
+          <label class="flex items-center gap-3">
+            <%= hidden_field_tag 'telephony_integration[reports_enabled]', '0' %>
+            <%= check_box_tag 'telephony_integration[reports_enabled]', '1', @telephony_integration&.reports_enabled? %>
+            <span><%= t('telephony_reports.enable') %></span>
+          </label>
+          <div class="mt-4 grid gap-4 md:grid-cols-2">
+            <label>
+              <span class="mb-2 block text-sm"><%= t('telephony_reports.date_format') %></span>
+              <%= select_tag 'telephony_integration[cdr_date_format]', options_for_select([['DD-MM-YYYY', 'dmy'], ['YYYY-MM-DD', 'iso']], @telephony_integration.cdr_date_format), class: 'w-full rounded-lg border border-slate-200 p-2' %>
+            </label>
+            <label>
+              <span class="mb-2 block text-sm"><%= t('telephony_reports.timezone') %></span>
+              <%= text_field_tag 'telephony_integration[cdr_timezone]', @telephony_integration.cdr_timezone, required: true, class: 'w-full rounded-lg border border-slate-200 p-2' %>
+            </label>
+            <label class="md:col-span-2">
+              <span class="mb-2 block text-sm"><%= t('telephony_reports.extensions_csv') %></span>
+              <% report_csv = CSV.generate { |csv| csv << %w[extension name department user_id]; @telephony_integration.report_extensions.each { |row| csv << %w[extension name department user_id].map { |key| row[key] } } } %>
+              <%= text_area_tag 'telephony_integration[report_extensions_csv]', report_csv, rows: 7, class: 'w-full rounded-lg border border-slate-200 p-2 font-mono text-sm' %>
+              <p class="mt-2 text-xs text-slate-500"><%= t('telephony_reports.extensions_help') %></p>
+            </label>
+          </div>
+          <% if @telephony_integration.report_diagnostic.present? %>
+            <p class="mt-3 text-sm"><%= t('telephony_reports.last_test') %>: <%= @telephony_integration.report_diagnostic['state'] %> · <%= @telephony_integration.report_diagnostic['tested_at'] %> <%= @telephony_integration.report_diagnostic['error'] %></p>
+          <% end %>
+        </fieldset>
         <div class="mt-6 flex flex-wrap gap-3">
           <%= submit_tag 'Salvar integração', class: 'cursor-pointer rounded-lg border-0 bg-woot-500 px-5 py-3 text-sm font-medium text-white hover:bg-woot-600' %>
-          <% if @telephony_integration&.persisted? %>
-            <%= button_to 'Testar conexão',
-                          test_connection_super_admin_telephony_integration_path(account_id: @account.id),
-                          method: :post,
-                          form: { class: 'inline-block' },
-                          class: 'cursor-pointer rounded-lg border border-slate-200 bg-white px-5 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50' %>
-          <% end %>
         </div>
+      <% end %>
+      <% if @telephony_integration&.persisted? %>
+        <%= form_with url: test_connection_super_admin_telephony_integration_path(account_id: @account.id), method: :post, local: true, class: 'mt-4 flex flex-wrap items-center gap-3' do %>
+          <%= select_tag :extension, options_for_select(@telephony_integration.report_extensions.map { |row| ["#{row['extension']} · #{row['name']}", row['extension']] }), include_blank: true, aria: { label: t('telephony_reports.extensions_csv') }, class: 'rounded-lg border border-slate-200 p-2' %>
+          <%= submit_tag 'Testar conexão', class: 'cursor-pointer rounded-lg border border-slate-200 bg-white px-5 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50' %>
+        <% end %>
       <% end %>
     </section>
 

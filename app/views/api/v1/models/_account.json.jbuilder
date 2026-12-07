@@ -1,4 +1,5 @@
 json.settings resource.settings
+json.telephony_reports_enabled resource.telephony_integration&.reports_enabled? || false
 json.created_at resource.created_at
 if resource.custom_attributes.present?
   json.custom_attributes do

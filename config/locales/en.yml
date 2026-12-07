@@ -30,6 +30,17 @@
 # available at https://guides.rubyonrails.org/i18n.html.
 
 en:
+  telephony_reports:
+    title: 'Telefonia / JRC PABX'
+    enable: 'Habilitar relatório gerencial para administradores desta conta'
+    date_format: 'Formato das datas na consulta CDR'
+    timezone: 'Fuso das datas do CDR (ex.: America/Sao_Paulo)'
+    extensions_csv: 'Ramais do relatório — CSV'
+    extensions_help: 'Cabeçalho: extension,name,department,user_id. Departamento e usuário são opcionais. Não altera SIP nem exige senha do ramal. Até 100 ramais; usuário deve pertencer à conta.'
+    last_test: 'Último teste'
+    invalid_extensions: 'CSV de ramais inválido. Confira o cabeçalho e os campos.'
+    invalid_date_format: 'O PABX rejeitou o formato das datas. Confira DD-MM-YYYY / YYYY-MM-DD.'
+    rate_limited: 'O PABX limitou as consultas. Aguarde antes de tentar novamente.'
   hello: 'Hello world'
   inbox:
     reauthorization:

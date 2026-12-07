@@ -22,6 +22,8 @@
 #
 #  fk_rails_...  (account_id => accounts.id)
 #
+require 'csv'
+
 class TelephonyIntegration < ApplicationRecord
   PROVIDERS = %w[hodupbx].freeze
   PERIODS = [1, 7, 30].freeze
@@ -40,13 +42,34 @@ class TelephonyIntegration < ApplicationRecord
   validates :tenant_type, format: { with: /\A[A-Z_]+\z/ }
   validates :default_period_days, inclusion: { in: PERIODS }
   validates :cdr_token, presence: true, if: :history_enabled?
+  validates :cdr_token, presence: true, if: :reports_enabled?
+  validates :cdr_date_format, inclusion: { in: %w[dmy iso] }
+  validates :cdr_timezone, inclusion: { in: ActiveSupport::TimeZone.all.map(&:name) + ActiveSupport::TimeZone::MAPPING.values }
+  validate :valid_report_extensions
   validate :secure_cdr_base_url
+
+  def reports_fingerprint
+    Digest::SHA256.hexdigest([account_id, cdr_base_url, cdr_api_version, tenant_type, cdr_date_format,
+                             cdr_timezone, report_extensions, cdr_token, reports_enabled].to_json)
+  end
 
   def configured?
     history_enabled? && cdr_token.present? && cdr_base_url.present? && cdr_api_version.present?
   end
 
   private
+
+  def valid_report_extensions
+    rows = report_extensions
+    valid = rows.is_a?(Array) && rows.size <= 100 && rows.all? do |row|
+      row.is_a?(Hash) && (row.keys - %w[extension name department user_id]).empty? &&
+        /\A[0-9]{1,20}\z/.match?(row['extension'].to_s) && row['name'].is_a?(String) && row['name'].length.between?(1, 120) &&
+        (row['department'].nil? || (row['department'].is_a?(String) && row['department'].length <= 120)) &&
+        (row['user_id'].blank? || (/\A\d+\z/.match?(row['user_id'].to_s) && account&.users&.exists?(id: row['user_id'])))
+    end
+    valid &&= rows.map { |row| row['extension'] }.uniq.size == rows.size
+    errors.add(:report_extensions, 'invalid') unless valid
+  end
 
   def valid_pabx_settings
     Pabx::Settings.new(self).validate! if pabx_settings.present?
@@ -56,7 +79,8 @@ class TelephonyIntegration < ApplicationRecord
 
   def secure_cdr_base_url
     uri = URI.parse(cdr_base_url.to_s)
-    return if uri.is_a?(URI::HTTPS) && uri.host.present? && uri.userinfo.blank?
+    return if uri.is_a?(URI::HTTPS) && uri.host.present? && uri.userinfo.blank? &&
+              uri.query.nil? && uri.fragment.nil? && ['', '/'].include?(uri.path) && uri.port == 443
 
     errors.add(:cdr_base_url, 'deve ser uma URL HTTPS válida')
   rescue URI::InvalidURIError

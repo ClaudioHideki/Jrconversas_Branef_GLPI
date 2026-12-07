@@ -3,6 +3,8 @@
 
 ## Em progresso (WIP)
 
+- [ ] **TELEFONIA-RELATORIOS-20261207:** Integração do CDR ao módulo Relatórios em candidata isolada sobre a imagem Branef 0b836ac. Consulta assíncrona, ramais sem SIP, escopo de administrador, métricas, filtros e exportações. Contratos Ruby e Vue locais aprovados inicialmente; concluir CI Rails, visual, imagem, configuração protegida e homologação antes de marcar entrega. Ver [operação](docs/operations/tenant-telephony-reports.md) e [ADR](docs/adr/20261207-tenant-telephony-reports.md). Não afeta Broker nem os testes GLPI pendentes.
+
 - [ ] **GLPI-18-RETORNO:** Aplicar perfil 14/categoria 190 e rotas aprovadas, prioridade BUG explícita, validar CI do SHA final, publicar imagem e configuração, testar JRC Conversas/URA/GLPI e registrar regras que substituem os atributos enviados. Perfil 14 e categoria 190 confirmados por leitura autenticada em 18/11; ver ADR 0004. Não confundir validação documental com homologação operacional.
 
 Nenhuma execução funcional é iniciada por este bootstrap. As frentes já em andamento permanecem nos planos/checkpoints existentes.
