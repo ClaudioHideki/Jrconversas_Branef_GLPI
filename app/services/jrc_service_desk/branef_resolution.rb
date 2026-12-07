@@ -75,7 +75,8 @@ module JrcServiceDesk::BranefResolution
         previous_close = @conversation.branef_attendances.where('id < ?', attendance.id).maximum(:closed_at)
         first = previous_close || @conversation.messages.find_by(id: attendance.first_message_id)&.created_at || attendance.created_at
         intake = intake.where(created_at: first..)
-        links = links.where(created_at: first..)
+        previous_ids = @conversation.branef_attendances.where('id < ?', attendance.id).where.not(remote_id: nil).select(:remote_id)
+        links = links.where(created_at: first..).where.not(JrcServiceDesk::GlpiReference.table_name => { remote_id: previous_ids })
       end
       demands = intake.limit(2).to_a
       references = links.limit(2).map(&:glpi_reference)

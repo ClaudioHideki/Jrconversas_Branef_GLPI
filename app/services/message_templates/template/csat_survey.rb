@@ -4,7 +4,8 @@ class MessageTemplates::Template::CsatSurvey
   def perform
     ActiveRecord::Base.transaction do
       Conversation.lock.find(conversation.id)
-      next if conversation.messages.exists?(content_type: :input_csat)
+      next if JrcServiceDesk::BranefAttendance.enabled?(conversation) && !conversation.reload.resolved?
+      next if JrcServiceDesk::BranefAttendance.survey_messages(conversation).exists?
 
       conversation.messages.create!(csat_survey_message_params)
     end
@@ -37,7 +38,8 @@ class MessageTemplates::Template::CsatSurvey
 
   def content_attributes
     {
-      display_type: csat_config['display_type'] || 'emoji'
+      display_type: csat_config['display_type'] || 'emoji',
+      **JrcServiceDesk::BranefAttendance.survey_attributes(conversation)
     }
   end
 end

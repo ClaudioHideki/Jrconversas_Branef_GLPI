@@ -186,6 +186,55 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
     scope.verify
   end
 
+  def test_reentered_attendance_receives_one_survey_without_replacing_the_previous_one
+    previous = write_message(:template, nil, 'Previous attendance survey', content_type: :input_csat)
+    incoming('New attendance requesting support.')
+    @inbox.update!(csat_survey_enabled: true)
+
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      attendance = close_and_deliver(route_index: 0, subject: 'Synthetic support request')
+      assert_equal 'confirmed', attendance.state
+      2.times { CsatSurveyService.new(conversation: @conversation.reload).perform }
+      surveys = @conversation.messages.where(content_type: :input_csat).order(:id)
+      assert_equal 2, surveys.count
+      assert_equal previous.id, surveys.first.id
+      assert_operator surveys.last.id, :>, attendance.first_message_id
+      assert_equal attendance.protocol, surveys.last.content_attributes['branef_protocol']
+    end
+  end
+
+  def test_unselected_inbox_keeps_one_survey_per_conversation
+    previous = write_message(:template, nil, 'Previous survey', content_type: :input_csat)
+    ENV.delete('BRANEF_GLPI_RESOLUTION_INBOX_IDS')
+    @inbox.update!(csat_survey_enabled: true)
+    @conversation.update!(status: :resolved)
+    CsatSurveyService.new(conversation: @conversation.reload).perform
+    assert_equal [previous.id], @conversation.messages.where(content_type: :input_csat).pluck(:id)
+  end
+  def test_previous_attendance_delivery_after_reentry_does_not_capture_the_new_protocol
+    incoming('First synthetic attendance.')
+    first = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member).close(
+      configuration_id: @delivery_configuration.id, route_index: 0, subject: 'First request'
+    )
+    travel 1.second do
+      @conversation.update!(status: :open)
+      incoming('Second synthetic attendance.')
+      second = @conversation.branef_attendances.open.sole
+      JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+        JrcServiceDesk::BranefResolutionJob.perform_now(first.id)
+        assert_equal 'confirmed', first.reload.state
+        JrcServiceDesk::BranefResolution::Request.new(@conversation, @member).close(
+          configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Second request'
+        )
+        2.times { JrcServiceDesk::BranefResolutionJob.perform_now(second.id) }
+        assert_equal 'confirmed', second.reload.state, second.error_code
+        refute_equal first.remote_id, second.remote_id
+        assert_equal 2, ticket_creations.size
+        assert_includes @remote.rows.fetch("Ticket/#{first.remote_id}").fetch('name'), first.protocol
+        assert_includes @remote.rows.fetch("Ticket/#{second.remote_id}").fetch('name'), second.protocol
+      end
+    end
+  end
   private
 
   def incoming(content)

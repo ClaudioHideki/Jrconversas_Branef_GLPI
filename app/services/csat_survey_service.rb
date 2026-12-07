@@ -32,7 +32,7 @@ class CsatSurveyService
   end
 
   def csat_already_sent?
-    conversation.messages.where(content_type: :input_csat).present?
+    JrcServiceDesk::BranefAttendance.survey_messages(conversation).exists?
   end
 
   def within_messaging_window?

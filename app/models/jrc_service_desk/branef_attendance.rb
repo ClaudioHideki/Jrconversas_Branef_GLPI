@@ -33,6 +33,20 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
     "JRC-#{conversation.display_id}-#{first_message_id}"
   end
 
+  def self.survey_messages(conversation)
+    messages = conversation.messages.where(content_type: :input_csat)
+    return messages unless enabled?(conversation)
+
+    attendance = conversation.branef_attendances.order(:id).last
+    attendance ? messages.where('id > ?', attendance.first_message_id) : messages
+  end
+
+  def self.survey_attributes(conversation)
+    return {} unless enabled?(conversation)
+
+    attendance = conversation.branef_attendances.order(:id).last
+    attendance ? { branef_protocol: attendance.protocol, branef_attendance_id: attendance.id } : {}
+  end
   private
 
   def new_menu_deadline?
