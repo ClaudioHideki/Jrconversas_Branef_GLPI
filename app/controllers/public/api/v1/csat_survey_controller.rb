@@ -25,7 +25,8 @@ class Public::Api::V1::CsatSurveyController < PublicController
       unless JrcServiceDesk::BranefAttendance.enabled?(@conversation) && @attendance_survey_message_id.match?(/\A[1-9][0-9]*\z/)
         raise ActiveRecord::RecordNotFound
       end
-      @message = surveys.where("content_attributes ->> 'branef_protocol' IS NOT NULL").find(@attendance_survey_message_id)
+      @message = surveys.find(@attendance_survey_message_id)
+      raise ActiveRecord::RecordNotFound if @message.content_attributes['branef_protocol'].blank?
     else
       @message = surveys.first!
     end
