@@ -93,7 +93,8 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
 
   def tickets
     permit!(:read?)
-    result = if access.connection&.primary_source? && !access.queue_read_only?
+    live_search = ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] == access.context.account.id.to_s && request.query_parameters['search'].present?
+    result = if access.connection&.primary_source? && !access.queue_read_only? && !live_search
                ::JrcServiceDesk::Glpi::Overview.new.list(access: access, filters: request.query_parameters)
              else
                with_client { |client| ::JrcServiceDesk::Glpi::TicketQuery.new(access, request.query_parameters).page(client) }

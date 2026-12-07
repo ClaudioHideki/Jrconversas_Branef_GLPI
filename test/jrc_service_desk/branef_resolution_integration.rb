@@ -213,7 +213,7 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
   end
   def test_previous_attendance_delivery_after_reentry_does_not_capture_the_new_protocol
     incoming('First synthetic attendance.')
-    first = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member).close(
+    first = JrcServiceDesk::BranefResolution::Request.new(@conversation.reload, @member).close(
       configuration_id: @delivery_configuration.id, route_index: 0, subject: 'First request'
     )
     travel 1.second do
@@ -223,7 +223,7 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
       JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
         JrcServiceDesk::BranefResolutionJob.perform_now(first.id)
         assert_equal 'confirmed', first.reload.state
-        JrcServiceDesk::BranefResolution::Request.new(@conversation, @member).close(
+        JrcServiceDesk::BranefResolution::Request.new(@conversation.reload, @member).close(
           configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Second request'
         )
         2.times { JrcServiceDesk::BranefResolutionJob.perform_now(second.id) }
@@ -234,6 +234,27 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
         assert_includes @remote.rows.fetch("Ticket/#{second.remote_id}").fetch('name'), second.protocol
       end
     end
+  end
+  def test_branef_protocol_search_reads_live_glpi_instead_of_the_stale_projection
+    result = { items: [{ 'id' => 501, 'title' => '[JRC-1-2] Synthetic request' }], meta: { total: 1 } }
+    query = Object.new
+    query.define_singleton_method(:page) { |_client| result }
+    factory = lambda do |access, filters|
+      assert_equal @account.id, access.context.account.id
+      assert_equal 'JRC-1-2', filters['search']
+      query
+    end
+    http = ActionDispatch::Integration::Session.new(Rails.application)
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      JrcServiceDesk::Glpi::TicketQuery.stub(:new, factory) do
+        JrcServiceDesk::Glpi::Overview.stub(:new, -> { flunk 'A protocol search must not depend on the projection' }) do
+          http.get("/api/v1/accounts/#{@account.id}/jrc_service_desk/glpi/tickets", params: { search: 'JRC-1-2' },
+                   headers: { 'api_access_token' => @access_token.token }, as: :json)
+        end
+      end
+    end
+    assert_equal 200, http.response.status, http.response.body
+    assert_equal 501, JSON.parse(http.response.body).fetch('items').sole.fetch('id')
   end
   private
 
