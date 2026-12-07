@@ -26,7 +26,10 @@ class Api::V1::Accounts::TelephonyReportsController < Api::V1::Accounts::BaseCon
         created = true
       end
     end
-    TelephonyReportJob.perform_later(report.id) if created
+    if created
+      TelephonyReportJob.set(wait_until: report.expires_at).perform_later(report.id, 'expire')
+      TelephonyReportJob.perform_later(report.id)
+    end
     render json: { id: report.id, state: report.state }, status: :accepted
   rescue ArgumentError, TypeError, KeyError, ActionController::ParameterMissing
     render json: { error: 'invalid_selection' }, status: :unprocessable_entity

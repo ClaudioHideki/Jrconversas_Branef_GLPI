@@ -2,7 +2,6 @@ class TelephonyReportJob < ApplicationJob
   queue_as :low
 
   def perform(id, action = 'generate')
-    claimed = false
     report = TelephonyReport.find_by(id: id)
     return unless report
     return report.destroy! if action == 'expire' && report.expires_at <= Time.current
@@ -11,7 +10,6 @@ class TelephonyReportJob < ApplicationJob
       return unless report.state == 'queued'
 
       report.update!(state: 'running')
-      claimed = true
     end
     integration = report.account.telephony_integration
     unless report.account_user.reload.administrator? && report.account_user.custom_role_id.nil?
@@ -53,7 +51,5 @@ class TelephonyReportJob < ApplicationJob
     # Never persist raw exception messages, response bodies or credentials.
     code = e.is_a?(Hodupbx::CallHistoryService::Error) ? e.code.to_s : 'internal_error'
     report&.update!(state: 'failed', error_code: code, result: {})
-  ensure
-    self.class.set(wait_until: report.expires_at).perform_later(report.id, 'expire') if claimed && report.expires_at > Time.current
   end
 end

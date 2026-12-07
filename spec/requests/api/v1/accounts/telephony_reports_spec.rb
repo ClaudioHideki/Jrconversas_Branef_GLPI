@@ -54,6 +54,12 @@ RSpec.describe 'Tenant telephony reports', type: :request do
     expect(TelephonyReportJob).not_to have_received(:perform_later)
   end
 
+  it 'schedules snapshot expiration independently of successful generation' do
+    expect do
+      post path, headers: headers, params: selection, as: :json
+    end.to have_enqueued_job(TelephonyReportJob).with(kind_of(Integer), 'expire')
+  end
+
   it 'denies agents including direct snapshot and export requests' do
     agent = create(:user, account: account, role: :agent)
     agent_headers = agent.create_new_auth_token
