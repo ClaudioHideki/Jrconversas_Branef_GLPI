@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'intake_delivery_test_helper'
+require 'active_support/testing/time_helpers'
 
 class BranefResolutionIntegrationTest < IntakeDeliveryTest
   include ActiveSupport::Testing::TimeHelpers
