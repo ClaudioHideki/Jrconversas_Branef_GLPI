@@ -31,6 +31,13 @@ RSpec.describe 'Tenant telephony reports', type: :request do
     expect(integration.reload.history_enabled?).to be(false)
   end
 
+  it 'preserves the configuration fingerprint across a PostgreSQL JSONB round trip' do
+    fingerprint = integration.reports_fingerprint
+    expect(integration.reload.reports_fingerprint).to eq(fingerprint)
+    integration.report_extensions = integration.report_extensions.map { |row| row.to_a.reverse.to_h }
+    expect(integration.reports_fingerprint).to eq(fingerprint)
+  end
+
   it 'enqueues one query for concurrent-equivalent requests and does not use SIP credentials' do
     2.times { post path, headers: headers, params: selection, as: :json }
     expect(response).to have_http_status(:accepted)
@@ -61,7 +68,8 @@ RSpec.describe 'Tenant telephony reports', type: :request do
   it 'scopes snapshots to the authenticated account' do
     other = create(:account)
     stranger = create(:user, account: other, role: :administrator)
-    create(:telephony_integration, account: other, reports_enabled: true)
+    create(:telephony_integration, account: other, reports_enabled: true,
+                                   report_extensions: [{ 'extension' => '3001', 'name' => 'Other synthetic account' }])
     get "/api/v1/accounts/#{other.id}/telephony_reports/#{snapshot.id}", headers: stranger.create_new_auth_token
     expect(response).to have_http_status(:not_found)
   end

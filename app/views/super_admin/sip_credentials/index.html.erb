@@ -49,8 +49,9 @@
           <h3 class="mt-1 text-base font-semibold text-slate-900">Integração HoduPBX do cliente</h3>
           <p class="mt-1 text-sm text-slate-500">O token é criptografado e compartilhado apenas no backend pelos ramais desta conta.</p>
         </div>
-        <span class="rounded-full border px-3 py-1.5 text-xs font-medium <%= @telephony_integration&.configured? ? 'border-green-200 bg-green-50 text-green-700' : 'border-slate-200 bg-slate-50 text-slate-600' %>">
-          <%= @telephony_integration&.configured? ? 'Histórico ativo' : 'Não configurado' %>
+        <% integration_ready = @telephony_integration&.configured? || @telephony_integration&.reports_configured? %>
+        <span class="rounded-full border px-3 py-1.5 text-xs font-medium <%= integration_ready ? 'border-green-200 bg-green-50 text-green-700' : 'border-slate-200 bg-slate-50 text-slate-600' %>">
+          <%= integration_ready ? 'Integração configurada' : 'Não configurado' %>
         </span>
       </div>
 

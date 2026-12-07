@@ -49,12 +49,17 @@ class TelephonyIntegration < ApplicationRecord
   validate :secure_cdr_base_url
 
   def reports_fingerprint
+    extensions = report_extensions.sort_by { |row| row.fetch('extension') }.map { |row| row.sort.to_h }
     Digest::SHA256.hexdigest([account_id, cdr_base_url, cdr_api_version, tenant_type, cdr_date_format,
-                             cdr_timezone, report_extensions, cdr_token, reports_enabled].to_json)
+                             cdr_timezone, extensions, cdr_token, reports_enabled].to_json)
   end
 
   def configured?
     history_enabled? && cdr_token.present? && cdr_base_url.present? && cdr_api_version.present?
+  end
+
+  def reports_configured?
+    reports_enabled? && cdr_token.present? && report_extensions.any?
   end
 
   private
@@ -68,6 +73,7 @@ class TelephonyIntegration < ApplicationRecord
         (row['user_id'].blank? || (/\A\d+\z/.match?(row['user_id'].to_s) && account&.users&.exists?(id: row['user_id'])))
     end
     valid &&= rows.map { |row| row['extension'] }.uniq.size == rows.size
+    valid &&= !reports_enabled? || rows.any?
     errors.add(:report_extensions, 'invalid') unless valid
   end
 

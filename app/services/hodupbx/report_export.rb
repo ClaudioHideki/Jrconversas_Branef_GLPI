@@ -13,6 +13,23 @@ class Hodupbx::ReportExport
   }.freeze
   NOTICE = 'Registros por ramal; unicidade entre ramais não confirmada. Paginação/abrangência do tenant não documentadas pelo provedor. '
            'Ausência de registro não comprova ausência de ligações. Tempo até atender não equivale a espera em fila.'.freeze
+  METRICS = {
+    'total' => 'Registros por ramal', 'answered' => 'Atendidas', 'unanswered' => 'Não atendidas',
+    'inbound' => 'Recebidas', 'outbound' => 'Realizadas', 'local' => 'Internas',
+    'answer_rate' => 'Taxa geral de atendimento (%)', 'inbound_answer_rate' => 'Taxa de atendimento das recebidas (%)',
+    'talk_seconds' => 'Conversação total (s)', 'talk_count' => 'Atendidas com conversação válida',
+    'duration_seconds' => 'Duração total (s)', 'duration_count' => 'Registros com duração válida',
+    'tma_seconds' => 'TMA das atendidas (s)', 'tma_count' => 'Atendidas usadas no TMA',
+    'average_duration_seconds' => 'Duração média por registro (s)',
+    'average_answer_delay_seconds' => 'Tempo médio até atender (s)', 'answer_delay_count' => 'Atendidas com horários válidos',
+    'number_failures' => 'Destino não atribuído'
+  }.freeze
+  VALUES = {
+    'inbound' => 'Recebida', 'outbound' => 'Realizada', 'local' => 'Interna', 'unknown' => 'Não identificado',
+    'answered' => 'Atendida', 'unanswered' => 'Não atendida', 'busy' => 'Ocupado', 'cancelled' => 'Cancelada', 'failed' => 'Falha',
+    'normal' => 'Normal', 'unallocated_number' => 'Destino não atribuído', 'unclassified' => 'Não classificado',
+    'CALLER' => 'Originador', 'CALLEE' => 'Destinatário', 'complete' => 'Concluída', 'partial' => 'Parcial'
+  }.freeze
 
   def initialize(report:, view:, account_name:)
     @report = report
@@ -27,7 +44,7 @@ class Hodupbx::ReportExport
       out << [NOTICE]
       @view.coverage.each { |entry| out << ['Ramal consultado', entry['extension'], entry['state'], entry['count'], entry['error']] }
       out << COLUMNS.values
-      @view.rows.each { |row| out << COLUMNS.keys.map { |key| cell(row[key]) } }
+      @view.rows.each { |row| out << COLUMNS.keys.map { |key| cell(value(key, row[key])) } }
     end
   end
 
@@ -68,7 +85,7 @@ class Hodupbx::ReportExport
   private
 
   def sheets
-    summary = @view.summary.reject { |_key, value| value.is_a?(Hash) }.to_a
+    summary = METRICS.map { |key, label| [label, @view.summary[key]] }
     {
       'Resumo' => [['Conta', @account_name], ['Início', @report.selection['start_date']], ['Fim', @report.selection['end_date']],
                    ['Atualizado em', @report.result['fetched_at']], ['Fuso', @report.result['timezone']], ['Estado', @report.state],
@@ -79,7 +96,7 @@ class Hodupbx::ReportExport
           [entry['extension'], entry['name'], entry['department'], entry['state'] == 'failed' ? nil : metrics.fetch('total', 0),
            metrics['answered'], metrics['answer_rate'], metrics['tma_seconds']]
         end,
-      'Registros' => [COLUMNS.values] + @view.rows.map { |row| COLUMNS.keys.map { |key| row[key] } },
+      'Registros' => [COLUMNS.values] + @view.rows.map { |row| COLUMNS.keys.map { |key| value(key, row[key]) } },
       'Evolucao diaria' => timeline_sheet('by_day'), 'Por horario' => timeline_sheet('by_hour'),
       'Status e motivos' => [['Indicador', 'Valor original', 'Registros']] + %w[statuses reasons hangup_by].flat_map do |key|
         @view.summary[key].map { |name, count| [key, name, count] }
@@ -98,6 +115,10 @@ class Hodupbx::ReportExport
     return value unless value.is_a?(String)
 
     value.match?(/\A[\s\u0000-\u001f]*[=+@-]/) ? "'#{value}" : value
+  end
+
+  def value(key, raw)
+    %w[direction status termination hangup_by].include?(key) ? VALUES.fetch(raw, raw) : raw
   end
 
   def escape(value)
