@@ -1,7 +1,7 @@
 name: Branef attendance protocol validation
 on:
   push:
-    branches: [codex/branef-entry-reconcile-20261208]
+    branches: [codex/branef-entry-reconcile-20261208, codex/branef-resolver-tecnicos-20261208]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg16
         env:
-          POSTGRES_DB: branef_telephony_test
+          POSTGRES_DB: branef_glpi_test
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: isolated-telephony-test-only
         ports: ['127.0.0.1:5432:5432']
@@ -24,7 +24,7 @@ jobs:
     env:
       RAILS_ENV: test
       POSTGRES_HOST: localhost
-      POSTGRES_DATABASE: branef_telephony_test
+      POSTGRES_DATABASE: branef_glpi_test
       POSTGRES_USERNAME: postgres
       POSTGRES_PASSWORD: isolated-telephony-test-only
       REDIS_URL: redis://localhost:6379/0
@@ -50,13 +50,15 @@ jobs:
           bundler-cache: true
       - name: Disposable Rails schema
         run: |
-          test "$POSTGRES_DATABASE" = branef_telephony_test
+          test "$POSTGRES_DATABASE" = branef_glpi_test
           bundle exec rails db:schema:load
-          bundle exec rails runner 'raise "Expected disposable test database" unless Rails.env.test? && ActiveRecord::Base.connection_db_config.database == "branef_telephony_test"; migrations = ActiveRecord::MigrationContext.new(Rails.root.join("db/migrate")); migrations.migrate; raise "Pending migrations" if migrations.needs_migration?'
+          bundle exec rails runner 'raise "Expected disposable test database" unless Rails.env.test? && ActiveRecord::Base.connection_db_config.database == "branef_glpi_test"; migrations = ActiveRecord::MigrationContext.new(Rails.root.join("db/migrate")); migrations.migrate; raise "Pending migrations" if migrations.needs_migration?'
       - name: Attendance protocol and entry regression
         run: |
           bundle exec rspec spec/presenters/conversations/event_data_presenter_spec.rb spec/requests/branef_native_entry_spec.rb spec/services/jrc_service_desk/branef_resolution_source_spec.rb
           bundle exec ruby test/jrc_service_desk/branef_resolution_workflow_test.rb
           bundle exec ruby test/jrc_service_desk/branef_native_origin_test.rb
           bundle exec ruby test/jrc_service_desk/branef_native_menu_turn_test.rb
+      - name: Technician creation through the actual command service
+        run: bundle exec ruby test/jrc_service_desk/glpi_technician_creation_integration.rb
       - run: git diff --check
