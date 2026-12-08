@@ -3,7 +3,7 @@ require 'rails_helper'
 RSpec.describe JrcServiceDesk::BranefResolution::Source do
   let(:source) { described_class.allocate }
   let(:contact) { instance_double(Contact, email: nil) }
-  let(:conversation) { instance_double(Conversation, contact: contact) }
+  let(:conversation) { instance_double(Conversation, contact: contact, contact_id: 11) }
   let(:access) { instance_double(JrcServiceDesk::Glpi::Access, glpi_user_id: technician_id) }
   let(:technician_id) { 37 }
   let(:route) { { 'entity_id' => 9, 'category_id' => 70, 'reason' => 'bug' } }
