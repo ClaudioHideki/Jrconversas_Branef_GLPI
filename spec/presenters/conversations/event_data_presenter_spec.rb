@@ -46,6 +46,28 @@ RSpec.describe Conversations::EventDataPresenter do
     end
   end
 
+  describe 'Branef attendance protocol' do
+    it 'publishes the current cycle protocol after a new incoming message' do
+      with_modified_env(BRANEF_GLPI_RESOLUTION_ACCOUNT_ID: conversation.account_id.to_s,
+                        BRANEF_GLPI_RESOLUTION_INBOX_IDS: conversation.inbox_id.to_s) do
+        first = create(:message, conversation: conversation, account: conversation.account, message_type: :incoming)
+        attendance = conversation.branef_attendances.open.sole
+        expect(presenter.push_data[:branef_resolution]).to include(protocol: attendance.protocol, state: 'open')
+        attendance.update!(closed_at: Time.current, state: 'closed')
+        second = create(:message, conversation: conversation, account: conversation.account, message_type: :incoming)
+        expect(presenter.push_data[:branef_resolution]).to include(protocol: "JRC-#{conversation.display_id}-#{second.id}")
+        expect(presenter.push_data[:branef_resolution][:protocol]).not_to eq("JRC-#{conversation.display_id}-#{first.id}")
+      end
+    end
+
+    it 'does not add Branef data to another inbox' do
+      with_modified_env(BRANEF_GLPI_RESOLUTION_ACCOUNT_ID: conversation.account_id.to_s,
+                        BRANEF_GLPI_RESOLUTION_INBOX_IDS: '0') do
+        expect(presenter.push_data).not_to have_key(:branef_resolution)
+      end
+    end
+  end
+
   describe '#webhook_data' do
     it 'includes account details for webhook consumers' do
       expect(presenter.webhook_data[:account]).to eq(conversation.account.webhook_data)
