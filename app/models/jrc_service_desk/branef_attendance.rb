@@ -7,6 +7,8 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
   belongs_to :account_user, optional: true
   encrypts :transcript
 
+  after_commit :publish_protocol, if: -> { self.class.enabled?(conversation) && (saved_change_to_id? || saved_change_to_state?) }
+
   after_commit :schedule_resolution, if: -> { saved_change_to_closed_at? && state == 'queued' }
 
   after_commit :schedule_menu_deadline, if: :new_menu_deadline?
@@ -48,6 +50,10 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
     attendance ? { branef_protocol: attendance.protocol, branef_attendance_id: attendance.id } : {}
   end
   private
+
+  def publish_protocol
+    conversation.dispatch_conversation_updated_event
+  end
 
   def new_menu_deadline?
     closed_at.nil? && saved_change_to_resolution? && resolution.dig('ura_wait', 'state') == 'armed' &&

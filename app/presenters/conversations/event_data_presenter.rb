@@ -17,6 +17,7 @@ class Conversations::EventDataPresenter < SimpleDelegator
       first_reply_created_at: first_reply_created_at,
       priority: priority,
       waiting_since: waiting_since.to_i,
+      **branef_resolution_data,
       **push_timestamps
     }
   end
@@ -30,6 +31,13 @@ class Conversations::EventDataPresenter < SimpleDelegator
   end
 
   private
+
+  def branef_resolution_data
+    return {} unless JrcServiceDesk::BranefAttendance.enabled?(__getobj__)
+
+    attendance = branef_attendances.order(id: :desc).first
+    { branef_resolution_enabled: true, branef_resolution: { enabled: true, protocol: attendance&.protocol, state: attendance&.state } }
+  end
 
   def push_messages
     [messages.where(account_id: account_id).chat.last&.push_event_data].compact
