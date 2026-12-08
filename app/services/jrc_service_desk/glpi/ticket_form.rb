@@ -2,7 +2,7 @@
 
 # Reproduces GLPI 10's form policy using typed, authorized metadata, not Ticket.add defaults.
 class JrcServiceDesk::Glpi::TicketForm
-  FIELDS = %w[name content type urgency impact priority itilcategories_id _users_id_requester status
+  FIELDS = %w[name content type urgency impact priority itilcategories_id _users_id_requester _users_id_assign status
               _groups_id_assign slas_id_tto slas_id_ttr requesttypes_id].freeze
   STATUS_CAPABILITIES = { 2 => :tickets_assign, 3 => :tasks_manage, 4 => :pause, 5 => :resolve, 6 => :close }.freeze
   OPTION_FIELDS = {
@@ -72,12 +72,14 @@ class JrcServiceDesk::Glpi::TicketForm
     if input['itilcategories_id'].to_i.positive?
       category!(input['itilcategories_id'], input.fetch('type'))
     end
-    return unless input['_users_id_requester'].to_i.positive?
+    %w[_users_id_requester _users_id_assign].each do |field|
+      next unless input[field].to_i.positive?
 
-    id = JrcServiceDesk::Input.id(input['_users_id_requester'])
-    row = @client.get("User/#{id}")
-    invalid! unless row.is_a?(Hash) && row['id'].to_s == id.to_s
-    @scope.authorize!('User', row)
+      id = JrcServiceDesk::Input.id(input[field])
+      row = @client.get("User/#{id}")
+      invalid! unless row.is_a?(Hash) && row['id'].to_s == id.to_s
+      @scope.authorize!('User', row)
+    end
   end
 
   private

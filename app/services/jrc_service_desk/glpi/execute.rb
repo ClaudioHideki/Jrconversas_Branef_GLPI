@@ -137,7 +137,9 @@ class JrcServiceDesk::Glpi::Execute
     end
     payload = command.request_payload
     if command.operation == 'ticket.create'
-      raise Pundit::NotAuthorizedError if payload['_groups_id_assign'].to_i.positive? && !access.context.capability?(:tickets_assign)
+      if %w[_groups_id_assign _users_id_assign].any? { |field| payload[field].to_i.positive? } && !access.context.capability?(:tickets_assign)
+        raise Pundit::NotAuthorizedError
+      end
       if (payload.keys & %w[slas_id_tto slas_id_ttr]).any? && !access.context.capability?(:tickets_edit)
         raise Pundit::NotAuthorizedError
       end
@@ -171,7 +173,7 @@ class JrcServiceDesk::Glpi::Execute
       next unless reference_values[field].to_i.positive?
       # Contextual form metadata was validated against the Ticket entity, including
       # recursive ancestors, by the shared template policy scope.
-      if command.operation == 'ticket.create' && command.template_version && %w[itilcategories_id _users_id_requester].include?(field)
+      if command.operation == 'ticket.create' && command.template_version && %w[itilcategories_id _users_id_requester _users_id_assign].include?(field)
         next
       end
 
@@ -179,7 +181,7 @@ class JrcServiceDesk::Glpi::Execute
       verify_id!(related, reference_values[field])
       if type == 'Document'
         verify_entity!(related, command.entity_id)
-      elsif command.operation == 'ticket.create' && %w[Group SLA].include?(type)
+      elsif command.operation == 'ticket.create' && (%w[Group SLA].include?(type) || field == '_users_id_assign')
         JrcServiceDesk::Glpi::MetadataScope.new(access: access, client: client, entity_id: command.entity_id).authorize!(type, related)
         if type == 'Group' && ![1, '1', true].include?(related['is_assign'])
           raise JrcServiceDesk::Glpi::Error.new('intake_group_unavailable', 422)
@@ -345,7 +347,7 @@ class JrcServiceDesk::Glpi::Execute
 
   def authorize_source!(profile, command, descriptor, row, parent, technical_id)
     if command.operation == 'ticket.create'
-      if command.request_payload['_groups_id_assign'].to_i.positive?
+      if %w[_groups_id_assign _users_id_assign].any? { |field| command.request_payload[field].to_i.positive? }
         raise JrcServiceDesk::Glpi::Error.new('operation_not_permitted', 403) if (profile.fetch('ticket', 0).to_i & 8192).zero?
       end
       if (command.request_payload.keys & %w[slas_id_tto slas_id_ttr]).any?

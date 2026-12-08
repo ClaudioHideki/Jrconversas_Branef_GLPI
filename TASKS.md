@@ -56,3 +56,10 @@ Uma tarefa deve registrar problema, escopo, critério de aceite, evidência/arqu
 - [x] Preservar o índice original da rota e o bloqueio de categoria já vinculada; não alterar regras, SLA ou chamadas GLPI.
 - [x] Cobrir pesquisa, seleção, Enter durante busca, submissão sem categoria e o botão nativo de envio. TDD: falhas reproduzidas antes das correções; 13 testes passaram depois. Lint e diff check aprovados; revisão independente concluída.
 - [ ] CI, imagem e implantação da aplicação na Branef; a validação local não representa publicação em produção.
+
+## Resolver com tecnico vinculado - 08/12/2026
+
+- [x] Reproduzir a falha na criacao real do servico: CI 48117392620, seis erros Unsupported attributes; regressoes anteriores aprovadas.
+- [x] Corrigir contrato, formulario, usuario/entidade e direitos de atribuicao, preservando idempotencia e confirmacao remota. Ver ADR 20261208-branef-mapped-technician-create.
+- [ ] CI final, laboratorio GLPI, build e imagem aprovada; implantar somente Branef e homologar novo ciclo com atendente vinculado.
+- [ ] Categoria dos dez minutos permanece pendente da Branef; nao ativar nem inventar ID.
