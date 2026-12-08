@@ -6,7 +6,7 @@ RSpec.describe JrcServiceDesk::BranefResolution::Source do
   let(:conversation) { instance_double(Conversation, contact: contact, contact_id: 11) }
   let(:access) { instance_double(JrcServiceDesk::Glpi::Access, glpi_user_id: technician_id) }
   let(:technician_id) { 37 }
-  let(:route) { { 'entity_id' => 9, 'category_id' => 70, 'reason' => 'bug' } }
+  let(:route) { { 'entity_id' => 9, 'category_id' => 70, 'system' => 'sisvisa', 'location' => 'bahia', 'subject' => 'functionalities', 'reason' => 'bug' } }
   let(:configuration) { instance_double(JrcServiceDesk::IntakeConfiguration, catalogue: {}) }
   let(:catalogue) { instance_double(JrcServiceDesk::Intake::Catalogue, classify: {}) }
   let(:mapping) { instance_double(JrcServiceDesk::Intake::Mapping, creation_values: { 'entities_id' => 9, '_groups_id_assign' => 3 }) }
