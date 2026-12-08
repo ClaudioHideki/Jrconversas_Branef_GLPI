@@ -116,8 +116,11 @@ class JrcServiceDesk::BranefResolution::Source
     )
     mapping = JrcServiceDesk::Intake::Mapping.new(source)
     requester = requester_attributes(mapping, email)
-    { 'name' => title(@selection.fetch('subject')), 'itilcategories_id' => selected.fetch('category_id'),
+    attributes = { 'name' => title(@selection.fetch('subject')), 'itilcategories_id' => selected.fetch('category_id'),
       'type' => selected['reason'] == 'bug' ? 1 : 2, 'urgency' => 3, 'impact' => 3 }.merge(mapping.creation_values, requester, 'status' => 3)
+    technician = @access.glpi_user_id
+    attributes['_users_id_assign'] = technician if technician
+    attributes
   end
 
   def requester_attributes(mapping, email)
