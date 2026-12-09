@@ -63,3 +63,11 @@ Uma tarefa deve registrar problema, escopo, critério de aceite, evidência/arqu
 - [x] Corrigir contrato, formulario, usuario/entidade e direitos de atribuicao, preservando idempotencia e confirmacao remota. Ver ADR 20261208-branef-mapped-technician-create.
 - [ ] CI final, laboratorio GLPI, build e imagem aprovada; implantar somente Branef e homologar novo ciclo com atendente vinculado.
 - [ ] Categoria dos dez minutos permanece pendente da Branef; nao ativar nem inventar ID.
+
+## Prontidao Branef - 09/12/2026
+
+- [x] **URA-INATIVIDADE-CODIGO:** autorizacao explicita sem categoria, modelo GLPI respeitado, escopo produtivo por conta/caixa e regressao dos caminhos Broker/nativo. CI 48303054721 verde em 2c4c0fe; ver ADR 20261209.
+- [ ] **URA-INATIVIDADE-ACEITE:** validar laboratorio, imagem pelo SHA final, deploy somente Branef e um unico chamado Solucionado apos 600 segundos reais. Ativar para toda a caixa apenas depois do aceite restrito.
+- [x] **RESOLVER-TECNICO-ACEITE-20261208:** atendimento JRC-23-694 -> GLPI 7607 com tecnico vinculado, Planejado, categoria, historico e recibo de pesquisa; nao repetir criacao.
+- [ ] **META-BRANEF:** concluir autorizacao da conta oficial e troca controlada do numero atualmente no GreenChat. Inicio do SDK falhou antes de abrir janela; nenhum corte autorizado por esta tarefa.
+- [ ] **RELATORIO-PRONTIDAO-20261209:** consolidar checks atuais, limites e rota de correcao. Analise individual 7050: Regular, 77/100; HTML baixado. Consulta outubro/novembro: 2270 candidatos, lote habilitado; ainda nao equivale a analise concluida.

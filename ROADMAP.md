@@ -39,3 +39,7 @@ Candidata isolada sobre LAB2 e6bd4cc9: registro confirmado e estimado separado, 
 ### Recuperação da abertura de Salvador — 30/11/2026
 
 A candidata conserva o episódio e atribui a tentativa de recuperação ao operador autenticado. A conciliação verifica os comandos da conta e o marcador na origem. O status 3 para WhatsApp depende do campo do modelo e da capacidade de gerenciar tarefas. A solicitação 5 exige confirmação operacional e leitura do resultado no GLPI. [Decisão de recuperação](docs/adr/20261130-intake-recuperacao-handoff.md)
+
+## Incremento 09/12/2026
+
+Prontidao da Branef: concluir os gates de inatividade sem categoria, homologar lote dos dois meses e preparar conexao Meta sem interromper GreenChat. Registrar implementacao, CI, imagem, runtime e aceite fisico separadamente. Ver TASKS e ADR 20261209.

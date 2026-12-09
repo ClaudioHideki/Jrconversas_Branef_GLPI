@@ -16,3 +16,5 @@ Não marcar uma proposta como aceita sem a decisão correspondente. Preserve os 
 - [0007-nico-consumo-confirmado-limites-provedor](0007-nico-consumo-confirmado-limites-provedor.md): controle pelo provedor, teto local opcional e consumo incerto preservado.
 
 - [Recuperação de um encaminhamento rejeitado antes da abertura GLPI](20261130-intake-recuperacao-handoff.md)
+
+- [Inatividade Branef sem categoria e escopo por caixa](20261209-branef-uncategorized-inactivity.md)
