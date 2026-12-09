@@ -20,13 +20,21 @@ class JrcServiceDesk::Intake::UraInactivity
   end
 
   def self.route!(value)
-    route = JrcServiceDesk::Input.attributes(value, %w[entity_id type priority request_type_id category_id])
+    route = JrcServiceDesk::Input.attributes(value, %w[entity_id type priority request_type_id category_id allow_uncategorized])
+    if route.key?('allow_uncategorized') && ![true, false].include?(route['allow_uncategorized'])
+      raise ArgumentError
+    end
     raise ArgumentError unless route['type'] == 2 && route['priority'] == 2
 
     route['category_id'] = JrcServiceDesk::Input.id(route['category_id']) if route.key?('category_id')
 
     route.merge('entity_id' => JrcServiceDesk::Glpi::Identifiers.remote(route.fetch('entity_id')),
                 'request_type_id' => JrcServiceDesk::Input.id(route.fetch('request_type_id')))
+  end
+
+  def self.classification_ready?(configuration)
+    route = configuration.mappings.fetch('ura_inactivity_test')
+    route['category_id'].present? || route['allow_uncategorized'] == true
   end
 
   def self.admit!(authority, conversation, args)
@@ -133,7 +141,7 @@ class JrcServiceDesk::Intake::UraInactivity
 
   def deliver_with_origin
     @route = self.class.route!(@demand.intake_configuration.mappings.fetch('ura_inactivity_test'))
-    return finish_failure('ura_template_requires_classification') unless @route['category_id']
+    return finish_failure('ura_template_requires_classification') unless self.class.classification_ready?(@demand.intake_configuration)
 
     @destination = @demand.source_context.slice('connection_id', 'connection_version').merge('entity_id' => @route.fetch('entity_id'))
     create_and_solve(template_version!)
@@ -182,13 +190,13 @@ class JrcServiceDesk::Intake::UraInactivity
     )
     record_stage('solution', result)
     return finish('partial', result[:error_code]) unless result[:state] == 'succeeded'
-    return finish('partial', 'ura_solution_unconfirmed') unless solved_in_category?(source!(reference))
+    return finish('partial', 'ura_solution_unconfirmed') unless solution_confirmed?(source!(reference))
 
     confirm
   end
 
-  def solved_in_category?(ticket)
-    ticket['status'].to_i == 5 && ticket['itilcategories_id'].to_i == @route['category_id']
+  def solution_confirmed?(ticket)
+    ticket['status'].to_i == 5 && (!@route['category_id'] || ticket['itilcategories_id'].to_i == @route['category_id'])
   end
 
   def confirm
@@ -224,7 +232,7 @@ class JrcServiceDesk::Intake::UraInactivity
 
   def ticket_fields
     { 'type' => @route.fetch('type'), 'priority' => @route.fetch('priority'), 'requesttypes_id' => @route.fetch('request_type_id'),
-      'itilcategories_id' => @route.fetch('category_id') }
+      'itilcategories_id' => @route['category_id'] }.compact
   end
 
   def template_version!
@@ -233,6 +241,9 @@ class JrcServiceDesk::Intake::UraInactivity
       filters = @route.slice('entity_id', 'type', 'category_id')
       form = JrcServiceDesk::Glpi::TicketForm.new.call(access: access, client: client, filters: filters)
       omitted = %w[_groups_id_assign slas_id_tto slas_id_ttr]
+      if !@route['category_id'] && !form.fetch(:predefined).fetch('itilcategories_id', 0).to_i.positive?
+        omitted << 'itilcategories_id'
+      end
       if !form.fetch(:supported) || form.fetch(:required).intersect?(omitted)
         raise JrcServiceDesk::Glpi::Error.new('ura_template_requires_classification', 422)
       end

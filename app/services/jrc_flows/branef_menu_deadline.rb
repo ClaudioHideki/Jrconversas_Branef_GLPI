@@ -21,7 +21,7 @@ class JrcFlows::BranefMenuDeadline
     @wait = { 'run_id' => @run.id, 'episode_key' => SecureRandom.uuid, 'configuration_id' => config.id,
               'menu_id' => menu.id, 'first_message_id' => @attendance.first_message_id,
               'revision' => Conversation.where(id: @conversation.id).pick(:jrc_effect_control_revision), 'deadline' => (menu.created_at + 10.minutes).iso8601(6) }
-    @wait['origin'] = JrcServiceDesk::Intake::NativeMenuOrigin.capture(@run) if config.mappings.dig('ura_inactivity_test', 'category_id').present?
+    @wait['origin'] = JrcServiceDesk::Intake::NativeMenuOrigin.capture(@run) if JrcServiceDesk::Intake::UraInactivity.classification_ready?(config)
     write('armed')
   end
 
@@ -48,7 +48,7 @@ class JrcFlows::BranefMenuDeadline
 
     config = configuration
     return write('configuration_changed') unless config && config.id == @wait['configuration_id']
-    return write('category_pending') if config.mappings.dig('ura_inactivity_test', 'category_id').blank?
+    return write('category_pending') unless JrcServiceDesk::Intake::UraInactivity.classification_ready?(config)
 
     admit(config)
   end

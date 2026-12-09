@@ -53,6 +53,28 @@ class IntakeUraInactivityIntegrationTest
     assert @conversation.reload.pending?
   end
 
+  def test_production_scope_accepts_another_contact_only_in_the_selected_account_and_box
+    previous = ENV['BRANEF_URA_INACTIVITY_SCOPE']
+    ENV['BRANEF_URA_INACTIVITY_SCOPE'] = [@account.id, @inbox.id, @test_config.id].join('/')
+    identity = Struct.new(:account_id, :inbox_id, :contact_id)
+    same_box = identity.new(@account.id, @inbox.id, @conversation.contact_id + 1)
+    assert JrcServiceDesk::Intake::UraInactivity.enabled?(@test_config, same_box)
+    assert JrcServiceDesk::Intake::UraInactivity.selected_contact?(same_box)
+    refute JrcServiceDesk::Intake::UraInactivity.enabled?(@test_config, identity.new(@account.id + 1, @inbox.id, same_box.contact_id))
+    refute JrcServiceDesk::Intake::UraInactivity.enabled?(@test_config, identity.new(@account.id, @inbox.id + 1, same_box.contact_id))
+  ensure
+    ENV['BRANEF_URA_INACTIVITY_SCOPE'] = previous
+  end
+
+  def test_a_malformed_production_scope_does_not_fall_back_to_the_test_contact
+    previous = ENV['BRANEF_URA_INACTIVITY_SCOPE']
+    ENV['BRANEF_URA_INACTIVITY_SCOPE'] = [@account.id, @inbox.id, @test_config.id, 'unexpected'].join('/')
+    refute JrcServiceDesk::Intake::UraInactivity.enabled?(@test_config, @conversation)
+    refute JrcServiceDesk::Intake::UraInactivity.selected_contact?(@conversation)
+  ensure
+    ENV['BRANEF_URA_INACTIVITY_SCOPE'] = previous
+  end
+
   def test_uncategorized_approval_must_be_a_boolean
     route = @test_config.mappings.fetch('ura_inactivity_test').except('category_id').merge('allow_uncategorized' => 'true')
     assert_raises(ArgumentError) { JrcServiceDesk::Intake::UraInactivity.route!(route) }
@@ -83,7 +105,9 @@ class BranefNativeMenuDeadlineIntegrationTest
     original = setup_scope(revision: 2)
     config = original.dup
     config.update!(revision: 3, mappings: { 'ura_inactivity_test' => original.mappings.fetch('ura_inactivity_test').merge('allow_uncategorized' => true) })
-    ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'] = [@account.id, @inbox.id, config.id, @conversation.contact_id].join('/')
+    previous_production_scope = ENV['BRANEF_URA_INACTIVITY_SCOPE']
+    ENV['BRANEF_URA_INACTIVITY_SCOPE'] = [@account.id, @inbox.id, config.id].join('/')
+    ENV.delete('BRANEF_URA_INACTIVITY_TEST_SCOPE')
     @connection.update!(primary_source: true)
     JrcServiceDesk::UnitMembership.create!(account: @account, unit: @unit, account_user: @member, active: true)
     arm_confirmed_menu
@@ -102,5 +126,7 @@ class BranefNativeMenuDeadlineIntegrationTest
     assert_includes ticket.fetch('name'), @attendance.protocol
     assert_equal %w[ticket.create ticket.solve], JrcServiceDesk::GlpiCommand.where(account: @account).order(:id).pluck(:operation).sort
     assert @conversation.reload.resolved?
+  ensure
+    ENV['BRANEF_URA_INACTIVITY_SCOPE'] = previous_production_scope
   end
 end

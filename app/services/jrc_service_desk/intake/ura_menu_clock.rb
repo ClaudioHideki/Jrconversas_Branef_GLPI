@@ -77,7 +77,7 @@ class JrcServiceDesk::Intake::UraMenuClock
     return update('cancelled') unless unchanged? && selected_menu?
 
     config = configuration
-    return update('category_pending') unless category_configured?(config)
+    return update('category_pending') unless classification_ready?(config)
     return update('configuration_changed') if @wait['state'] == 'armed' && @wait['configuration_id'] != config.id.to_s
 
     create_demand(config)
@@ -117,9 +117,9 @@ class JrcServiceDesk::Intake::UraMenuClock
     JrcServiceDesk::IntakeConfiguration.find_by(id: @config_id, account_id: @conversation.account_id, inbox_id: @conversation.inbox_id)
   end
 
-  def category_configured?(config)
+  def classification_ready?(config)
     config && JrcServiceDesk::Intake::UraInactivity.enabled?(config, @conversation) &&
-      config.mappings.dig('ura_inactivity_test', 'category_id').present?
+      JrcServiceDesk::Intake::UraInactivity.classification_ready?(config)
   end
 
   def selected_menu?
