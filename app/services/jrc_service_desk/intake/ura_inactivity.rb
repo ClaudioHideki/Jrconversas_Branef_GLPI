@@ -8,7 +8,8 @@ class JrcServiceDesk::Intake::UraInactivity
   def self.enabled?(configuration, conversation)
     !configuration.current? && configuration.enabled? && configuration.remote_writes_enabled? &&
       configuration.account_id == conversation.account_id && configuration.inbox_id == conversation.inbox_id &&
-      configuration.mappings.key?('ura_inactivity_test') && JrcServiceDesk::Intake::UraInactivityScope.configuration_id(conversation) == configuration.id.to_s
+      configuration.mappings.key?('ura_inactivity_test') &&
+      JrcServiceDesk::Intake::UraInactivityScope.configuration_id(conversation) == configuration.id.to_s
   end
 
   def self.selected_contact?(conversation)
