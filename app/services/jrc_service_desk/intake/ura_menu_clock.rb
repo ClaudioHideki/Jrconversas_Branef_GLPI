@@ -6,7 +6,7 @@ class JrcServiceDesk::Intake::UraMenuClock
   WAIT = 'ura_wait'
 
   def self.configuration_id(conversation)
-    config_id = JrcServiceDesk::Intake::UraInactivity.scope_configuration_id(conversation)
+    config_id = JrcServiceDesk::Intake::UraInactivityScope.configuration_id(conversation)
     return unless config_id && ENV['BRANEF_URA_MENU_SHA256'].to_s.match?(/\A[a-f0-9]{64}\z/)
     return unless JrcServiceDesk::BranefAttendance.enabled?(conversation)
 

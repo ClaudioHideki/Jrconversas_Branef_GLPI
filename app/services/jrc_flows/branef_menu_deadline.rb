@@ -80,7 +80,7 @@ class JrcFlows::BranefMenuDeadline
   def configuration
     return unless JrcServiceDesk::Intake::UraInactivity.selected_contact?(@conversation)
 
-    config_id = JrcServiceDesk::Intake::UraInactivity.scope_configuration_id(@conversation)
+    config_id = JrcServiceDesk::Intake::UraInactivityScope.configuration_id(@conversation)
     JrcServiceDesk::IntakeConfiguration.find_by(id: config_id, account_id: @run.account_id, inbox_id: @conversation.inbox_id)
   end
 

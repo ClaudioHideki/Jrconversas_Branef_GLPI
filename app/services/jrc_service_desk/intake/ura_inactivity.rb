@@ -5,18 +5,14 @@ class JrcServiceDesk::Intake::UraInactivity
   DESCRIPTION = 'Atendimento do robô. O cliente ficou dez minutos sem interagir enquanto a URA aguardava uma resposta.'
   REASON = "Solucionado por inatividade. #{DESCRIPTION}".freeze
 
-  def self.scope_configuration_id(conversation)
-    JrcServiceDesk::Intake::UraInactivityScope.configuration_id(conversation)
-  end
-
   def self.enabled?(configuration, conversation)
     !configuration.current? && configuration.enabled? && configuration.remote_writes_enabled? &&
       configuration.account_id == conversation.account_id && configuration.inbox_id == conversation.inbox_id &&
-      configuration.mappings.key?('ura_inactivity_test') && scope_configuration_id(conversation) == configuration.id.to_s
+      configuration.mappings.key?('ura_inactivity_test') && JrcServiceDesk::Intake::UraInactivityScope.configuration_id(conversation) == configuration.id.to_s
   end
 
   def self.selected_contact?(conversation)
-    config_id = scope_configuration_id(conversation)
+    config_id = JrcServiceDesk::Intake::UraInactivityScope.configuration_id(conversation)
     return false unless config_id
 
     config = JrcServiceDesk::IntakeConfiguration.find_by(id: config_id, account_id: conversation.account_id, inbox_id: conversation.inbox_id)
