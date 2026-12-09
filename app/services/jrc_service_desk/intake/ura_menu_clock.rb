@@ -6,9 +6,8 @@ class JrcServiceDesk::Intake::UraMenuClock
   WAIT = 'ura_wait'
 
   def self.configuration_id(conversation)
-    account_id, inbox_id, config_id, contact_id, extra = ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'].to_s.split('/', -1)
-    return unless extra.nil? && config_id.to_s.match?(/\A[1-9]\d*\z/) && ENV['BRANEF_URA_MENU_SHA256'].to_s.match?(/\A[a-f0-9]{64}\z/)
-    return unless [conversation.account_id, conversation.inbox_id, conversation.contact_id].map(&:to_s) == [account_id, inbox_id, contact_id]
+    config_id = JrcServiceDesk::Intake::UraInactivity.scope_configuration_id(conversation)
+    return unless config_id && ENV['BRANEF_URA_MENU_SHA256'].to_s.match?(/\A[a-f0-9]{64}\z/)
     return unless JrcServiceDesk::BranefAttendance.enabled?(conversation)
 
     config_id

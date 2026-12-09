@@ -5,17 +5,28 @@ class JrcServiceDesk::Intake::UraInactivity
   DESCRIPTION = 'Atendimento do robô. O cliente ficou dez minutos sem interagir enquanto a URA aguardava uma resposta.'
   REASON = "Solucionado por inatividade. #{DESCRIPTION}".freeze
 
+  def self.scope_configuration_id(conversation)
+    production = ENV.key?('BRANEF_URA_INACTIVITY_SCOPE')
+    key = production ? 'BRANEF_URA_INACTIVITY_SCOPE' : 'BRANEF_URA_INACTIVITY_TEST_SCOPE'
+    parts = ENV[key].to_s.split('/', -1)
+    return unless parts.length == (production ? 3 : 4) && parts.all? { |part| part.match?(/\A[1-9]\d*\z/) }
+    return unless parts.first(2) == [conversation.account_id, conversation.inbox_id].map(&:to_s)
+    return unless production || parts.last == conversation.contact_id.to_s
+
+    parts.third
+  end
+
   def self.enabled?(configuration, conversation)
     !configuration.current? && configuration.enabled? && configuration.remote_writes_enabled? &&
-      configuration.mappings.key?('ura_inactivity_test') &&
-      ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'] == [conversation.account_id, conversation.inbox_id, configuration.id, conversation.contact_id].join('/')
+      configuration.account_id == conversation.account_id && configuration.inbox_id == conversation.inbox_id &&
+      configuration.mappings.key?('ura_inactivity_test') && scope_configuration_id(conversation) == configuration.id.to_s
   end
 
   def self.selected_contact?(conversation)
-    account_id, inbox_id, configuration_id, contact_id = ENV['BRANEF_URA_INACTIVITY_TEST_SCOPE'].to_s.split('/')
-    return false unless [conversation.account_id, conversation.inbox_id, conversation.contact_id].map(&:to_s) == [account_id, inbox_id, contact_id]
+    config_id = scope_configuration_id(conversation)
+    return false unless config_id
 
-    config = JrcServiceDesk::IntakeConfiguration.find_by(id: configuration_id, account_id: account_id, inbox_id: inbox_id)
+    config = JrcServiceDesk::IntakeConfiguration.find_by(id: config_id, account_id: conversation.account_id, inbox_id: conversation.inbox_id)
     config && enabled?(config, conversation)
   end
 
