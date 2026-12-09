@@ -57,15 +57,15 @@ class IntakeUraInactivityIntegrationTest
     with_production_scope([@account.id, @inbox.id, @test_config.id].join('/')) do
       assert JrcServiceDesk::Intake::UraInactivity.enabled?(@test_config, scope_identity)
       assert JrcServiceDesk::Intake::UraInactivity.selected_contact?(scope_identity)
-      refute JrcServiceDesk::Intake::UraInactivity.enabled?(@test_config, scope_identity(@account.id + 1))
-      refute JrcServiceDesk::Intake::UraInactivity.enabled?(@test_config, scope_identity(@account.id, @inbox.id + 1))
+      assert_equal false, JrcServiceDesk::Intake::UraInactivity.enabled?(@test_config, scope_identity(@account.id + 1))
+      assert_equal false, JrcServiceDesk::Intake::UraInactivity.enabled?(@test_config, scope_identity(@account.id, @inbox.id + 1))
     end
   end
 
   def test_a_malformed_production_scope_does_not_fall_back_to_the_test_contact
     with_production_scope([@account.id, @inbox.id, @test_config.id, 'unexpected'].join('/')) do
-      refute JrcServiceDesk::Intake::UraInactivity.enabled?(@test_config, @conversation)
-      refute JrcServiceDesk::Intake::UraInactivity.selected_contact?(@conversation)
+      assert_equal false, JrcServiceDesk::Intake::UraInactivity.enabled?(@test_config, @conversation)
+      assert_equal false, JrcServiceDesk::Intake::UraInactivity.selected_contact?(@conversation)
     end
   end
 

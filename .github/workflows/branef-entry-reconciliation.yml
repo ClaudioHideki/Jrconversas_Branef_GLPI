@@ -67,6 +67,7 @@ jobs:
         run: >-
           bundle exec rubocop
           app/services/jrc_service_desk/intake/ura_inactivity.rb
+          app/services/jrc_service_desk/intake/ura_inactivity_scope.rb
           app/services/jrc_service_desk/intake/ura_menu_clock.rb
           test/jrc_service_desk/intake_ura_uncategorized_integration.rb
           test/jrc_service_desk/intake_ura_uncategorized_source.rb
