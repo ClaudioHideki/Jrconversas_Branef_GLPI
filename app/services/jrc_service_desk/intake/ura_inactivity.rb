@@ -5,13 +5,19 @@ class JrcServiceDesk::Intake::UraInactivity
   DESCRIPTION = 'Atendimento do robô. O cliente ficou dez minutos sem interagir enquanto a URA aguardava uma resposta.'
   REASON = "Solucionado por inatividade. #{DESCRIPTION}".freeze
 
-  def self.scope_configuration_id(conversation)
+  def self.scope_parts
     production = ENV.key?('BRANEF_URA_INACTIVITY_SCOPE')
     key = production ? 'BRANEF_URA_INACTIVITY_SCOPE' : 'BRANEF_URA_INACTIVITY_TEST_SCOPE'
-    parts = ENV[key].to_s.split('/', -1)
-    return unless parts.length == (production ? 3 : 4) && parts.all? { |part| part.match?(/\A[1-9]\d*\z/) }
-    return unless parts.first(2) == [conversation.account_id, conversation.inbox_id].map(&:to_s)
-    return unless production || parts.last == conversation.contact_id.to_s
+    parts = ENV.fetch(key, '').split('/', -1)
+    return unless parts.length == (production ? 3 : 4)
+
+    parts if parts.all? { |part| part.match?(/\A[1-9]\d*\z/) }
+  end
+
+  def self.scope_configuration_id(conversation)
+    parts = scope_parts
+    return unless parts && parts.first(2) == [conversation.account_id, conversation.inbox_id].map(&:to_s)
+    return unless parts.length == 3 || parts.last == conversation.contact_id.to_s
 
     parts.third
   end
@@ -32,7 +38,7 @@ class JrcServiceDesk::Intake::UraInactivity
 
   def self.route!(value)
     route = JrcServiceDesk::Input.attributes(value, %w[entity_id type priority request_type_id category_id allow_uncategorized])
-    raise ArgumentError if route.key?('allow_uncategorized') && ![true, false].include?(route['allow_uncategorized'])
+    raise ArgumentError if route.key?('allow_uncategorized') && [true, false].exclude?(route['allow_uncategorized'])
     raise ArgumentError unless route['type'] == 2 && route['priority'] == 2
 
     route['category_id'] = JrcServiceDesk::Input.id(route['category_id']) if route.key?('category_id')
@@ -250,15 +256,17 @@ class JrcServiceDesk::Intake::UraInactivity
       filters = @route.slice('entity_id', 'type', 'category_id')
       form = JrcServiceDesk::Glpi::TicketForm.new.call(access: access, client: client, filters: filters)
       omitted = %w[_groups_id_assign slas_id_tto slas_id_ttr]
-      if !@route['category_id'] && !form.fetch(:predefined).fetch('itilcategories_id', 0).to_i.positive?
-        omitted << 'itilcategories_id'
-      end
+      omitted << 'itilcategories_id' if unclassified_template?(form)
       if !form.fetch(:supported) || form.fetch(:required).intersect?(omitted)
         raise JrcServiceDesk::Glpi::Error.new('ura_template_requires_classification', 422)
       end
 
       form.fetch(:version)
     end
+  end
+
+  def unclassified_template?(form)
+    !@route['category_id'] && !form.fetch(:predefined).fetch('itilcategories_id', 0).to_i.positive?
   end
 
   def access! = JrcServiceDesk::Intake::UraInactivityAccess.new(@demand, @destination).authorize!
