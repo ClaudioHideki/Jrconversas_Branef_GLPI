@@ -32,9 +32,7 @@ class JrcServiceDesk::Intake::UraInactivity
 
   def self.route!(value)
     route = JrcServiceDesk::Input.attributes(value, %w[entity_id type priority request_type_id category_id allow_uncategorized])
-    if route.key?('allow_uncategorized') && ![true, false].include?(route['allow_uncategorized'])
-      raise ArgumentError
-    end
+    raise ArgumentError if route.key?('allow_uncategorized') && ![true, false].include?(route['allow_uncategorized'])
     raise ArgumentError unless route['type'] == 2 && route['priority'] == 2
 
     route['category_id'] = JrcServiceDesk::Input.id(route['category_id']) if route.key?('category_id')

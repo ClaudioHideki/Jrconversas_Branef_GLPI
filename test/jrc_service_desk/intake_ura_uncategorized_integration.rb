@@ -104,7 +104,8 @@ class BranefNativeMenuDeadlineIntegrationTest
   def test_native_confirmed_menu_with_explicit_uncategorized_approval_creates_once
     original = setup_scope(revision: 2)
     config = original.dup
-    config.update!(revision: 3, mappings: { 'ura_inactivity_test' => original.mappings.fetch('ura_inactivity_test').merge('allow_uncategorized' => true) })
+    route = original.mappings.fetch('ura_inactivity_test').merge('allow_uncategorized' => true)
+    config.update!(revision: 3, mappings: { 'ura_inactivity_test' => route })
     previous_production_scope = ENV['BRANEF_URA_INACTIVITY_SCOPE']
     ENV['BRANEF_URA_INACTIVITY_SCOPE'] = [@account.id, @inbox.id, config.id].join('/')
     ENV.delete('BRANEF_URA_INACTIVITY_TEST_SCOPE')
