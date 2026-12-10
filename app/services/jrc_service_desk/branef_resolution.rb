@@ -173,7 +173,8 @@ module JrcServiceDesk::BranefResolution
       raise Invalid, 'category_required' unless route && route_allowed?(route, link, @access.entity_ids)
       raise Invalid, 'subject_required' if selection['subject'].blank?
 
-      selection.merge('route_index' => index)
+      selectors = route.slice(*JrcServiceDesk::Intake::Mapping::SELECTORS).merge('subject_label' => selection['subject'])
+      selection.merge('route_index' => index, 'ura_route' => { 'configuration_id' => config.id, 'selectors' => selectors })
     end
 
     def selection_attributes(params, config, demand, link)

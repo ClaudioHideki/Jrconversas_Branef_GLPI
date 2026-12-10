@@ -18,6 +18,9 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
       JrcServiceDesk::BranefResolutionJob.perform_now(first.id)
       assert_equal 'confirmed', first.reload.state, first.error_code
       assert_equal 3, @remote.rows.fetch("Ticket/#{first.remote_id}")['status']
+      draft = request.preview
+      assert_equal 0, draft[:route_index]
+      assert_equal 'Synthetic access request', draft[:subject]
       request.submit(params.merge(intent: 'plan'))
       assert_equal 1, ticket_creations.size
       incoming('Synthetic customer follow-up')
