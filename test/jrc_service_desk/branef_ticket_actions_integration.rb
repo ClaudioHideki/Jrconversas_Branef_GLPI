@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+# Keep the complete two-action journey in one example so its single ticket and protocol are asserted together.
+# rubocop:disable Metrics/AbcSize, Metrics/MethodLength
+
 require_relative 'branef_resolution_integration'
 
 class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
@@ -10,13 +13,16 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
     request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
     JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
       first = request.submit(params.merge(intent: 'plan'))
-      assert @conversation.reload.open?
+      assert @conversation.reload.snoozed?
       assert_nil first.closed_at
       JrcServiceDesk::BranefResolutionJob.perform_now(first.id)
       assert_equal 'confirmed', first.reload.state, first.error_code
       assert_equal 3, @remote.rows.fetch("Ticket/#{first.remote_id}")['status']
       request.submit(params.merge(intent: 'plan'))
       assert_equal 1, ticket_creations.size
+      incoming('Synthetic customer follow-up')
+      assert @conversation.reload.open?
+      assert_equal first.id, @conversation.branef_attendances.open.sole.id
       write_message(:outgoing, @user, 'Synthetic problem resolved')
       closed = request.submit(params.merge(intent: 'resolve', solution: 'Synthetic solution'))
       assert_equal first.id, closed.id
@@ -26,10 +32,10 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
       assert_equal first.remote_id, closed.remote_id
       assert_equal 1, ticket_creations.size
       assert_equal 5, @remote.rows.fetch("Ticket/#{closed.remote_id}")['status']
-      assert_equal 1, @remote.writes.count { |verb, type, *| verb == :post && type == 'ITILSolution' }
+      assert_equal 1, (@remote.writes.count { |verb, type, *| verb == :post && type == 'ITILSolution' })
       followups = @remote.writes.select { |verb, type, *| verb == :post && type == 'ITILFollowup' }
       assert_includes followups.last.last.fetch('content'), 'Synthetic problem resolved'
-      refute_includes followups.last.last.fetch('content'), 'Synthetic support request'
+      assert_not_includes followups.last.last.fetch('content'), 'Synthetic support request'
     end
   end
 
@@ -58,7 +64,7 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
     assert_raises(JrcServiceDesk::BranefResolution::Invalid) { request.submit(params.merge(intent: 'resolve')) }
     attendance.update!(state: 'needs_attention')
     assert_raises(JrcServiceDesk::BranefResolution::Invalid) { request.submit(params.merge(intent: 'resolve')) }
-    assert @conversation.reload.open?
+    assert @conversation.reload.snoozed?
   end
 
   def test_both_actions_require_a_category_and_unknown_intents_are_rejected
@@ -97,3 +103,4 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
     assert choice.dig(:facets, 'reason').present?
   end
 end
+# rubocop:enable Metrics/AbcSize, Metrics/MethodLength

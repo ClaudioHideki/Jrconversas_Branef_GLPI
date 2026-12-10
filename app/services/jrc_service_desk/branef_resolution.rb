@@ -35,20 +35,14 @@ module JrcServiceDesk::BranefResolution
       @conversation.with_lock('FOR NO KEY UPDATE') do
         attendance = @conversation.branef_attendances.open.first
         if @conversation.resolved?
-          return @conversation.branef_attendances.where.not(closed_at: nil).order(id: :desc).first! unless attendance
+          next @conversation.branef_attendances.where.not(closed_at: nil).order(id: :desc).first! unless attendance
 
           raise Invalid, 'conversation_changed'
         end
 
         attendance ||= start_legacy_attendance
-        raise Invalid, 'ticket_delivery_pending' if %w[queued needs_attention].include?(attendance.state)
-        config = configuration!
-        demand, link = existing(attendance)
-        selection = attendance.resolution.slice('ura_wait', 'native_menu_wait').merge(select_route(params, config, demand, link))
-        last_id = @conversation.messages.maximum(:id)
-        first_id = attendance.resolution['intent'] == 'plan' && attendance.state == 'confirmed' ? attendance.last_message_id + 1 : attendance.first_message_id
-        attendance.assign_attributes(closed_at: Time.current, last_message_id: last_id, account_user: @member,
-                                     resolution: selection, transcript: history(first_id, last_id), state: 'queued')
+        delivery_ready!(attendance)
+        stage_attendance(attendance, params, closing: true)
         @conversation.resolve_branef_attendance!(attendance)
         attendance
       end
@@ -63,19 +57,42 @@ module JrcServiceDesk::BranefResolution
         raise Invalid, 'conversation_changed' if @conversation.resolved?
 
         attendance = @conversation.branef_attendances.open.first || start_legacy_attendance
-        return attendance if attendance.resolution['intent'] == 'plan' && %w[queued confirmed needs_attention].include?(attendance.state)
-        raise Invalid, 'ticket_delivery_pending' if %w[queued needs_attention].include?(attendance.state)
+        next attendance if planned_receipt?(attendance)
 
-        demand, link = existing(attendance)
-        last_id = @conversation.messages.maximum(:id)
-        selection = attendance.resolution.slice('ura_wait', 'native_menu_wait').merge(select_route(params, configuration!, demand, link))
-        attendance.update!(last_message_id: last_id, account_user: @member, resolution: selection,
-                           transcript: history(attendance.first_message_id, last_id), state: 'queued')
+        delivery_ready!(attendance)
+        stage_attendance(attendance, params, closing: false)
+        attendance.save!
+        @conversation.update!(status: :snoozed, snoozed_until: nil)
         attendance
       end
     end
 
     private
+
+    def delivery_ready!(attendance)
+      raise Invalid, 'ticket_delivery_pending' if %w[queued needs_attention].include?(attendance.state)
+    end
+
+    def planned_receipt?(attendance)
+      attendance.resolution['intent'] == 'plan' && %w[queued confirmed needs_attention].include?(attendance.state)
+    end
+
+    def stage_attendance(attendance, params, closing:)
+      first_id = if closing && attendance.resolution['intent'] == 'plan' && attendance.state == 'confirmed'
+                   attendance.last_message_id + 1
+                 else
+                   attendance.first_message_id
+                 end
+      last_id = @conversation.messages.maximum(:id)
+      attendance.assign_attributes(last_message_id: last_id, account_user: @member, state: 'queued',
+                                   resolution: resolution_selection(attendance, params), transcript: history(first_id, last_id))
+      attendance.closed_at = Time.current if closing
+    end
+
+    def resolution_selection(attendance, params)
+      demand, link = existing(attendance)
+      attendance.resolution.slice('ura_wait', 'native_menu_wait').merge(select_route(params, configuration!, demand, link))
+    end
 
     def configuration!
       @configuration ||= JrcServiceDesk::IntakeConfiguration.find_by(account_id: @conversation.account_id, inbox_id: @conversation.inbox_id,
@@ -142,22 +159,13 @@ module JrcServiceDesk::BranefResolution
     end
 
     def route_facets(config, route)
-      system = config.catalogue.fetch('systems').find { |row| row['code'] == route['system'] }
-      reason = system.fetch('reasons').find { |row| row['code'] == route['reason'] }
-      subject = reason.fetch('subjects').find { |row| row['code'] == route['subject'] }
-      location = system.fetch('locations').find { |row| row['code'] == route['location'] }
-      profile = system.fetch('profiles').find { |row| row['code'] == route['profile'] }
-      { 'system' => system.fetch('label'), 'location' => location.fetch('label'), 'profile' => profile&.fetch('label'),
-        'reason' => reason.fetch('label'), 'subject' => subject.fetch('label'), 'severity' => route['severity'] }
+      JrcServiceDesk::BranefResolution::CategoryChoices.new(config).facets(route)
     end
 
     def select_route(params, config, demand, link)
       raise Invalid, 'configuration_changed' unless params[:configuration_id].to_s == config.id.to_s
 
-      selection = { 'configuration_id' => config.id, 'connection_id' => @access.connection.id,
-                    'connection_version' => @access.connection.lock_version, 'subject' => params[:subject].to_s.squish.first(200),
-                    'solution' => params[:solution].to_s.strip.first(2_000).presence, 'demand_id' => demand&.id,
-                    'reference_id' => link&.id, 'intent' => params[:intent] }.compact
+      selection = selection_attributes(params, config, demand, link)
       return selection if demand && !demand.source_context['ura_inactivity']
 
       index = Integer(params[:route_index].to_s, 10, exception: false)
@@ -166,6 +174,13 @@ module JrcServiceDesk::BranefResolution
       raise Invalid, 'subject_required' if selection['subject'].blank?
 
       selection.merge('route_index' => index)
+    end
+
+    def selection_attributes(params, config, demand, link)
+      { 'configuration_id' => config.id, 'connection_id' => @access.connection.id,
+                    'connection_version' => @access.connection.lock_version, 'subject' => params[:subject].to_s.squish.first(200),
+                    'solution' => params[:solution].to_s.strip.first(2_000).presence, 'demand_id' => demand&.id,
+                    'reference_id' => link&.id, 'intent' => params[:intent] }.compact
     end
 
     def history(first_id, last_id)

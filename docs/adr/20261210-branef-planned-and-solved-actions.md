@@ -6,7 +6,7 @@ Data: 10/12/2026. Escopo: somente contas/caixas selecionadas pela extensão Bran
 
 O pedido de 10/12 substitui a regra anterior de manter todos os encerramentos humanos como Planejado. Não reinterpretar nem reprocessar recibos de atendimentos anteriores.
 
-- **Abrir chamado** registra ou reaproveita um chamado Planejado (3), com categoria, protocolo no título, assunto, técnico e histórico. A conversa continua aberta. Repetir o clique não cria outro chamado.
+- **Abrir chamado** registra ou reaproveita um chamado Planejado (3), com categoria, protocolo no título, assunto, técnico e histórico. Conforme esclarecimento do usuário, a conversa fica aguardando retorno: estado nativo `snoozed`, sem prazo automático, conservando atendente, time e protocolo. A mensagem seguinte do cliente reabre esse mesmo atendimento. Repetir o pedido não cria outro chamado.
 - **Resolver** encerra a conversa e registra solução no GLPI, confirmando Solucionado (5) por leitura na origem. Se o chamado já foi aberto nesse atendimento, atualizar o mesmo ID; acrescentar apenas o histórico posterior à abertura.
 - As duas ações preservam categoria e escopo autorizados, filas/grupos, prioridade e SLA da matriz. Não corrigem regras GLPI que sobrepõem SLAs de outro sistema.
 - Entrega pendente ou incerta bloqueia uma mudança de intenção até conciliação. Nunca converter uma falha de leitura em nova criação.
@@ -27,3 +27,5 @@ A ativação exige correlacionar a pesquisa ao atendimento/protocolo, validar de
 ## Evidências e liberação
 
 Base: `65ea36a5f5827d0f010f6c67edf04ce0d8a33530`, imagem publicada em 09/12, implantação não confirmada nesta tarefa. Checkout isolado; Broker e outros clientes preservados. Os testes dirigidos reproduziram ausência de `submit`, metadados das categorias e do botão de abertura antes da implementação. Registrar o CI do SHA final separadamente de imagem, implantação e teste físico.
+
+A primeira inspeção integral de lint do Resolver revelou dívida anterior em métodos não alterados. O gate original de inatividade permanece integral. Os arquivos legados passam adicionalmente por comparação contra o SHA publicado acima: nenhuma quantidade de achados nem complexidade pode aumentar; arquivos novos partem de zero. O comparador é testado e a referência fica fixa. Testes lineares de integração têm exceção explícita somente para tamanho e ABC do cenário completo.

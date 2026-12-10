@@ -43,6 +43,16 @@ const branefRoute = ref('');
 const branefSubject = ref('');
 const branefSolution = ref('');
 const branefIntent = ref('resolve');
+const branefTitle = computed(() =>
+  branefIntent.value === 'plan'
+    ? t('CONVERSATION.BRANEF_RESOLUTION.TITLE_PLAN')
+    : t('CONVERSATION.BRANEF_RESOLUTION.TITLE_SOLVE')
+);
+const branefActionLabel = computed(() =>
+  branefIntent.value === 'plan'
+    ? t('CONVERSATION.BRANEF_RESOLUTION.OPEN_TICKET')
+    : t('CONVERSATION.HEADER.RESOLVE_ACTION')
+);
 
 const [showActionsDropdown, toggleDropdown] = useToggle();
 const closeDropdown = () => toggleDropdown(false);
@@ -207,15 +217,11 @@ const submitBranefResolution = async draft => {
     });
     branefDialog.value?.close();
     branefDraft.value = null;
+    const args = { protocol: data.protocol };
     useAlert(
-      t(
-        branefIntent.value === 'plan'
-          ? 'CONVERSATION.BRANEF_RESOLUTION.OPEN_REGISTERED'
-          : 'CONVERSATION.BRANEF_RESOLUTION.REGISTERED',
-        {
-          protocol: data.protocol,
-        }
-      )
+      branefIntent.value === 'plan'
+        ? t('CONVERSATION.BRANEF_RESOLUTION.OPEN_REGISTERED', args)
+        : t('CONVERSATION.BRANEF_RESOLUTION.REGISTERED', args)
     );
   } catch {
     useAlert(t('CONVERSATION.BRANEF_RESOLUTION.ERROR'));
@@ -362,6 +368,12 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         · {{ t('CONVERSATION.BRANEF_RESOLUTION.PENDING_REVIEW') }}
       </template>
     </span>
+    <span
+      v-if="isSnoozed && selectionInAccount && resolutionEnabled"
+      class="me-2 rounded-md bg-n-amber-3 px-2 py-1 text-xs font-medium text-n-amber-12"
+    >
+      {{ t('CONVERSATION.BRANEF_RESOLUTION.WAITING') }}
+    </span>
     <ButtonGroup
       class="flex-shrink-0 rounded-lg shadow outline-1 outline"
       :class="!showOpenButton ? 'outline-n-container' : 'outline-transparent'"
@@ -468,13 +480,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         @submit.prevent="submitBranefResolution(branefDraft)"
       >
         <h2 id="branef-resolution-title" class="text-lg font-semibold">
-          {{
-            t(
-              branefIntent === 'plan'
-                ? 'CONVERSATION.BRANEF_RESOLUTION.TITLE_PLAN'
-                : 'CONVERSATION.BRANEF_RESOLUTION.TITLE_SOLVE'
-            )
-          }}
+          {{ branefTitle }}
         </h2>
         <p v-if="branefDraft.protocol" class="font-medium">
           {{ branefDraft.protocol }}
@@ -512,13 +518,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
           />
           <Button
             type="submit"
-            :label="
-              t(
-                branefIntent === 'plan'
-                  ? 'CONVERSATION.BRANEF_RESOLUTION.OPEN_TICKET'
-                  : 'CONVERSATION.HEADER.RESOLVE_ACTION'
-              )
-            "
+            :label="branefActionLabel"
             :disabled="
               (!branefDraft.linked && branefRoute === '') ||
               !branefSubject ||

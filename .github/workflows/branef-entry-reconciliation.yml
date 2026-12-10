@@ -36,6 +36,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Native test dependencies over HTTPS
         run: |
           for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources /etc/apt/apt-mirrors*.txt; do
@@ -77,10 +78,16 @@ jobs:
           test/jrc_service_desk/intake_ura_uncategorized_source.rb
           test/jrc_service_desk/intake_ura_uncategorized_clock_cases.rb
           test/jrc_service_desk/intake_ura_uncategorized_native_cases.rb
-          app/services/jrc_service_desk/branef_resolution.rb
-          app/services/jrc_service_desk/branef_resolution/source.rb
-          app/models/jrc_service_desk/branef_attendance.rb
-          test/jrc_service_desk/branef_ticket_actions_integration.rb
+      - name: Reject new lint debt in the legacy Resolver against its published source
+        run: |
+          python3 script/test_branef_lint_delta.py
+          python3 script/branef_lint_delta.py 65ea36a5f5827d0f010f6c67edf04ce0d8a33530 \
+            app/services/jrc_service_desk/branef_resolution.rb \
+            app/services/jrc_service_desk/branef_resolution/source.rb \
+            app/models/jrc_service_desk/branef_attendance.rb \
+            app/services/jrc_service_desk/branef_resolution/category_choices.rb \
+            test/jrc_service_desk/branef_ticket_actions_integration.rb \
+            app/controllers/api/v1/accounts/conversations_controller.rb
       - run: git diff --check
   ticket-actions-ui:
     runs-on: ubuntu-24.04

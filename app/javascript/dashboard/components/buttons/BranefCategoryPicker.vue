@@ -12,6 +12,14 @@ const props = defineProps({
 });
 const emit = defineEmits(['update:modelValue']);
 const { t } = useI18n();
+const filterLabels = computed(() => ({
+  system: t('CONVERSATION.BRANEF_RESOLUTION.FILTER_SYSTEM'),
+  location: t('CONVERSATION.BRANEF_RESOLUTION.FILTER_LOCATION'),
+  profile: t('CONVERSATION.BRANEF_RESOLUTION.FILTER_PROFILE'),
+  reason: t('CONVERSATION.BRANEF_RESOLUTION.FILTER_REASON'),
+  subject: t('CONVERSATION.BRANEF_RESOLUTION.FILTER_SUBJECT'),
+  severity: t('CONVERSATION.BRANEF_RESOLUTION.FILTER_SEVERITY'),
+}));
 const fields = [
   'system',
   'location',
@@ -107,9 +115,7 @@ watch(
         :key="facet.key"
         class="flex flex-col gap-1 text-sm"
       >
-        {{
-          t(`CONVERSATION.BRANEF_RESOLUTION.FILTER_${facet.key.toUpperCase()}`)
-        }}
+        {{ filterLabels[facet.key] }}
         <select
           :data-testid="`category-${facet.key}`"
           :value="filters[facet.key] || ''"
