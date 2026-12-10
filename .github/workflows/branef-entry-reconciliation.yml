@@ -66,6 +66,12 @@ jobs:
           test "$POSTGRES_DATABASE" = branef_glpi_test
           bundle exec rails db:schema:load
           bundle exec rails runner 'raise "Expected disposable test database" unless Rails.env.test? && ActiveRecord::Base.connection_db_config.database == "branef_glpi_test"; migrations = ActiveRecord::MigrationContext.new(Rails.root.join("db/migrate")); migrations.migrate; raise "Pending migrations" if migrations.needs_migration?'
+      - name: New recovery and in-chat CSAT code has no lint debt
+        run: >-
+          bundle exec rubocop app/services/csat_surveys/chat_reply.rb app/jobs/csat_surveys/chat_sync_job.rb
+          app/services/jrc_service_desk/branef_resolution/permission.rb
+          app/services/jrc_service_desk/branef_resolution/recovery.rb
+          app/services/jrc_service_desk/branef_resolution/survey_sync.rb
       - name: Attendance protocol and entry regression
         run: |
           bundle exec rspec spec/presenters/conversations/event_data_presenter_spec.rb spec/requests/branef_native_entry_spec.rb spec/services/jrc_service_desk/branef_resolution_source_spec.rb
