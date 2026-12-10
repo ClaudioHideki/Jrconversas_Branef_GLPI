@@ -78,6 +78,8 @@ jobs:
         run: bundle exec ruby test/jrc_service_desk/branef_ticket_actions_integration.rb
       - name: Recover only a forbidden request that never attempted a GLPI command
         run: bundle exec ruby test/jrc_service_desk/branef_recovery_integration.rb
+      - name: In-chat rating preserves the closed attendance and native CSAT
+        run: bundle exec ruby test/jrc_service_desk/branef_chat_csat_integration.rb
       - name: Uncategorized inactivity through both real deadline paths
         run: bundle exec ruby test/jrc_service_desk/intake_ura_uncategorized_integration.rb
       - name: Inactivity lint before image publication
