@@ -59,7 +59,7 @@ it('opens a planned ticket without asking the generic conversation closer', asyn
   const wrapper = shallowMount(ResolveAction);
   await wrapper.vm.$.setupState.onCmdOpenBranefTicket();
   ConversationApi.branefResolution.mockResolvedValueOnce({
-    data: { current_status: 'open' },
+    data: { current_status: 'snoozed' },
   });
   await wrapper.get('form').trigger('submit');
   expect(ConversationApi.branefResolution).toHaveBeenLastCalledWith(
@@ -67,6 +67,17 @@ it('opens a planned ticket without asking the generic conversation closer', asyn
     expect.objectContaining({ intent: 'plan', route_index: 1 })
   );
   expect(dispatch).not.toHaveBeenCalledWith('toggleStatus', expect.anything());
+});
+
+it('shows the waiting state without offering another ticket while the conversation is snoozed', () => {
+  chat.value.status = 'snoozed';
+  const wrapper = shallowMount(ResolveAction);
+  expect(wrapper.text()).toContain('Aguardando retorno');
+  expect(
+    wrapper
+      .findAllComponents({ name: 'Button' })
+      .some(button => button.props('label') === 'Abrir chamado')
+  ).toBe(false);
 });
 
 it.each([

@@ -6,7 +6,7 @@
 require_relative 'branef_resolution_integration'
 
 class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
-  def test_open_ticket_keeps_chat_open_and_resolver_solves_the_same_ticket
+  def test_open_ticket_keeps_attendance_waiting_and_resolver_solves_the_same_ticket
     incoming('Synthetic support request')
     @conversation.update!(status: :open, assignee: @user)
     params = { configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Synthetic access request' }
@@ -35,7 +35,7 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
       assert_equal 1, (@remote.writes.count { |verb, type, *| verb == :post && type == 'ITILSolution' })
       followups = @remote.writes.select { |verb, type, *| verb == :post && type == 'ITILFollowup' }
       assert_includes followups.last.last.fetch('content'), 'Synthetic problem resolved'
-      assert_not_includes followups.last.last.fetch('content'), 'Synthetic support request'
+      assert_equal false, followups.last.last.fetch('content').include?('Synthetic support request')
     end
   end
 
