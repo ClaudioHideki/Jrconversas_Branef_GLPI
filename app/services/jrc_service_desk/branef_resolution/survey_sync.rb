@@ -44,8 +44,10 @@ class JrcServiceDesk::BranefResolution::SurveySync
   end
 
   def prior_receipt(access)
-    JrcServiceDesk::GlpiCommand.find_by(account_id: @conversation.account_id, glpi_connection: access.connection,
-      account_user: @attendance.account_user, idempotency_key: key)&.receipt
+    JrcServiceDesk::GlpiCommand.find_by(
+      account_id: @conversation.account_id, glpi_connection: access.connection,
+      account_user: @attendance.account_user, idempotency_key: key
+    )&.receipt
   end
 
   def deliver(access, reference)
@@ -53,8 +55,10 @@ class JrcServiceDesk::BranefResolution::SurveySync
       reference.authorize!(access: access, client: client, operational: true)
     end
     content = "[#{@attendance.protocol}] Pesquisa de satisfação respondida pelo cliente no WhatsApp: #{@response.rating}/5."
-    JrcServiceDesk::Glpi::AutomationCommand.new(authorizer: -> { authorize! }).call(user_context: @identity, reference: reference.values,
+    JrcServiceDesk::Glpi::AutomationCommand.new(authorizer: -> { authorize! }).call(
+      user_context: @identity, reference: reference.values,
       operation: 'followup.create', attributes: { 'content' => content, 'is_private' => 0 }, idempotency_key: key,
-      expected_version: ticket.fetch('date_mod'))
+      expected_version: ticket.fetch('date_mod')
+    )
   end
 end

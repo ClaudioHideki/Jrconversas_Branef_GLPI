@@ -12,8 +12,8 @@ class CsatSurveys::ChatSyncJob < ApplicationJob
     return unless CsatSurveys::ChatReply.invitation?(invitation)
 
     attendance = invitation.conversation.branef_attendances.find(invitation.content_attributes.fetch('branef_attendance_id'))
-    raise Pundit::NotAuthorizedError unless attendance.protocol == invitation.content_attributes['branef_protocol'] &&
-                                           attendance.conversation.account_id == response.account_id
+    valid = attendance.protocol == invitation.content_attributes['branef_protocol'] && attendance.conversation.account_id == response.account_id
+    raise Pundit::NotAuthorizedError unless valid
     raise DeliveryPending unless attendance.state == 'confirmed' && attendance.closed_at && attendance.remote_id
 
     JrcServiceDesk::BranefResolution::SurveySync.new(attendance, response).call

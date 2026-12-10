@@ -46,4 +46,6 @@ Prontidao da Branef: concluir os gates de inatividade sem categoria, homologar l
 
 ## Incremento 10/12/2026
 
+Recuperar somente a abertura sem tentativa, validar a unidade antes de alterar a conversa e registrar CSAT no atendimento encerrado. A ativacao do temporizador seleciona nova revisao sem categoria e digest do menu atual. Ver ADR 20261210 de recuperacao e pesquisa; implantacao e aceite sao gates independentes.
+
 Separar abertura planejada de resolução solucionada, simplificar categorias e preparar pesquisa no chat sem confundir nota com reentrada. A decisão de status substitui a regra humana anterior para novos atendimentos, preservando os recibos existentes. Ver ADR 20261210 e TASKS.

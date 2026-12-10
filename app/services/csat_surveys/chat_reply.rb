@@ -51,9 +51,8 @@ class CsatSurveys::ChatReply
       invitation = current_invitation
       next unless invitation && invitation.csat_survey_response.nil?
 
-      invitation.update!(content_attributes: invitation.content_attributes.merge('submitted_values' => {
-        'csat_survey_response' => { 'rating' => @message.content.strip.to_i }
-      }))
+      answer = { 'csat_survey_response' => { 'rating' => @message.content.strip.to_i } }
+      invitation.update!(content_attributes: invitation.content_attributes.merge('submitted_values' => answer))
       CsatSurveys::ResponseBuilder.new(message: invitation).perform
       @message.content_attributes = @message.content_attributes.merge('branef_csat_reply_to' => invitation.id)
     end
@@ -62,10 +61,9 @@ class CsatSurveys::ChatReply
   private
 
   def eligible_message?
-    attributes = @message.content_attributes
     self.class.selected?(@conversation) && @message.incoming? && !@message.private? && @message.text? &&
       @message.sender == @conversation.contact && /\A[1-5]\z/.match?(@message.content.to_s.strip) &&
-      !attributes['jrc_broker_historical'] && !attributes['jrc_broker_message_origin']
+      !@message.content_attributes.values_at('jrc_broker_historical', 'jrc_broker_message_origin').any?
   end
 
   def current_invitation
@@ -73,13 +71,16 @@ class CsatSurveys::ChatReply
     return unless attendance
 
     invitation = @conversation.messages.where(content_type: :input_csat).reorder(id: :desc).lock.first
-    return unless invitation && self.class.invitation?(invitation) &&
-                  invitation.content_attributes['branef_protocol'] == attendance.protocol &&
-                  invitation.content_attributes['branef_attendance_id'].to_s == attendance.id.to_s
+    return unless matches_attendance?(invitation, attendance)
 
     expires = Time.iso8601(invitation.content_attributes.fetch('branef_csat_expires_at'))
     invitation if Time.current <= expires
   rescue ArgumentError, KeyError
     nil
+  end
+
+  def matches_attendance?(invitation, attendance)
+    invitation && self.class.invitation?(invitation) && invitation.content_attributes['branef_protocol'] == attendance.protocol &&
+      invitation.content_attributes['branef_attendance_id'].to_s == attendance.id.to_s
   end
 end
