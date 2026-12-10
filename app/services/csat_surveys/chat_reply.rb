@@ -63,7 +63,7 @@ class CsatSurveys::ChatReply
   def eligible_message?
     self.class.selected?(@conversation) && @message.incoming? && !@message.private? && @message.text? &&
       @message.sender == @conversation.contact && /\A[1-5]\z/.match?(@message.content.to_s.strip) &&
-      !@message.content_attributes.values_at('jrc_broker_historical', 'jrc_broker_message_origin').any?
+      @message.content_attributes.values_at('jrc_broker_historical', 'jrc_broker_message_origin').none?
   end
 
   def current_invitation
