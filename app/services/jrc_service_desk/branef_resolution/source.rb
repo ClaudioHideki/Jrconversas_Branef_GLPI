@@ -50,7 +50,14 @@ class JrcServiceDesk::BranefResolution::Source
   end
 
   def synchronize_survey!(response)
-    ticket = existing_ticket
+    link = JrcServiceDesk::GlpiReferenceLink.where(account_id: @conversation.account_id, conversation_id: @conversation.id)
+                                           .joins(:glpi_reference).find_by(JrcServiceDesk::GlpiReference.table_name => {
+                                             glpi_connection_id: @access.connection.id, itemtype: 'Ticket', remote_id: @attendance.remote_id
+                                           })
+    raise Pundit::NotAuthorizedError unless link
+
+    reference(link.glpi_reference.remote_id, link.glpi_reference.entity_id)
+    ticket = read_ticket
     valid = ticket && ticket.fetch('id').to_s == @attendance.remote_id.to_s && response.conversation_id == @conversation.id &&
             response.message.content_attributes['branef_protocol'] == @attendance.protocol
     raise Pundit::NotAuthorizedError unless valid
