@@ -59,4 +59,39 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
     assert_includes invitation.webhook_content, '/survey/responses/'
     assert_empty CsatSurveys::ChatReply.invitation_attributes(@conversation)
   end
+
+  def test_an_expired_invitation_does_not_take_a_new_message_as_a_score
+    incoming('Synthetic expired attendance')
+    @conversation.update!(status: :open)
+    JrcServiceDesk::BranefResolution::Request.new(@conversation, @member).submit(
+      configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Synthetic expired', intent: 'resolve'
+    )
+    invitation = write_message(:template, nil, 'Synthetic expired survey', content_type: :input_csat,
+      content_attributes: JrcServiceDesk::BranefAttendance.survey_attributes(@conversation).merge(
+        'branef_csat_chat' => true, 'branef_csat_expires_at' => 1.second.ago.iso8601))
+    reply = incoming('4')
+    refute CsatSurveys::ChatReply.captured?(reply)
+    assert_nil invitation.csat_survey_response
+    assert_equal reply.id, @conversation.branef_attendances.open.sole.first_message_id
+  end
+
+  def test_the_native_score_is_appended_once_to_the_same_glpi_ticket
+    incoming('Synthetic scored attendance')
+    @conversation.update!(status: :open, assignee: @user)
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      attendance = close_and_deliver(route_index: 0, subject: 'Synthetic scored request')
+      invitation = write_message(:template, nil, 'Synthetic survey', content_type: :input_csat,
+        content_attributes: JrcServiceDesk::BranefAttendance.survey_attributes(@conversation)
+                              .merge(CsatSurveys::ChatReply.invitation_attributes(@conversation)))
+      incoming('5')
+      response = CsatSurveyResponse.find_by!(message: invitation)
+      2.times { CsatSurveys::ChatSyncJob.perform_now(response.id) }
+      followups = @remote.writes.select { |verb, type, *| verb == :post && type == 'ITILFollowup' }
+      assert_equal 1, ticket_creations.size
+      assert_equal 1, followups.size
+      assert_includes followups.last.last.fetch('content'), attendance.protocol
+      assert_includes followups.last.last.fetch('content'), '5/5'
+      assert_equal 5, @remote.rows.fetch("Ticket/#{attendance.remote_id}")['status']
+    end
+  end
 end
