@@ -1,0 +1,115 @@
+<script setup>
+import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import ComboBox from 'dashboard/components-next/combobox/ComboBox.vue';
+
+const props = defineProps({
+  routes: { type: Array, required: true },
+  modelValue: { type: [Number, String], default: '' },
+  disabled: { type: Boolean, default: false },
+});
+const emit = defineEmits(['update:modelValue']);
+const { t } = useI18n();
+const fields = [
+  'system',
+  'location',
+  'profile',
+  'reason',
+  'subject',
+  'severity',
+];
+const filters = ref({});
+const matches = (route, keys = fields) =>
+  keys.every(
+    key => !filters.value[key] || route.selectors?.[key] === filters.value[key]
+  );
+const visibleRoutes = computed(() =>
+  props.routes.filter(route => matches(route))
+);
+const options = computed(() =>
+  visibleRoutes.value.map(route => ({ value: route.index, label: route.label }))
+);
+const facets = computed(() =>
+  fields
+    .map((key, index) => {
+      const values = new Map();
+      props.routes
+        .filter(route => matches(route, fields.slice(0, index)))
+        .forEach(route => {
+          const code = route.selectors?.[key];
+          if (code) values.set(code, route.facets?.[key] || code);
+        });
+      return {
+        key,
+        values: [...values].map(([value, label]) => ({ value, label })),
+      };
+    })
+    .filter(facet => facet.values.length)
+);
+const changeFilter = (key, value) => {
+  const index = fields.indexOf(key);
+  filters.value = {
+    ...Object.fromEntries(
+      fields.slice(0, index).map(field => [field, filters.value[field]])
+    ),
+    [key]: value,
+  };
+  if (!visibleRoutes.value.some(route => route.index === props.modelValue))
+    emit('update:modelValue', '');
+};
+watch(
+  () => props.modelValue,
+  value => {
+    const selected = props.routes.find(route => route.index === value);
+    if (selected?.selectors) filters.value = { ...selected.selectors };
+  },
+  { immediate: true }
+);
+</script>
+
+<template>
+  <div class="flex flex-col gap-3">
+    <div
+      v-if="facets.length && !disabled"
+      class="grid grid-cols-1 gap-3 sm:grid-cols-2"
+    >
+      <label
+        v-for="facet in facets"
+        :key="facet.key"
+        class="flex flex-col gap-1 text-sm"
+      >
+        {{
+          t(`CONVERSATION.BRANEF_RESOLUTION.FILTER_${facet.key.toUpperCase()}`)
+        }}
+        <select
+          :data-testid="`category-${facet.key}`"
+          :value="filters[facet.key] || ''"
+          class="mb-0 rounded-lg border border-n-strong bg-n-solid-1 px-3 py-2 text-n-slate-12"
+          @change="changeFilter(facet.key, $event.target.value)"
+        >
+          <option value="">
+            {{ t('CONVERSATION.BRANEF_RESOLUTION.ALL_OPTIONS') }}
+          </option>
+          <option
+            v-for="option in facet.values"
+            :key="option.value"
+            :value="option.value"
+          >
+            {{ option.label }}
+          </option>
+        </select>
+      </label>
+    </div>
+    <ComboBox
+      :model-value="modelValue"
+      :options="options"
+      :disabled="disabled"
+      :placeholder="t('CONVERSATION.BRANEF_RESOLUTION.SELECT')"
+      :search-placeholder="t('CONVERSATION.BRANEF_RESOLUTION.SEARCH_CATEGORY')"
+      @update:model-value="emit('update:modelValue', $event)"
+      @keydown.enter="
+        $event.target.type === 'search' && $event.preventDefault()
+      "
+    />
+  </div>
+</template>

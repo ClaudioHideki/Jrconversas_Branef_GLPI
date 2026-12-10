@@ -75,4 +75,23 @@ jobs:
           test/jrc_service_desk/intake_ura_uncategorized_source.rb
           test/jrc_service_desk/intake_ura_uncategorized_clock_cases.rb
           test/jrc_service_desk/intake_ura_uncategorized_native_cases.rb
+          app/services/jrc_service_desk/branef_resolution.rb
+          app/services/jrc_service_desk/branef_resolution/source.rb
+          app/models/jrc_service_desk/branef_attendance.rb
+          test/jrc_service_desk/branef_ticket_actions_integration.rb
       - run: git diff --check
+  ticket-actions-ui:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.13.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.2.0'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run app/javascript/dashboard/components/buttons/ResolveAction.spec.js app/javascript/dashboard/components/buttons/BranefCategoryPicker.spec.js --maxWorkers=2 --no-file-parallelism
+      - run: pnpm exec eslint app/javascript/dashboard/components/buttons/ResolveAction.vue app/javascript/dashboard/components/buttons/BranefCategoryPicker.vue app/javascript/dashboard/components/buttons/ResolveAction.spec.js app/javascript/dashboard/components/buttons/BranefCategoryPicker.spec.js

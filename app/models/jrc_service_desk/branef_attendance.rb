@@ -9,7 +9,7 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
 
   after_commit :publish_protocol, if: -> { self.class.enabled?(conversation) && (saved_change_to_id? || saved_change_to_state?) }
 
-  after_commit :schedule_resolution, if: -> { saved_change_to_closed_at? && state == 'queued' }
+  after_commit :schedule_resolution, if: -> { state == 'queued' && (saved_change_to_closed_at? || saved_change_to_state?) }
 
   after_commit :schedule_menu_deadline, if: :new_menu_deadline?
 

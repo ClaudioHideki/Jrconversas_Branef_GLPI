@@ -41,13 +41,36 @@ module JrcServiceDesk::BranefResolution
         end
 
         attendance ||= start_legacy_attendance
+        raise Invalid, 'ticket_delivery_pending' if %w[queued needs_attention].include?(attendance.state)
         config = configuration!
         demand, link = existing(attendance)
         selection = attendance.resolution.slice('ura_wait', 'native_menu_wait').merge(select_route(params, config, demand, link))
         last_id = @conversation.messages.maximum(:id)
+        first_id = attendance.resolution['intent'] == 'plan' && attendance.state == 'confirmed' ? attendance.last_message_id + 1 : attendance.first_message_id
         attendance.assign_attributes(closed_at: Time.current, last_message_id: last_id, account_user: @member,
-                                     resolution: selection, transcript: history(attendance.first_message_id, last_id), state: 'queued')
+                                     resolution: selection, transcript: history(first_id, last_id), state: 'queued')
         @conversation.resolve_branef_attendance!(attendance)
+        attendance
+      end
+    end
+
+    def submit(params)
+      intent = params[:intent].to_s
+      raise Invalid, 'invalid_ticket_intent' unless %w[plan resolve].include?(intent)
+      return close(params) if intent == 'resolve'
+
+      @conversation.with_lock('FOR NO KEY UPDATE') do
+        raise Invalid, 'conversation_changed' if @conversation.resolved?
+
+        attendance = @conversation.branef_attendances.open.first || start_legacy_attendance
+        return attendance if attendance.resolution['intent'] == 'plan' && %w[queued confirmed needs_attention].include?(attendance.state)
+        raise Invalid, 'ticket_delivery_pending' if %w[queued needs_attention].include?(attendance.state)
+
+        demand, link = existing(attendance)
+        last_id = @conversation.messages.maximum(:id)
+        selection = attendance.resolution.slice('ura_wait', 'native_menu_wait').merge(select_route(params, configuration!, demand, link))
+        attendance.update!(last_message_id: last_id, account_user: @member, resolution: selection,
+                           transcript: history(attendance.first_message_id, last_id), state: 'queued')
         attendance
       end
     end
@@ -93,7 +116,8 @@ module JrcServiceDesk::BranefResolution
       config.mappings.fetch('routes').each_with_index.filter_map do |route, index|
         next unless route_allowed?(route, link, entity_ids)
 
-        { index: index, label: route_label(config, route) }
+        { index: index, label: route_label(config, route), selectors: route.slice(*JrcServiceDesk::Intake::Mapping::SELECTORS),
+          facets: route_facets(config, route) }
       end
     end
 
@@ -114,12 +138,16 @@ module JrcServiceDesk::BranefResolution
     end
 
     def route_label(config, route)
+      route_facets(config, route).values.compact.join(' · ')
+    end
+
+    def route_facets(config, route)
       system = config.catalogue.fetch('systems').find { |row| row['code'] == route['system'] }
       reason = system.fetch('reasons').find { |row| row['code'] == route['reason'] }
       subject = reason.fetch('subjects').find { |row| row['code'] == route['subject'] }
       location = system.fetch('locations').find { |row| row['code'] == route['location'] }
-      [system.fetch('label'), location.fetch('label'), route['profile'], reason.fetch('label'), subject.fetch('label'), route['severity']]
-        .compact.join(' · ')
+      { 'system' => system.fetch('label'), 'location' => location.fetch('label'), 'profile' => route['profile'],
+        'reason' => reason.fetch('label'), 'subject' => subject.fetch('label'), 'severity' => route['severity'] }
     end
 
     def select_route(params, config, demand, link)
@@ -128,7 +156,7 @@ module JrcServiceDesk::BranefResolution
       selection = { 'configuration_id' => config.id, 'connection_id' => @access.connection.id,
                     'connection_version' => @access.connection.lock_version, 'subject' => params[:subject].to_s.squish.first(200),
                     'solution' => params[:solution].to_s.strip.first(2_000).presence, 'demand_id' => demand&.id,
-                    'reference_id' => link&.id }.compact
+                    'reference_id' => link&.id, 'intent' => params[:intent] }.compact
       return selection if demand && !demand.source_context['ura_inactivity']
 
       index = Integer(params[:route_index].to_s, 10, exception: false)

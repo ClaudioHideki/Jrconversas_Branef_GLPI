@@ -112,6 +112,18 @@
       "TRANSCRIPT_SHOW_LESS": "Show less"
     },
     "BRANEF_RESOLUTION": {
+      "OPEN_TICKET": "Abrir chamado",
+      "TITLE_PLAN": "Abrir chamado no GLPI · Planejado",
+      "TITLE_SOLVE": "Resolver atendimento · Solucionado no GLPI",
+      "OPEN_REGISTERED": "Chamado do protocolo {protocol} solicitado. O atendimento continua aberto.",
+      "FILTER_SYSTEM": "Sistema",
+      "FILTER_LOCATION": "Localidade",
+      "FILTER_PROFILE": "Perfil",
+      "FILTER_REASON": "Motivo",
+      "FILTER_SUBJECT": "Assunto",
+      "FILTER_SEVERITY": "Impacto",
+      "ALL_OPTIONS": "Todas as opções",
+      "SEARCH_CATEGORY": "Digite para localizar a categoria",
       "PROTOCOL": "Protocol {protocol}",
       "TITLE": "Resolve and record in GLPI",
       "CATEGORY": "Ticket category",

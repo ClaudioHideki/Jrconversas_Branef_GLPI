@@ -42,9 +42,9 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
       assert_equal 10, row.fetch('itilcategories_id')
       assert_equal 20, row.fetch('_groups_id_assign')
       assert_equal 30, row.fetch('slas_id_ttr')
-      assert_equal 3, row.fetch('status')
+      assert_equal 5, row.fetch('status')
       assert_includes row.fetch('content'), 'Emissão corrigida.'
-      refute @remote.writes.any? { |_, type, *| type == 'ITILSolution' }
+      assert @remote.writes.any? { |_, type, *| type == 'ITILSolution' }
       assert_includes row.fetch('content'), 'A emissão foi corrigida.'
       refute_includes row.fetch('content'), 'Nota interna'
       assert_equal 1, @conversation.branef_attendances.where(state: 'confirmed').count
@@ -61,13 +61,14 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
     @demand = JrcServiceDesk::IntakeDemand.find(intake.fetch(:id))
 
     JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
-      assert_equal 'confirmed', JrcServiceDesk::Intake::Delivery.new.call(demand_id: @demand.id)[:state]
+      delivery = JrcServiceDesk::Intake::Delivery.new.call(demand_id: @demand.id)
+      assert_equal 'confirmed', delivery[:state], delivery.inspect
       @conversation.update!(status: :open)
       write_message(:outgoing, @user, 'Orientação registrada pelo atendente.')
       attendance = close_and_deliver
       assert_equal 'confirmed', attendance.state, attendance.error_code
       assert_equal @demand.reload.remote_id, attendance.remote_id
-      assert_equal 3, @remote.rows.fetch("Ticket/#{attendance.remote_id}").fetch('status')
+      assert_equal 5, @remote.rows.fetch("Ticket/#{attendance.remote_id}").fetch('status')
       assert_equal 1, ticket_creations.size
       followups = @remote.writes.select { |verb, type, _id, _input| verb == :post && type == 'ITILFollowup' }
       assert_equal 1, followups.size
@@ -97,7 +98,7 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
       attendance = close_and_deliver(route_index: 0, subject: 'Ajuda no acesso')
       assert_equal 'confirmed', attendance.state, attendance.error_code
       assert_equal 1, ticket_creations.size
-      assert_equal 3, @remote.rows.fetch("Ticket/#{attendance.remote_id}").fetch('status')
+      assert_equal 5, @remote.rows.fetch("Ticket/#{attendance.remote_id}").fetch('status')
     end
   end
 
