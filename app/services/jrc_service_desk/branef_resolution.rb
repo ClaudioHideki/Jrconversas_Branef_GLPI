@@ -9,8 +9,7 @@ module JrcServiceDesk::BranefResolution
       @conversation = conversation
       @member = member
       @identity = { account: conversation.account, user: member.user, account_user: member }
-      @access = JrcServiceDesk::Glpi::Access.new(@identity).ready!
-      raise Pundit::NotAuthorizedError unless @access.connection.primary_source? && @access.context.capability?(:conversations_link)
+      @access = JrcServiceDesk::BranefResolution::Permission.access!(@identity)
     end
 
     def preview
@@ -57,6 +56,7 @@ module JrcServiceDesk::BranefResolution
         raise Invalid, 'conversation_changed' if @conversation.resolved?
 
         attendance = @conversation.branef_attendances.open.first || start_legacy_attendance
+        JrcServiceDesk::BranefResolution::Recovery.new(attendance, @identity).prepare!
         next attendance if planned_receipt?(attendance)
 
         delivery_ready!(attendance)
@@ -91,7 +91,7 @@ module JrcServiceDesk::BranefResolution
 
     def resolution_selection(attendance, params)
       demand, link = existing(attendance)
-      attendance.resolution.slice('ura_wait', 'native_menu_wait').merge(select_route(params, configuration!, demand, link))
+      attendance.resolution.slice('ura_wait', 'native_menu_wait', 'recovery').merge(select_route(params, configuration!, demand, link))
     end
 
     def configuration!
@@ -151,7 +151,7 @@ module JrcServiceDesk::BranefResolution
     def route_allowed?(route, link, entity_ids)
       entity = route['entity_id'].to_i
       route['system'] != 'pgls' && route['category_id'].to_i.positive? && entity_ids.include?(entity) &&
-        (!link || link.entity_id == entity)
+        (!link || link.entity_id == entity) && JrcServiceDesk::BranefResolution::Permission.entity_allowed?(@access, entity)
     end
 
     def route_label(config, route)
