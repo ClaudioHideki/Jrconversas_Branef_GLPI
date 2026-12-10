@@ -16,6 +16,6 @@ class CsatSurveys::ChatSyncJob < ApplicationJob
                                            attendance.conversation.account_id == response.account_id
     raise DeliveryPending unless attendance.state == 'confirmed' && attendance.closed_at && attendance.remote_id
 
-    JrcServiceDesk::BranefResolution::Source.new(attendance).synchronize_survey!(response)
+    JrcServiceDesk::BranefResolution::SurveySync.new(attendance, response).call
   end
 end

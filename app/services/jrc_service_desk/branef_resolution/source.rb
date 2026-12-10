@@ -49,23 +49,6 @@ class JrcServiceDesk::BranefResolution::Source
     apply('followup.create', { 'content' => content, 'is_private' => 0 }, key)
   end
 
-  def synchronize_survey!(response)
-    link = JrcServiceDesk::GlpiReferenceLink.where(account_id: @conversation.account_id, conversation_id: @conversation.id)
-                                           .joins(:glpi_reference).find_by(JrcServiceDesk::GlpiReference.table_name => {
-                                             glpi_connection_id: @access.connection.id, itemtype: 'Ticket', remote_id: @attendance.remote_id
-                                           })
-    raise Pundit::NotAuthorizedError unless link
-
-    reference(link.glpi_reference.remote_id, link.glpi_reference.entity_id)
-    ticket = read_ticket
-    valid = ticket && ticket.fetch('id').to_s == @attendance.remote_id.to_s && response.conversation_id == @conversation.id &&
-            response.message.content_attributes['branef_protocol'] == @attendance.protocol
-    raise Pundit::NotAuthorizedError unless valid
-
-    content = "[#{@attendance.protocol}] Pesquisa de satisfação respondida pelo cliente no WhatsApp: #{response.rating}/5."
-    append(ticket, content, "branef-resolution/#{@attendance.protocol}/csat/#{response.id}")
-  end
-
   private
 
   def expected_status
