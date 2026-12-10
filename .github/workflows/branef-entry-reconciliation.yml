@@ -1,7 +1,7 @@
 name: Branef attendance protocol validation
 on:
   push:
-    branches: [codex/branef-entry-reconcile-20261208, codex/branef-resolver-tecnicos-20261208, codex/branef-inatividade-sem-categoria-20261209, codex/branef-resolver-abrir-csat-20261210]
+    branches: [codex/branef-entry-reconcile-20261208, codex/branef-resolver-tecnicos-20261208, codex/branef-inatividade-sem-categoria-20261209, codex/branef-resolver-abrir-csat-20261210, codex/branef-recovery-csat-20261210]
   workflow_dispatch:
 permissions:
   contents: read
@@ -76,6 +76,8 @@ jobs:
         run: bundle exec ruby test/jrc_service_desk/glpi_technician_creation_integration.rb
       - name: Separate planned ticket from solved attendance
         run: bundle exec ruby test/jrc_service_desk/branef_ticket_actions_integration.rb
+      - name: Recover only a forbidden request that never attempted a GLPI command
+        run: bundle exec ruby test/jrc_service_desk/branef_recovery_integration.rb
       - name: Uncategorized inactivity through both real deadline paths
         run: bundle exec ruby test/jrc_service_desk/intake_ura_uncategorized_integration.rb
       - name: Inactivity lint before image publication
