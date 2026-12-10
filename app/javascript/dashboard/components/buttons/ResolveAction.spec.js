@@ -2,6 +2,7 @@ import {
   enableAutoUnmount,
   flushPromises,
   shallowMount,
+  config,
 } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ResolveAction from './ResolveAction.vue';
@@ -12,6 +13,7 @@ const chat = ref();
 const account = ref(1);
 const dispatch = vi.fn();
 enableAutoUnmount(afterEach);
+config.global.stubs.BranefCategoryPicker = false;
 
 vi.mock('dashboard/api/inbox/conversation', () => ({
   default: { branefResolution: vi.fn() },
@@ -41,6 +43,41 @@ beforeEach(() => {
   };
   HTMLDialogElement.prototype.showModal = vi.fn();
   HTMLDialogElement.prototype.close = vi.fn();
+});
+
+it('opens a planned ticket without asking the generic conversation closer', async () => {
+  ConversationApi.branefResolution.mockResolvedValueOnce({
+    data: {
+      enabled: true,
+      linked: false,
+      configuration_id: 7,
+      subject: 'Synthetic',
+      route_index: 1,
+      routes: [{ index: 1, label: 'Synthetic route' }],
+    },
+  });
+  const wrapper = shallowMount(ResolveAction);
+  await wrapper.vm.$.setupState.onCmdOpenBranefTicket();
+  ConversationApi.branefResolution.mockResolvedValueOnce({
+    data: { current_status: 'snoozed' },
+  });
+  await wrapper.get('form').trigger('submit');
+  expect(ConversationApi.branefResolution).toHaveBeenLastCalledWith(
+    11,
+    expect.objectContaining({ intent: 'plan', route_index: 1 })
+  );
+  expect(dispatch).not.toHaveBeenCalledWith('toggleStatus', expect.anything());
+});
+
+it('shows the waiting state without offering another ticket while the conversation is snoozed', () => {
+  chat.value.status = 'snoozed';
+  const wrapper = shallowMount(ResolveAction);
+  expect(wrapper.text()).toContain('Aguardando retorno');
+  expect(
+    wrapper
+      .findAllComponents({ name: 'Button' })
+      .some(button => button.props('label') === 'Abrir chamado')
+  ).toBe(false);
 });
 
 it.each([

@@ -110,7 +110,7 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
     request_handler = JrcServiceDesk::BranefResolution::Request.new(@conversation, Current.account_user)
     return render json: request_handler.preview if request.get?
 
-    attendance = request_handler.close(params.permit(:configuration_id, :route_index, :subject, :solution))
+    attendance = request_handler.submit(params.permit(:configuration_id, :route_index, :subject, :solution, :intent).reverse_merge(intent: 'resolve'))
     render json: { current_status: @conversation.status, protocol: attendance.protocol, glpi_state: attendance.state }
   rescue JrcServiceDesk::BranefResolution::Invalid, JrcServiceDesk::Glpi::Error => e
     render json: { error: e.message }, status: :unprocessable_entity

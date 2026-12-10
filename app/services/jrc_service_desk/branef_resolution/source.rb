@@ -18,17 +18,15 @@ class JrcServiceDesk::BranefResolution::Source
   def deliver!
     ticket = existing_ticket
     attributes = ticket ? existing_ticket_attributes(ticket) : creation_attributes
-    outcome = JrcServiceDesk::BranefResolution::Workflow.new(self).call(protocol: @attendance.protocol, ticket: ticket,
+    protocol = @selection['intent'] ? "#{@attendance.protocol}/#{@selection['intent']}" : @attendance.protocol
+    outcome = JrcServiceDesk::BranefResolution::Workflow.new(self).call(protocol: protocol, ticket: ticket,
       attributes: attributes, history: @attendance.transcript, solution: @selection['solution'])
-    current = read_ticket
     category = attributes.fetch('itilcategories_id') { ticket.fetch('itilcategories_id') }
-    unless current['status'].to_i == 3
-      apply('ticket.plan', {}, "branef-resolution/#{@attendance.protocol}/planned")
-      current = read_ticket
+    current = confirm_status
+    unless current['status'].to_i == expected_status && category.to_i.positive? && current['itilcategories_id'].to_i == category.to_i
+      raise JrcServiceDesk::Glpi::Error.new('ticket_status_unconfirmed', 409)
     end
-    unless current['status'].to_i == 3 && category.to_i.positive? && current['itilcategories_id'].to_i == category.to_i
-      raise JrcServiceDesk::Glpi::Error.new('planned_route_unconfirmed', 409)
-    end
+
     @attendance.update!(state: 'confirmed', remote_id: outcome.fetch('id'), error_code: nil)
   end
 
@@ -52,6 +50,21 @@ class JrcServiceDesk::BranefResolution::Source
   end
 
   private
+
+  def expected_status
+    @selection['intent'] == 'resolve' ? 5 : 3
+  end
+
+  def confirm_status
+    current = read_ticket
+    return current if current['status'].to_i == expected_status
+
+    operation = expected_status == 5 ? 'ticket.solve' : 'ticket.plan'
+    content = @selection['solution'].presence || "Atendimento solucionado pelo atendente. #{@selection['subject']}"
+    attributes = expected_status == 5 ? { 'content' => content } : {}
+    apply(operation, attributes, "branef-resolution/#{@attendance.protocol}/#{operation}")
+    read_ticket
+  end
 
   def authorize!
     valid = ConversationPolicy.new(@identity, @conversation).show? && @access.context.capability?(:conversations_link) &&

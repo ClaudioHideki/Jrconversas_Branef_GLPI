@@ -18,3 +18,4 @@ Não marcar uma proposta como aceita sem a decisão correspondente. Preserve os 
 - [Recuperação de um encaminhamento rejeitado antes da abertura GLPI](20261130-intake-recuperacao-handoff.md)
 
 - [Inatividade Branef sem categoria e escopo por caixa](20261209-branef-uncategorized-inactivity.md)
+- [Abrir chamado Planejado e Resolver Solucionado na Branef](20261210-branef-planned-and-solved-actions.md)

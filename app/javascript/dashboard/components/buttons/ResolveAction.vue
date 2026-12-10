@@ -18,7 +18,7 @@ import {
 
 import ButtonGroup from 'dashboard/components-next/buttonGroup/ButtonGroup.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
-import ComboBox from 'dashboard/components-next/combobox/ComboBox.vue';
+import BranefCategoryPicker from './BranefCategoryPicker.vue';
 import ConversationResolveAttributesModal from 'dashboard/components-next/ConversationWorkflow/ConversationResolveAttributesModal.vue';
 import ConversationApi from 'dashboard/api/inbox/conversation';
 
@@ -42,11 +42,16 @@ const branefDialog = ref(null);
 const branefRoute = ref('');
 const branefSubject = ref('');
 const branefSolution = ref('');
-const branefRouteOptions = computed(() =>
-  (branefDraft.value?.routes || []).map(route => ({
-    value: route.index,
-    label: route.label,
-  }))
+const branefIntent = ref('resolve');
+const branefTitle = computed(() =>
+  branefIntent.value === 'plan'
+    ? t('CONVERSATION.BRANEF_RESOLUTION.TITLE_PLAN')
+    : t('CONVERSATION.BRANEF_RESOLUTION.TITLE_SOLVE')
+);
+const branefActionLabel = computed(() =>
+  branefIntent.value === 'plan'
+    ? t('CONVERSATION.BRANEF_RESOLUTION.OPEN_TICKET')
+    : t('CONVERSATION.HEADER.RESOLVE_ACTION')
 );
 
 const [showActionsDropdown, toggleDropdown] = useToggle();
@@ -201,6 +206,7 @@ const submitBranefResolution = async draft => {
         route_index: branefRoute.value,
         subject: branefSubject.value,
         solution: branefSolution.value,
+        intent: branefIntent.value,
       }
     );
     if (selectionKey.value !== draft.selectionKey) return;
@@ -211,10 +217,11 @@ const submitBranefResolution = async draft => {
     });
     branefDialog.value?.close();
     branefDraft.value = null;
+    const args = { protocol: data.protocol };
     useAlert(
-      t('CONVERSATION.BRANEF_RESOLUTION.REGISTERED', {
-        protocol: data.protocol,
-      })
+      branefIntent.value === 'plan'
+        ? t('CONVERSATION.BRANEF_RESOLUTION.OPEN_REGISTERED', args)
+        : t('CONVERSATION.BRANEF_RESOLUTION.REGISTERED', args)
     );
   } catch {
     useAlert(t('CONVERSATION.BRANEF_RESOLUTION.ERROR'));
@@ -223,7 +230,7 @@ const submitBranefResolution = async draft => {
   }
 };
 
-const onCmdResolveBranef = async () => {
+const onCmdResolveBranef = async (intent = 'resolve') => {
   if (isLoading.value) return false;
   const conversationId = currentChat.value.id;
   const key = selectionKey.value;
@@ -236,6 +243,7 @@ const onCmdResolveBranef = async () => {
       branefRoute.value = data.route_index ?? '';
       branefSubject.value = data.subject || '';
       branefSolution.value = '';
+      branefIntent.value = intent;
       branefDraft.value = draft;
       await nextTick();
       if (selectionKey.value === key) branefDialog.value?.showModal();
@@ -248,6 +256,16 @@ const onCmdResolveBranef = async () => {
     isLoading.value = false;
   }
   return false;
+};
+
+const onCmdOpenBranefTicket = () => {
+  if (
+    !selectionInAccount.value ||
+    !isOpen.value ||
+    resolutionEnabled.value !== true
+  )
+    return false;
+  return onCmdResolveBranef('plan');
 };
 
 const onCmdResolveConversation = async () => {
@@ -350,6 +368,12 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         · {{ t('CONVERSATION.BRANEF_RESOLUTION.PENDING_REVIEW') }}
       </template>
     </span>
+    <span
+      v-if="isSnoozed && selectionInAccount && resolutionEnabled"
+      class="me-2 rounded-md bg-n-amber-3 px-2 py-1 text-xs font-medium text-n-amber-12"
+    >
+      {{ t('CONVERSATION.BRANEF_RESOLUTION.WAITING') }}
+    </span>
     <ButtonGroup
       class="flex-shrink-0 rounded-lg shadow outline-1 outline"
       :class="!showOpenButton ? 'outline-n-container' : 'outline-transparent'"
@@ -399,6 +423,16 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         @click="openDropdown"
       />
     </ButtonGroup>
+    <Button
+      v-if="isOpen && selectionInAccount && resolutionEnabled"
+      class="ms-2"
+      size="sm"
+      color="blue"
+      icon="i-lucide-ticket-plus"
+      :label="t('CONVERSATION.BRANEF_RESOLUTION.OPEN_TICKET')"
+      :disabled="isLoading"
+      @click="onCmdOpenBranefTicket"
+    />
     <div
       v-if="showActionsDropdown"
       v-on-clickaway="closeDropdown"
@@ -437,7 +471,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
     />
     <dialog
       ref="branefDialog"
-      class="w-full max-w-xl rounded-xl bg-n-solid-1 p-6 text-n-slate-12 backdrop:bg-black/40"
+      class="max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-n-solid-1 p-6 text-n-slate-12 backdrop:bg-black/40"
       aria-labelledby="branef-resolution-title"
     >
       <form
@@ -446,7 +480,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         @submit.prevent="submitBranefResolution(branefDraft)"
       >
         <h2 id="branef-resolution-title" class="text-lg font-semibold">
-          {{ t('CONVERSATION.BRANEF_RESOLUTION.TITLE') }}
+          {{ branefTitle }}
         </h2>
         <p v-if="branefDraft.protocol" class="font-medium">
           {{ branefDraft.protocol }}
@@ -460,14 +494,11 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
           <span id="branef-resolution-category">
             {{ t('CONVERSATION.BRANEF_RESOLUTION.CATEGORY') }}
           </span>
-          <ComboBox
+          <BranefCategoryPicker
             v-model="branefRoute"
-            :options="branefRouteOptions"
+            :routes="branefDraft.routes"
+            :context="branefDraft.category_context"
             :disabled="branefDraft.linked"
-            :placeholder="t('CONVERSATION.BRANEF_RESOLUTION.SELECT')"
-            @keydown.enter="
-              $event.target.type === 'search' && $event.preventDefault()
-            "
           />
         </div>
         <label class="flex flex-col gap-1">
@@ -487,7 +518,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
           />
           <Button
             type="submit"
-            :label="t('CONVERSATION.HEADER.RESOLVE_ACTION')"
+            :label="branefActionLabel"
             :disabled="
               (!branefDraft.linked && branefRoute === '') ||
               !branefSubject ||

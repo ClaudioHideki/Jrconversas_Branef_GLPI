@@ -1,7 +1,7 @@
 name: Branef attendance protocol validation
 on:
   push:
-    branches: [codex/branef-entry-reconcile-20261208, codex/branef-resolver-tecnicos-20261208, codex/branef-inatividade-sem-categoria-20261209]
+    branches: [codex/branef-entry-reconcile-20261208, codex/branef-resolver-tecnicos-20261208, codex/branef-inatividade-sem-categoria-20261209, codex/branef-resolver-abrir-csat-20261210]
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,10 +30,13 @@ jobs:
       REDIS_URL: redis://localhost:6379/0
       SECRET_KEY_BASE: isolated-telephony-test-only-012345678901234567890123456789012345678901234567890123456789
       FRONTEND_URL: https://telephony.example.test
+      JRC_BROKER_ENABLED: 'true'
+      JRC_BROKER_CREDENTIAL_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Native test dependencies over HTTPS
         run: |
           for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources /etc/apt/apt-mirrors*.txt; do
@@ -48,6 +51,16 @@ jobs:
           ruby-version: '3.4.4'
           bundler: 2.5.16
           bundler-cache: true
+      - name: Reject new lint debt in the legacy Resolver against its published source
+        run: |
+          python3 script/test_branef_lint_delta.py
+          python3 script/branef_lint_delta.py 65ea36a5f5827d0f010f6c67edf04ce0d8a33530 \
+            app/services/jrc_service_desk/branef_resolution.rb \
+            app/services/jrc_service_desk/branef_resolution/source.rb \
+            app/models/jrc_service_desk/branef_attendance.rb \
+            app/services/jrc_service_desk/branef_resolution/category_choices.rb \
+            test/jrc_service_desk/branef_ticket_actions_integration.rb \
+            app/controllers/api/v1/accounts/conversations_controller.rb
       - name: Disposable Rails schema
         run: |
           test "$POSTGRES_DATABASE" = branef_glpi_test
@@ -61,6 +74,8 @@ jobs:
           bundle exec ruby test/jrc_service_desk/branef_native_menu_turn_test.rb
       - name: Technician creation through the actual command service
         run: bundle exec ruby test/jrc_service_desk/glpi_technician_creation_integration.rb
+      - name: Separate planned ticket from solved attendance
+        run: bundle exec ruby test/jrc_service_desk/branef_ticket_actions_integration.rb
       - name: Uncategorized inactivity through both real deadline paths
         run: bundle exec ruby test/jrc_service_desk/intake_ura_uncategorized_integration.rb
       - name: Inactivity lint before image publication
@@ -74,3 +89,18 @@ jobs:
           test/jrc_service_desk/intake_ura_uncategorized_clock_cases.rb
           test/jrc_service_desk/intake_ura_uncategorized_native_cases.rb
       - run: git diff --check
+  ticket-actions-ui:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run app/javascript/dashboard/components/buttons/ResolveAction.spec.js app/javascript/dashboard/components/buttons/BranefCategoryPicker.spec.js --maxWorkers=2 --no-file-parallelism
+      - run: pnpm exec eslint app/javascript/dashboard/components/buttons/ResolveAction.vue app/javascript/dashboard/components/buttons/BranefCategoryPicker.vue app/javascript/dashboard/components/buttons/ResolveAction.spec.js app/javascript/dashboard/components/buttons/BranefCategoryPicker.spec.js
