@@ -27,6 +27,9 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
       assert_equal 1, ticket_creations.size
       assert_equal 5, @remote.rows.fetch("Ticket/#{closed.remote_id}")['status']
       assert_equal 1, @remote.writes.count { |verb, type, *| verb == :post && type == 'ITILSolution' }
+      followups = @remote.writes.select { |verb, type, *| verb == :post && type == 'ITILFollowup' }
+      assert_includes followups.last.last.fetch('content'), 'Synthetic problem resolved'
+      refute_includes followups.last.last.fetch('content'), 'Synthetic support request'
     end
   end
 
@@ -56,6 +59,31 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
     attendance.update!(state: 'needs_attention')
     assert_raises(JrcServiceDesk::BranefResolution::Invalid) { request.submit(params.merge(intent: 'resolve')) }
     assert @conversation.reload.open?
+  end
+
+  def test_both_actions_require_a_category_and_unknown_intents_are_rejected
+    incoming('Synthetic unclassified request')
+    @conversation.update!(status: :open)
+    request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
+    params = { configuration_id: @delivery_configuration.id, subject: 'Synthetic request' }
+    %w[plan resolve unknown].each do |intent|
+      assert_raises(JrcServiceDesk::BranefResolution::Invalid) { request.submit(params.merge(intent: intent)) }
+    end
+    assert @conversation.reload.open?
+    assert_empty ticket_creations
+  end
+
+  def test_missing_remote_solution_confirmation_does_not_repeat_the_ticket
+    incoming('Synthetic solution confirmation request')
+    @conversation.update!(status: :open)
+    @remote.skip_solution_status = true
+    params = { configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Synthetic request', intent: 'resolve' }
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      attendance = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member).submit(params)
+      2.times { JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id) }
+      assert_equal 'needs_attention', attendance.reload.state
+      assert_equal 1, ticket_creations.size
+    end
   end
 
   def test_preview_supplies_structured_category_choices_without_changing_route_indices

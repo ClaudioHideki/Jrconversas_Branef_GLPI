@@ -459,7 +459,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
     />
     <dialog
       ref="branefDialog"
-      class="w-full max-w-xl rounded-xl bg-n-solid-1 p-6 text-n-slate-12 backdrop:bg-black/40"
+      class="max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-n-solid-1 p-6 text-n-slate-12 backdrop:bg-black/40"
       aria-labelledby="branef-resolution-title"
     >
       <form
@@ -491,6 +491,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
           <BranefCategoryPicker
             v-model="branefRoute"
             :routes="branefDraft.routes"
+            :context="branefDraft.category_context"
             :disabled="branefDraft.linked"
           />
         </div>

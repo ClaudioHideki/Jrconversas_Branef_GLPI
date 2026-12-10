@@ -26,7 +26,7 @@ module JrcServiceDesk::BranefResolution
                   end
       routes = choices(config, link)
       index = selected_index(config, selection, routes)
-      { enabled: true, protocol: attendance&.protocol, configuration_id: config.id, linked: classified,
+      { enabled: true, protocol: attendance&.protocol, configuration_id: config.id, linked: classified, category_context: selection,
         subject: classified ? demand.normalized_input['subject_label'] : (selection['subject_label'] if index),
         route_index: index, routes: classified ? routes.select { |row| row[:index] == index } : routes }
     end
@@ -146,7 +146,8 @@ module JrcServiceDesk::BranefResolution
       reason = system.fetch('reasons').find { |row| row['code'] == route['reason'] }
       subject = reason.fetch('subjects').find { |row| row['code'] == route['subject'] }
       location = system.fetch('locations').find { |row| row['code'] == route['location'] }
-      { 'system' => system.fetch('label'), 'location' => location.fetch('label'), 'profile' => route['profile'],
+      profile = system.fetch('profiles').find { |row| row['code'] == route['profile'] }
+      { 'system' => system.fetch('label'), 'location' => location.fetch('label'), 'profile' => profile&.fetch('label'),
         'reason' => reason.fetch('label'), 'subject' => subject.fetch('label'), 'severity' => route['severity'] }
     end
 

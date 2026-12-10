@@ -30,6 +30,7 @@ jobs:
       REDIS_URL: redis://localhost:6379/0
       SECRET_KEY_BASE: isolated-telephony-test-only-012345678901234567890123456789012345678901234567890123456789
       FRONTEND_URL: https://telephony.example.test
+      JRC_BROKER_ENABLED: 'true'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -88,10 +89,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24.13.0'
+          node-version-file: .nvmrc
       - uses: pnpm/action-setup@v4
         with:
-          version: '10.2.0'
+          run_install: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec vitest run app/javascript/dashboard/components/buttons/ResolveAction.spec.js app/javascript/dashboard/components/buttons/BranefCategoryPicker.spec.js --maxWorkers=2 --no-file-parallelism
       - run: pnpm exec eslint app/javascript/dashboard/components/buttons/ResolveAction.vue app/javascript/dashboard/components/buttons/BranefCategoryPicker.vue app/javascript/dashboard/components/buttons/ResolveAction.spec.js app/javascript/dashboard/components/buttons/BranefCategoryPicker.spec.js

@@ -43,3 +43,7 @@ A candidata conserva o episódio e atribui a tentativa de recuperação ao opera
 ## Incremento 09/12/2026
 
 Prontidao da Branef: concluir os gates de inatividade sem categoria, homologar lote dos dois meses e preparar conexao Meta sem interromper GreenChat. Registrar implementacao, CI, imagem, runtime e aceite fisico separadamente. Ver TASKS e ADR 20261209.
+
+## Incremento 10/12/2026
+
+Separar abertura planejada de resolução solucionada, simplificar categorias e preparar pesquisa no chat sem confundir nota com reentrada. A decisão de status substitui a regra humana anterior para novos atendimentos, preservando os recibos existentes. Ver ADR 20261210 e TASKS.

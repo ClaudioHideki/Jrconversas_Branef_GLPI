@@ -71,3 +71,10 @@ Uma tarefa deve registrar problema, escopo, critério de aceite, evidência/arqu
 - [x] **RESOLVER-TECNICO-ACEITE-20261208:** atendimento JRC-23-694 -> GLPI 7607 com tecnico vinculado, Planejado, categoria, historico e recibo de pesquisa; nao repetir criacao.
 - [ ] **META-BRANEF:** concluir autorizacao da conta oficial e troca controlada do numero atualmente no GreenChat. Inicio do SDK falhou antes de abrir janela; nenhum corte autorizado por esta tarefa.
 - [ ] **RELATORIO-PRONTIDAO-20261209:** consolidar checks atuais, limites e rota de correcao. Analise individual 7050: Regular, 77/100; HTML baixado. Consulta outubro/novembro: 2270 candidatos, lote habilitado; ainda nao equivale a analise concluida.
+
+## Ações de chamado - 10/12/2026
+
+- [x] Separar Abrir chamado Planejado de Resolver Solucionado e permitir atualização do mesmo chamado após a abertura. Ver ADR 20261210.
+- [x] Adicionar filtros de categoria por sistema/localidade/perfil/motivo/assunto/impacto preservando índices e pesquisa textual.
+- [ ] Concluir CI final, imagem, implantação autorizada e aceite físico dos dois caminhos com chamado único.
+- [ ] Pesquisa no chat: integrar a resposta 1-5 ao protocolo antes da reentrada no Broker e Meta direta; manter envio atual por link até homologar. Viabilidade e dependências no ADR 20261210.

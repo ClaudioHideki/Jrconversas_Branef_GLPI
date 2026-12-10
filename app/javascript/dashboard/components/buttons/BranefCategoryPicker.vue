@@ -7,6 +7,7 @@ const props = defineProps({
   routes: { type: Array, required: true },
   modelValue: { type: [Number, String], default: '' },
   disabled: { type: Boolean, default: false },
+  context: { type: Object, default: null },
 });
 const emit = defineEmits(['update:modelValue']);
 const { t } = useI18n();
@@ -18,7 +19,7 @@ const fields = [
   'subject',
   'severity',
 ];
-const filters = ref({});
+const filters = ref({ ...props.context });
 const matches = (route, keys = fields) =>
   keys.every(
     key => !filters.value[key] || route.selectors?.[key] === filters.value[key]
