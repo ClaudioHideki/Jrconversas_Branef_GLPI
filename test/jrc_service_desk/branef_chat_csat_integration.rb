@@ -3,17 +3,13 @@
 require_relative 'branef_resolution_integration'
 
 class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
-  def setup
-    super
-    ENV['BRANEF_CSAT_CHAT_SCOPE'] = "#{@account.id}/#{@inbox.id}/#{@conversation.contact_id}"
-  end
-
   def teardown
     ENV.delete('BRANEF_CSAT_CHAT_SCOPE')
     super
   end
 
   def test_customer_rates_in_chat_without_a_new_attendance_and_native_csat_keeps_the_protocol
+    ENV['BRANEF_CSAT_CHAT_SCOPE'] = "#{@account.id}/#{@inbox.id}/#{@conversation.contact_id}"
     incoming('Synthetic attended request')
     @conversation.update!(status: :open, assignee: @user)
     attendance = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member).submit(
@@ -37,6 +33,7 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
   end
 
   def test_a_new_support_request_is_not_consumed_as_a_survey_answer
+    ENV['BRANEF_CSAT_CHAT_SCOPE'] = "#{@account.id}/#{@inbox.id}/#{@conversation.contact_id}"
     incoming('Synthetic earlier request')
     @conversation.update!(status: :open)
     JrcServiceDesk::BranefResolution::Request.new(@conversation, @member).submit(
@@ -61,6 +58,7 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
   end
 
   def test_an_expired_invitation_does_not_take_a_new_message_as_a_score
+    ENV['BRANEF_CSAT_CHAT_SCOPE'] = "#{@account.id}/#{@inbox.id}/#{@conversation.contact_id}"
     incoming('Synthetic expired attendance')
     @conversation.update!(status: :open)
     JrcServiceDesk::BranefResolution::Request.new(@conversation, @member).submit(
@@ -76,6 +74,7 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
   end
 
   def test_the_native_score_is_appended_once_to_the_same_glpi_ticket
+    ENV['BRANEF_CSAT_CHAT_SCOPE'] = "#{@account.id}/#{@inbox.id}/#{@conversation.contact_id}"
     incoming('Synthetic scored attendance')
     @conversation.update!(status: :open, assignee: @user)
     JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
