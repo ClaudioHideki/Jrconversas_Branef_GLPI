@@ -14,6 +14,8 @@ class MessageContentPresenter < SimpleDelegator
   private
 
   def content_with_survey_link
+    return CsatSurveys::ChatReply.prompt(self) if CsatSurveys::ChatReply.invitation?(self)
+
     if should_append_survey_link?
       survey_link = survey_url(conversation.uuid)
       custom_message = inbox.csat_config&.dig('message')

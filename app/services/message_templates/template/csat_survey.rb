@@ -39,6 +39,7 @@ class MessageTemplates::Template::CsatSurvey
   def content_attributes
     {
       display_type: csat_config['display_type'] || 'emoji',
+      **CsatSurveys::ChatReply.invitation_attributes(conversation),
       **JrcServiceDesk::BranefAttendance.survey_attributes(conversation)
     }
   end

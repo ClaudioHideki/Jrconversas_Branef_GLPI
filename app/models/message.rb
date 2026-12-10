@@ -69,6 +69,7 @@ class Message < ApplicationRecord
   before_validation :prevent_message_flooding
   before_save :ensure_processed_message_content
   before_save :ensure_in_reply_to
+  before_create :capture_branef_chat_rating, if: :incoming?
 
   validates :account_id, presence: true
   validates :inbox_id, presence: true
@@ -345,11 +346,16 @@ class Message < ApplicationRecord
   end
 
   def capture_branef_attendance
+    return if CsatSurveys::ChatReply.captured?(self)
     return if private? || !JrcServiceDesk::BranefAttendance.enabled?(conversation)
     return JrcServiceDesk::Intake::NativeEntryProtocol.capture(self) if JrcServiceDesk::Intake::NativeEntryProtocol.selected?(conversation)
     return if JrcServiceDesk::Intake::UraMenuClock.preserve_resolved?(self)
 
     JrcServiceDesk::BranefAttendance.capture!(self)
+  end
+
+  def capture_branef_chat_rating
+    CsatSurveys::ChatReply.new(self).capture!
   end
 
   def enqueue_broker_webhook_obligation
@@ -429,6 +435,7 @@ class Message < ApplicationRecord
   end
 
   def reopen_conversation
+    return if CsatSurveys::ChatReply.captured?(self)
     return if conversation.muted?
     return unless incoming?
     return if conversation.resolved? && JrcServiceDesk::Intake::NativeEntryProtocol.selected?(conversation)

@@ -22,6 +22,7 @@ class JrcServiceDesk::Intake::UraMenuClock
   end
 
   def self.survey_or_non_live?(message)
+    return true if CsatSurveys::ChatReply.captured?(message)
     attributes = message.content_attributes
     return true if message.private? || message.input_csat? || attributes['jrc_broker_historical'] || attributes.key?('submitted_values')
 
