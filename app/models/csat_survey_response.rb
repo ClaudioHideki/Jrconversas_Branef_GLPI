@@ -28,6 +28,7 @@
 class CsatSurveyResponse < ApplicationRecord
   include JrcRelationship::SignalDispatch
   after_commit :bridge_shared_survey_response, on: [:create, :update], if: :shared_survey_response_changed?
+  after_commit :synchronize_branef_chat_survey, on: :create
   belongs_to :account
   belongs_to :conversation
   belongs_to :contact
@@ -48,6 +49,10 @@ class CsatSurveyResponse < ApplicationRecord
   scope :filter_by_rating, ->(rating) { where(rating: rating) if rating.present? }
 
   private
+
+  def synchronize_branef_chat_survey
+    CsatSurveys::ChatSyncJob.perform_later(id) if CsatSurveys::ChatReply.invitation?(message)
+  end
 
   def shared_survey_response_changed?
     account.feature_enabled?('jrc_relationship') && previous_changes.keys.intersect?(%w[rating feedback_message])

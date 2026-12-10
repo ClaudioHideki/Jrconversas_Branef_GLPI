@@ -49,6 +49,16 @@ class JrcServiceDesk::BranefResolution::Source
     apply('followup.create', { 'content' => content, 'is_private' => 0 }, key)
   end
 
+  def synchronize_survey!(response)
+    ticket = existing_ticket
+    valid = ticket && ticket.fetch('id').to_s == @attendance.remote_id.to_s && response.conversation_id == @conversation.id &&
+            response.message.content_attributes['branef_protocol'] == @attendance.protocol
+    raise Pundit::NotAuthorizedError unless valid
+
+    content = "[#{@attendance.protocol}] Pesquisa de satisfação respondida pelo cliente no WhatsApp: #{response.rating}/5."
+    append(ticket, content, "branef-resolution/#{@attendance.protocol}/csat/#{response.id}")
+  end
+
   private
 
   def expected_status
