@@ -56,3 +56,13 @@ it('clears an incompatible category when the system changes', async () => {
   const combo = wrapper.getComponent({ name: 'ComboBox' });
   expect(combo.props('options').map(option => option.value)).toEqual([55]);
 });
+
+it('finds categories by multiple words without requiring accents or their original order', async () => {
+  const wrapper = mount(BranefCategoryPicker, {
+    props: { routes, modelValue: '' },
+  });
+  const combo = wrapper.getComponent({ name: 'ComboBox' });
+  combo.vm.$emit('search', 'acesso maringa');
+  await wrapper.vm.$nextTick();
+  expect(combo.props('options').map(option => option.value)).toEqual([11]);
+});

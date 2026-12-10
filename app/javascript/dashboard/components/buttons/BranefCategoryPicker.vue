@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ComboBox from 'dashboard/components-next/combobox/ComboBox.vue';
+import Button from 'dashboard/components-next/button/Button.vue';
 
 const props = defineProps({
   routes: { type: Array, required: true },
@@ -20,6 +21,12 @@ const fields = [
   'severity',
 ];
 const filters = ref({ ...props.context });
+const search = ref('');
+const normalize = value =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 const matches = (route, keys = fields) =>
   keys.every(
     key => !filters.value[key] || route.selectors?.[key] === filters.value[key]
@@ -28,7 +35,13 @@ const visibleRoutes = computed(() =>
   props.routes.filter(route => matches(route))
 );
 const options = computed(() =>
-  visibleRoutes.value.map(route => ({ value: route.index, label: route.label }))
+  visibleRoutes.value
+    .filter(route =>
+      normalize(search.value)
+        .split(/\s+/)
+        .every(word => normalize(route.label).includes(word))
+    )
+    .map(route => ({ value: route.index, label: route.label }))
 );
 const facets = computed(() =>
   fields
@@ -48,6 +61,7 @@ const facets = computed(() =>
     .filter(facet => facet.values.length)
 );
 const changeFilter = (key, value) => {
+  search.value = '';
   const index = fields.indexOf(key);
   filters.value = {
     ...Object.fromEntries(
@@ -57,6 +71,11 @@ const changeFilter = (key, value) => {
   };
   if (!visibleRoutes.value.some(route => route.index === props.modelValue))
     emit('update:modelValue', '');
+};
+const clearFilters = () => {
+  filters.value = {};
+  search.value = '';
+  emit('update:modelValue', '');
 };
 watch(
   () => props.modelValue,
@@ -70,6 +89,15 @@ watch(
 
 <template>
   <div class="flex flex-col gap-3">
+    <Button
+      v-if="!disabled && Object.values(filters).some(Boolean)"
+      type="button"
+      variant="ghost"
+      size="sm"
+      class="self-end"
+      :label="t('CONVERSATION.BRANEF_RESOLUTION.CLEAR_FILTERS')"
+      @click="clearFilters"
+    />
     <div
       v-if="facets.length && !disabled"
       class="grid grid-cols-1 gap-3 sm:grid-cols-2"
@@ -107,6 +135,8 @@ watch(
       :disabled="disabled"
       :placeholder="t('CONVERSATION.BRANEF_RESOLUTION.SELECT')"
       :search-placeholder="t('CONVERSATION.BRANEF_RESOLUTION.SEARCH_CATEGORY')"
+      use-api-results
+      @search="search = $event"
       @update:model-value="emit('update:modelValue', $event)"
       @keydown.enter="
         $event.target.type === 'search' && $event.preventDefault()

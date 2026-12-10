@@ -123,6 +123,7 @@
       "FILTER_SUBJECT": "Assunto",
       "FILTER_SEVERITY": "Impacto",
       "ALL_OPTIONS": "Todas as opções",
+      "CLEAR_FILTERS": "Limpar filtros",
       "SEARCH_CATEGORY": "Digite para localizar a categoria",
       "PROTOCOL": "Protocol {protocol}",
       "TITLE": "Resolve and record in GLPI",
