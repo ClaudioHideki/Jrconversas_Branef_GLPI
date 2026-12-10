@@ -110,7 +110,7 @@ module JrcServiceDesk::BranefResolution
     def existing(attendance)
       intake = JrcServiceDesk::IntakeDemand.where(account_id: @conversation.account_id, conversation_id: @conversation.id)
       links = JrcServiceDesk::GlpiReferenceLink.where(account_id: @conversation.account_id, conversation_id: @conversation.id)
-                                              .joins(:glpi_reference).where(JrcServiceDesk::GlpiReference.table_name => { itemtype: 'Ticket' })
+                                            .joins(:glpi_reference).where(JrcServiceDesk::GlpiReference.table_name => { itemtype: 'Ticket' })
       if attendance
         previous_close = @conversation.branef_attendances.where('id < ?', attendance.id).maximum(:closed_at)
         first = previous_close || @conversation.messages.find_by(id: attendance.first_message_id)&.created_at || attendance.created_at
@@ -178,9 +178,9 @@ module JrcServiceDesk::BranefResolution
 
     def selection_attributes(params, config, demand, link)
       { 'configuration_id' => config.id, 'connection_id' => @access.connection.id,
-                    'connection_version' => @access.connection.lock_version, 'subject' => params[:subject].to_s.squish.first(200),
-                    'solution' => params[:solution].to_s.strip.first(2_000).presence, 'demand_id' => demand&.id,
-                    'reference_id' => link&.id, 'intent' => params[:intent] }.compact
+        'connection_version' => @access.connection.lock_version, 'subject' => params[:subject].to_s.squish.first(200),
+        'solution' => params[:solution].to_s.strip.first(2_000).presence, 'demand_id' => demand&.id,
+        'reference_id' => link&.id, 'intent' => params[:intent] }.compact
     end
 
     def history(first_id, last_id)
