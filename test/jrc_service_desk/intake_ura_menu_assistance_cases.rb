@@ -8,7 +8,7 @@ module IntakeUraMenuAssistanceCases
     mirror('outgoing', 'Saudação sintética com protocolo')
     wait = attendance.reload.resolution.fetch('ura_wait')
     assert_equal @conversation.reload.jrc_effect_control_revision, wait.fetch('revision')
-    mirror('outgoing', MENU)
+    mirror('outgoing', self.class::MENU)
     assert_equal 'armed', attendance.reload.resolution.dig('ura_wait', 'state')
     scheduled_deadline(attendance)
     assert_equal 2, JrcBrokerWebhookObligation.where(account: @account, inbox_id: @inbox.id).count
