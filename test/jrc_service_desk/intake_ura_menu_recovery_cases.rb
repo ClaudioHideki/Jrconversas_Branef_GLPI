@@ -55,6 +55,23 @@ module IntakeUraMenuRecoveryCases
     end
   end
 
+  def test_menu_recovery_never_advances_a_menu_that_has_not_waited_ten_minutes
+    attendance, menu = legacy_nico_entry
+    assert_raises(ArgumentError) { recover_menu(attendance, menu) }
+    assert_nil attendance.reload.resolution.dig('ura_wait', 'deadline')
+    assert_empty inactivity_demands
+  end
+
+  def test_menu_recovery_revalidates_the_original_service_credential
+    attendance, menu = legacy_nico_entry
+    @access_token.update!(token: SecureRandom.hex(24))
+    travel 11.minutes do
+      assert_raises(Pundit::NotAuthorizedError) { recover_menu(attendance, menu) }
+      assert_nil attendance.reload.resolution.dig('ura_wait', 'deadline')
+      assert_empty inactivity_demands
+    end
+  end
+
   def legacy_nico_entry
     @demand.destroy!
     route = @test_config.mappings.deep_dup

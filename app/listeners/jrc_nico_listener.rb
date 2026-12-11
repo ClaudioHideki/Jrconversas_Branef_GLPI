@@ -24,6 +24,12 @@ class JrcNicoListener < BaseListener
     allowed_inboxes = Array(account.custom_attributes['nico_inbox_ids']).map(&:to_i)
     return if allowed_inboxes.any? && allowed_inboxes.exclude?(message.inbox_id)
 
+    recommend_guidance(message)
+  end
+
+  private
+
+  def recommend_guidance(message)
     message.conversation.with_lock do
       next if JrcServiceDesk::Intake::UraMenuAssistance.defer?(message)
 

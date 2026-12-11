@@ -89,10 +89,13 @@ class JrcServiceDesk::Intake::UraMenuRecovery
   end
 
   def original_mirror?(message)
-    attributes = message.content_attributes
     message.outgoing? && !message.private? && message.text? && message.inbox_id == @conversation.inbox_id &&
-      message.sender_type == 'User' && message.sender_id == @member.user_id && %w[delivered read].include?(message.status) &&
-      attributes.values_at('jrc_broker_historical', 'jrc_broker_message_origin').none? &&
+      message.sender_type == 'User' && message.sender_id == @member.user_id && delivered_mirror?(message)
+  end
+
+  def delivered_mirror?(message)
+    attributes = message.content_attributes
+    %w[delivered read].include?(message.status) && attributes.values_at('jrc_broker_historical', 'jrc_broker_message_origin').none? &&
       JrcFlowEffects::Request::UUID.match?(attributes['jrc_broker_message_id'].to_s)
   end
 
