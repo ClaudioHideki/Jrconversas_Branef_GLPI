@@ -38,6 +38,7 @@ class BranefSlaReadbackIntegrationTest < BranefTicketActionsIntegrationTest
     'purpose' => ['SLA/31', 'type', 1],
     'entity' => ['SLA/31', 'entities_id', 999],
     'deleted' => ['SLA/31', 'is_deleted', 1],
+    'end_of_day' => ['SLA/31', 'end_of_working_day', 1],
     'calendar' => ['SLM/41', 'calendars_id', 9],
     'ticket_calendar' => ['SLM/41', 'use_ticket_calendar', 1] }.each do |label, (path, field, value)|
     define_method("test_changed_#{label}_is_not_a_confirmed_substitution") do
@@ -55,8 +56,9 @@ class BranefSlaReadbackIntegrationTest < BranefTicketActionsIntegrationTest
       ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] = (@account.id + 100).to_s
       command = JrcServiceDesk::Glpi::Execute.new(client_factory: ->(_) { @remote }).call(
         access: JrcServiceDesk::Glpi::Access.new(@identity), operation: 'ticket.create', target_id: nil, entity_id: 0,
-        attributes: { 'name' => 'Synthetic unrelated', 'content' => 'Synthetic description', 'slas_id_ttr' => 30 },
-        idempotency_key: "branef-resolution/#{attendance.protocol}/plan/create")
+        attributes: { 'name' => 'Synthetic unrelated', 'content' => 'Synthetic description', 'slas_id_ttr' => 30,
+                      'status' => 3, 'requesttypes_id' => 8 },
+        idempotency_key: "branef-resolution/#{attendance.protocol}/plan/create", planned_intake_status: true)
       assert_equal 'indeterminate', command[:state]
       assert_equal 'write_not_confirmed', command[:error_code]
     end
@@ -84,7 +86,11 @@ class BranefSlaReadbackIntegrationTest < BranefTicketActionsIntegrationTest
     route['slas'] = { 'own' => { 'id' => 32, 'purpose' => 'own', 'calendar_id' => 0,
                                'expected' => { 'duration' => 4, 'unit' => 'hours' } },
                      'resolve' => { 'id' => 30, 'purpose' => 'resolve', 'calendar_id' => 0 } }
-    @delivery_configuration.update!(mappings: mappings)
+    @delivery_configuration.update!(current: false)
+    @delivery_configuration = @delivery_configuration.dup.tap do |revision|
+      revision.assign_attributes(current: true, revision: 4, mappings: mappings)
+      revision.save!
+    end
     original = @remote.method(:write!)
     source = @remote
     @remote.define_singleton_method(:write!) do |verb, type, id, input|
@@ -99,6 +105,31 @@ class BranefSlaReadbackIntegrationTest < BranefTicketActionsIntegrationTest
       assert_equal 'own', substitutions.fetch('slas_id_tto').fetch('purpose')
       assert_equal 4, substitutions.fetch('slas_id_tto').fetch('duration')
       assert_equal 'resolve', substitutions.fetch('slas_id_ttr').fetch('purpose')
+      assert_equal 1, ticket_creations.size
+    end
+  end
+
+  def test_unrelated_creation_key_remains_strict_inside_the_selected_account
+    with_planned_ticket(deliver: false) do |_attendance, _request, _params|
+      receipt = JrcServiceDesk::Glpi::Execute.new(client_factory: ->(_) { @remote }).call(
+        access: JrcServiceDesk::Glpi::Access.new(@identity), operation: 'ticket.create', target_id: nil, entity_id: 0,
+        attributes: { 'name' => 'Synthetic unrelated', 'content' => 'Synthetic description', 'slas_id_ttr' => 30,
+                      'status' => 3, 'requesttypes_id' => 8 },
+        idempotency_key: 'synthetic-manual-create', planned_intake_status: true)
+      assert_equal 'indeterminate', receipt[:state]
+      assert_equal 'write_not_confirmed', receipt[:error_code]
+      assert_equal 1, ticket_creations.size
+    end
+  end
+
+  def test_unknown_remote_id_stays_blocked_without_another_creation
+    with_planned_ticket do |attendance, request, params|
+      command = creation_command(attendance)
+      command.update!(state: 'indeterminate', error_code: 'write_not_confirmed', remote_id: nil)
+      attendance.update!(state: 'needs_attention', error_code: 'write_not_confirmed', remote_id: nil)
+      error = assert_raises(JrcServiceDesk::Glpi::Error) { request.submit(params) }
+      assert_equal 'resolution_recovery_requires_reconciliation', error.code
+      assert_equal 'needs_attention', attendance.reload.state
       assert_equal 1, ticket_creations.size
     end
   end
