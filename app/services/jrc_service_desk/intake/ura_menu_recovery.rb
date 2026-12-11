@@ -3,12 +3,13 @@
 # Explicit review of one expired, unarmed episode affected by internal NICO guidance.
 # This schedules the existing owner; it never creates a message or calls GLPI.
 class JrcServiceDesk::Intake::UraMenuRecovery
-  def initialize(attendance, protocol:, menu_id:, control_revision:)
+  def initialize(attendance, protocol:, menu_id:, control_revision:, previous_menu_sha256: nil)
     @attendance = attendance
     @conversation = attendance.conversation
     @protocol = protocol
     @menu_id = menu_id
     @reviewed_revision = control_revision
+    @previous_menu_sha256 = previous_menu_sha256
   end
 
   def call!
@@ -88,8 +89,15 @@ class JrcServiceDesk::Intake::UraMenuRecovery
   end
 
   def reviewed_prompt?
-    @mirrors.first.content.to_s.include?(@protocol) && @menu.created_at <= 10.minutes.ago &&
-      @wait['menu_sha256'] == ENV['BRANEF_URA_MENU_SHA256'] && Digest::SHA256.hexdigest(@menu.content.to_s) == @wait['menu_sha256']
+    @mirrors.first.content.to_s.include?(@protocol) && @menu.created_at <= 10.minutes.ago && approved_checksum?
+  end
+
+  def approved_checksum?
+    configured = ENV.fetch('BRANEF_URA_MENU_SHA256')
+    return false unless Digest::SHA256.hexdigest(@menu.content.to_s) == configured
+    return @wait['menu_sha256'] == configured if @previous_menu_sha256.nil?
+
+    @previous_menu_sha256.is_a?(String) && @previous_menu_sha256.match?(/\A[a-f0-9]{64}\z/) && @wait['menu_sha256'] == @previous_menu_sha256
   end
 
   def original_mirror?(message)
@@ -124,8 +132,9 @@ class JrcServiceDesk::Intake::UraMenuRecovery
   def arm!
     review = { 'menu_id' => @menu_id, 'prior_revision' => @wait.fetch('revision'), 'control_revision' => @reviewed_revision,
                'component' => 'nico_guidance', 'reviewed_at' => Time.current.iso8601(6) }
+    review['previous_menu_sha256'] = @previous_menu_sha256 if @previous_menu_sha256
     wait = @wait.merge(
-      'state' => 'armed', 'revision' => @reviewed_revision, 'menu_id' => @menu_id,
+      'state' => 'armed', 'revision' => @reviewed_revision, 'menu_id' => @menu_id, 'menu_sha256' => ENV.fetch('BRANEF_URA_MENU_SHA256'),
       'deadline' => (@menu.created_at + 10.minutes).iso8601(6), 'reviewed_menu' => review
     )
     @attendance.update!(resolution: @attendance.resolution.merge('ura_wait' => wait))

@@ -108,3 +108,11 @@ Uma tarefa deve registrar problema, escopo, critério de aceite, evidência/arqu
 - [x] Adiar recomendacao somente enquanto a primeira entrada pertence a URA selecionada; recuperar episodio revisado sem reenviar e sem trocar a chave idempotente. Ver ADR 20261211-branef-menu-clock-guidance.
 - [ ] CI final, laboratorio GLPI 10, imagem por SHA e implantacao exclusivamente Branef.
 - [ ] Recuperar episodio revisado e homologar novo ciclo de 600 segundos reais: um chamado Solucionado, sem categoria.
+
+### Checksum do menu - complemento de 11/12/2026
+
+- [x] CI 48848020774 e laboratorio 48848669735 aprovados em 4fe98a8; imagem publicada no run 48849471016 e runtime Branef conferido.
+- [x] Recuperacao interrompida antes de qualquer escrita remota por checksum configurado divergente do texto entregue; demais guardas aprovados.
+- [x] Reproducao da revisao explicita ainda inexistente: CI 48861054099, 12 testes/73 assercoes, 1 erro esperado.
+- [ ] Validar revisao explicita do checksum anterior, nova imagem e correcao controlada somente de JRC_IMAGE e BRANEF_URA_MENU_SHA256.
+- [ ] Confirmar recuperacao unica e repetir 600 segundos reais com nova entrada; nao registrar este complemento como aceite fisico.

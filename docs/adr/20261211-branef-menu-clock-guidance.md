@@ -21,3 +21,11 @@ Conservar episodio e protocolo. Registrar a revisao, armar o prazo original do m
 ## Evidencia pendente
 
 A regressao de recuperacao falhou por ausencia do executor em fdab99e e 117fb08. A correcao deve passar a suite completa, laboratorio GLPI 10, publicacao por SHA e gates da imagem antes do deploy apenas do JRC Branef. O aceite final exige novo oi no canal de teste, prazo real de 600 segundos e consulta que encontre exatamente um chamado Solucionado, sem categoria. Preservar a evidencia anterior de falha e os chamados humanos ja conciliados.
+
+## Complemento: checksum configurado divergente
+
+A tentativa protegida em producao recusou a recuperacao antes de criar demanda ou chamado. As outras verificacoes passaram, mas o checksum armazenado e configurado diferia em um caractere do menu realmente entregue. A configuracao deve usar o digest calculado do texto aprovado, sem normalizar ou aceitar menus diferentes.
+
+A recuperacao aceita opcionalmente o checksum anterior explicitamente conferido. Exigir formato SHA-256, igualdade com o valor preservado no episodio e menu entregue exatamente igual ao checksum atual do ambiente. Registrar o checksum anterior na revisao e armar somente esse episodio com o digest atual. Sem essa revisao, a divergencia continua bloqueada. Todos os demais controles de origem, permissao, ausencia de trabalho remoto, revisao e tempo permanecem obrigatorios.
+
+A regressao 2bafcce, CI 48861054099, passou no lint e falhou no caso positivo de revisao explicita por parametro ainda inexistente (12 testes, 73 assercoes, 1 erro). Os casos negativos cobrem checksum anterior incorreto e alteracao do menu entregue. O novo aceite depende novamente de CI, laboratorio, imagem, implantacao e teste fisico.

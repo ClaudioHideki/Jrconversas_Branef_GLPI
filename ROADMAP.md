@@ -61,3 +61,5 @@ Confirmacao dos SLAs da origem: preservar regras GLPI, registrar substituicoes e
 ### Branef - temporizador e orientacao interna (11/12/2026)
 
 Correcao do conflito entre a anotacao NICO e a revisao de controle do primeiro menu. Recuperacao revisada conserva o episodio; o aceite fisico dos 600 segundos e o chamado unico sem categoria continuam como gates separados. Ver ADR 20261211-branef-menu-clock-guidance.
+
+O primeiro deploy do temporizador revelou tambem uma divergencia de um caractere no digest configurado do menu. A recuperacao protegeu o atendimento sem criar trabalho remoto. Corrigir o ambiente pelo texto aprovado e exigir revisao explicita do checksum anterior para recuperar o episodio preservado; repetir os gates e o ensaio fisico apos a correcao.
