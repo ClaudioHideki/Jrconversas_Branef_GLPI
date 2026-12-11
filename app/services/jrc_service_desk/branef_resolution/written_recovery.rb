@@ -32,8 +32,8 @@ class JrcServiceDesk::BranefResolution::WrittenRecovery
 
   def creation_command!(access)
     command = JrcServiceDesk::GlpiCommand.find_by(account_id: access.context.account.id, glpi_connection: access.connection,
-                                                account_user: @attendance.account_user, operation: 'ticket.create',
-                                                idempotency_key: "branef-resolution/#{@attendance.protocol}/plan/create")
+                                                  account_user: @attendance.account_user, operation: 'ticket.create',
+                                                  idempotency_key: "branef-resolution/#{@attendance.protocol}/plan/create")
     raise JrcServiceDesk::Glpi::Error.new('resolution_recovery_requires_reconciliation', 409) unless recoverable?(command)
 
     command

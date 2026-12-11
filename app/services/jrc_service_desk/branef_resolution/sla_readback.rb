@@ -42,8 +42,8 @@ class JrcServiceDesk::BranefResolution::SlaReadback
 
   def record(field, requested, applied, terms, calendar)
     @substitutions[field] = terms.merge('requested_id' => requested.fetch('id').to_i, 'applied_id' => applied.fetch('id').to_i,
-                                       'applied_entity_id' => applied.fetch('entities_id').to_i,
-                                       'purpose' => PURPOSES.fetch(field), 'calendar_id' => calendar)
+                                        'applied_entity_id' => applied.fetch('entities_id').to_i,
+                                        'purpose' => PURPOSES.fetch(field), 'calendar_id' => calendar)
   end
 
   def eligible?
