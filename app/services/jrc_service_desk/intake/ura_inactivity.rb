@@ -228,9 +228,7 @@ class JrcServiceDesk::Intake::UraInactivity
     attendance
   end
 
-  def finish_failure(code)
-    finish(@demand.remote_id ? 'partial' : 'rejected', code)
-  end
+  def finish_failure(code) = finish(@demand.remote_id ? 'partial' : 'rejected', code)
 
   def ticket_fields
     { 'type' => @route.fetch('type'), 'priority' => @route.fetch('priority'), 'requesttypes_id' => @route.fetch('request_type_id'),

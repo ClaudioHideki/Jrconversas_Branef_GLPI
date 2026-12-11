@@ -5,7 +5,7 @@
 
 - [x] Reproduzir no CI a inclusao indevida da navegacao URA no historico humano, inclusive Planejado -> Solucionado.
 - [x] Implementar marca da transferencia, recuperacao por recibo autenticado e snapshot criptografado do historico do robo. Gate de transcricao em 1a91c53: 54 testes, 485 assercoes, sem falhas funcionais; lint identificou somente alinhamento de argumentos. Ver [decisao](docs/adr/20261211-branef-transcript-stages.md).
-- [ ] Concluir os gates Rails com o ajuste de formato e registrar o aceite fisico separado.
+- [ ] Concluir o lint final e registrar o aceite fisico separado. Em 81ab362, os gates funcionais passaram, incluindo 61 testes/375 assercoes de inatividade; somente duas classes excederam o limite de tamanho em uma linha. Adotar o estilo Ruby de predicado simples ja existente, sem ampliar limites de lint.
 - [ ] Integrar a imagem aprovada e homologar os dois recortes somente na Branef; nao reescrever chamados anteriores.
 
 ## Em progresso (WIP)

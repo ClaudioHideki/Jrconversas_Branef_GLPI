@@ -90,9 +90,7 @@ class JrcServiceDesk::Intake::UraMenuClock
     !@conversation.team_id && !@conversation.assignee_id && (@conversation.pending? || @conversation.open?)
   end
 
-  def eligible_entry?(message)
-    unattended? || resolved_reentry?(message)
-  end
+  def eligible_entry?(message) = unattended? || resolved_reentry?(message)
 
   def resolved_reentry?(message)
     return false unless @conversation.resolved? && !@conversation.muted? && !@conversation.assignee_agent_bot_id
