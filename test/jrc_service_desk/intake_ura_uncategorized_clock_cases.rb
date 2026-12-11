@@ -10,6 +10,9 @@ class IntakeUraMenuClockIntegrationTest
       2.times { JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id) }
       assert_confirmed_delivery(attendance, inactivity_demands.sole)
       assert_uncategorized_robot_ticket(@remote.rows.fetch("Ticket/#{inactivity_demands.sole.remote_id}"))
+      content = @remote.rows.fetch("Ticket/#{inactivity_demands.sole.remote_id}").fetch('content')
+      assert_includes content, MENU
+      assert_includes content, 'Automação'
     end
   end
 

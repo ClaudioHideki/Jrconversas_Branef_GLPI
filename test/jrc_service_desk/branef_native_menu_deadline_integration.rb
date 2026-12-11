@@ -171,6 +171,7 @@ class BranefNativeMenuDeadlineIntegrationTest < GlpiIntegrationTest
     assert_equal team.id, @conversation.reload.team_id
     assert_includes @conversation.label_list, 'admin-sisvisa'
     assert_equal 'access', @attendance.reload.resolution.dig('ura_route', 'selectors', 'subject')
+    assert_operator @attendance.resolution.dig('human_handoff', 'after_message_id'), :>=, reply.id
     assert_equal 'cancelled', wait.fetch('state')
     assert_empty JrcServiceDesk::IntakeDemand.where(conversation: @conversation)
   end
