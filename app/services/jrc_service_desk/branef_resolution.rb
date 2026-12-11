@@ -92,7 +92,7 @@ module JrcServiceDesk::BranefResolution
 
     def resolution_selection(attendance, params)
       demand, link = existing(attendance)
-      attendance.resolution.slice('ura_wait', 'native_menu_wait', 'recovery', 'human_handoff')
+      attendance.resolution.slice('ura_wait', 'native_menu_wait', 'recovery', 'human_handoff', 'reconciliation')
                 .merge(select_route(params, configuration!, demand, link))
     end
 

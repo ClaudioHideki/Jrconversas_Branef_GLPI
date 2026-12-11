@@ -9,6 +9,9 @@ class JrcServiceDesk::BranefResolution::Recovery
   end
 
   def prepare!
+    return JrcServiceDesk::BranefResolution::WrittenRecovery.new(@attendance, @identity).call! if
+      JrcServiceDesk::BranefResolution::WrittenRecovery.applicable?(@attendance)
+
     return unless @attendance.state == 'needs_attention' && @attendance.error_code == 'forbidden'
 
     access = JrcServiceDesk::BranefResolution::Permission.access!(@identity)

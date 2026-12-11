@@ -3,6 +3,8 @@
 require_relative 'branef_ticket_actions_integration'
 
 class BranefSlaReadbackIntegrationTest < BranefTicketActionsIntegrationTest
+  def self.runnable_methods = super & instance_methods(false).map(&:to_s)
+
   def setup
     super
     @remote.rows['SLA/31'] = @remote.rows.fetch('SLA/30').merge('id' => 31, 'slms_id' => 41)
@@ -57,6 +59,47 @@ class BranefSlaReadbackIntegrationTest < BranefTicketActionsIntegrationTest
         idempotency_key: "branef-resolution/#{attendance.protocol}/plan/create")
       assert_equal 'indeterminate', command[:state]
       assert_equal 'write_not_confirmed', command[:error_code]
+    end
+  end
+
+  def test_source_can_use_an_equivalent_sla_from_an_already_authorized_other_entity
+    @connection.update!(entity_mappings: [{ 'entity_id' => 0, 'unit_id' => @unit.id }, { 'entity_id' => 8, 'unit_id' => @unit.id }])
+    @remote.rows['Entity/8'] = { 'id' => 8, 'entities_id' => 0 }
+    @remote.rows['SLA/31']['entities_id'] = 8
+    @remote.rows['SLM/41']['entities_id'] = 8
+    with_planned_ticket do |attendance, _request, _params|
+      assert_equal 'confirmed', attendance.reload.state, attendance.error_code
+      replacement = creation_command(attendance).result.fetch('source_sla_substitutions').fetch('slas_id_ttr')
+      assert_equal 8, replacement.fetch('applied_entity_id')
+      assert_equal 1, ticket_creations.size
+    end
+  end
+
+  def test_both_first_response_and_resolution_substitutions_are_confirmed_separately
+    @remote.rows['SLA/32'] = @remote.rows.fetch('SLA/30').merge('id' => 32, 'type' => 1, 'number_time' => 4, 'definition_time' => 'hour')
+    @remote.rows['SLA/33'] = @remote.rows.fetch('SLA/32').merge('id' => 33, 'slms_id' => 41)
+    mappings = @delivery_configuration.mappings.deep_dup
+    route = mappings.fetch('routes').first
+    route.delete('sla')
+    route['slas'] = { 'own' => { 'id' => 32, 'purpose' => 'own', 'calendar_id' => 0,
+                               'expected' => { 'duration' => 4, 'unit' => 'hours' } },
+                     'resolve' => { 'id' => 30, 'purpose' => 'resolve', 'calendar_id' => 0 } }
+    @delivery_configuration.update!(mappings: mappings)
+    original = @remote.method(:write!)
+    source = @remote
+    @remote.define_singleton_method(:write!) do |verb, type, id, input|
+      result = original.call(verb, type, id, input)
+      source.rows.fetch('Ticket/501')['slas_id_tto'] = 33 if verb == :post && type == 'Ticket'
+      result
+    end
+    with_planned_ticket do |attendance, _request, _params|
+      assert_equal 'confirmed', attendance.reload.state, attendance.error_code
+      substitutions = creation_command(attendance).result.fetch('source_sla_substitutions')
+      assert_equal %w[slas_id_tto slas_id_ttr], substitutions.keys.sort
+      assert_equal 'own', substitutions.fetch('slas_id_tto').fetch('purpose')
+      assert_equal 4, substitutions.fetch('slas_id_tto').fetch('duration')
+      assert_equal 'resolve', substitutions.fetch('slas_id_ttr').fetch('purpose')
+      assert_equal 1, ticket_creations.size
     end
   end
 

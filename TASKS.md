@@ -1,6 +1,12 @@
 <!-- jrc-operational-init:v1 -->
 # Backlog operacional — JRC Conversas Branef — GLPI
 
+## Confirmacao de SLA nativo - 11/12/2026
+
+- [x] Reproduzir no CI 48805182635 a troca de IDs SLA depois da criacao na origem.
+- [ ] Confirmar somente SLAs equivalentes autorizados; preservar regras GLPI, payload e tentativa original. Conciliar a abertura ja escrita sem novo POST. Ver [decisao](docs/adr/20261211-branef-source-sla-readback.md).
+- [ ] Concluir CI, laboratorio, imagem e implantacao somente Branef; homologar Resolver, CSAT e 600 segundos no piloto.
+
 ## Historico por etapa - 11/12/2026
 
 - [x] Reproduzir no CI a inclusao indevida da navegacao URA no historico humano, inclusive Planejado -> Solucionado.
