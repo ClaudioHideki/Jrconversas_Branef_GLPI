@@ -80,3 +80,10 @@ Uma tarefa deve registrar problema, escopo, critério de aceite, evidência/arqu
 - [x] Adicionar filtros de categoria por sistema/localidade/perfil/motivo/assunto/impacto preservando índices e pesquisa textual.
 - [ ] Concluir CI final, imagem, implantação autorizada e aceite físico dos dois caminhos com chamado único.
 - [ ] Pesquisa no chat: integrar a resposta 1-5 ao protocolo antes da reentrada no Broker e Meta direta; manter envio atual por link até homologar. Viabilidade e dependências no ADR 20261210.
+
+## Timeout da categorizacao - 10/12/2026
+
+- [x] Confirmar timeout HTTP de 15 segundos no preview autenticado; abertura GLPI nao executada.
+- [x] Reproduzir no CI a verificacao operacional repetida em 555 rotas: 553 leituras de mapeamento para uma entidade; run 48678626637.
+- [ ] Validar correcao por entidade e revogacao antes da submissao no CI.
+- [ ] Publicar imagem aprovada somente na Branef e retomar o mesmo protocolo sem duplicar; conferir Planejado, Solucionado, categoria, historico, CSAT e 600 segundos reais sem categoria.

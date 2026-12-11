@@ -130,8 +130,9 @@ module JrcServiceDesk::BranefResolution
 
     def choices(config, link)
       entity_ids = @access.entity_ids.to_set
+      entity_ids.select! { |entity| JrcServiceDesk::BranefResolution::Permission.entity_allowed?(@access, entity) }
       config.mappings.fetch('routes').each_with_index.filter_map do |route, index|
-        next unless route_allowed?(route, link, entity_ids)
+        next unless route_in_scope?(route, link, entity_ids)
 
         { index: index, label: route_label(config, route), selectors: route.slice(*JrcServiceDesk::Intake::Mapping::SELECTORS),
           facets: route_facets(config, route) }
@@ -149,9 +150,14 @@ module JrcServiceDesk::BranefResolution
     end
 
     def route_allowed?(route, link, entity_ids)
+      route_in_scope?(route, link, entity_ids) &&
+        JrcServiceDesk::BranefResolution::Permission.entity_allowed?(@access, route['entity_id'].to_i)
+    end
+
+    def route_in_scope?(route, link, entity_ids)
       entity = route['entity_id'].to_i
       route['system'] != 'pgls' && route['category_id'].to_i.positive? && entity_ids.include?(entity) &&
-        (!link || link.entity_id == entity) && JrcServiceDesk::BranefResolution::Permission.entity_allowed?(@access, entity)
+        (!link || link.entity_id == entity)
     end
 
     def route_label(config, route)

@@ -23,3 +23,11 @@ O Broker consome a nota antes de criar outro ciclo fisico, exigindo integracao s
 O menu novo exige atualizar o digest e selecionar nova revisao imutavel da rota com `allow_uncategorized=true`, somente no piloto. Preservar o snapshot antigo. O relogio comeca no espelho autenticado do menu; resposta ou intervencao humana cancela a admissao.
 
 Separar teste de falha, CI, laboratorio, imagem, implantacao e aceite fisico. Aceite: um protocolo e um GLPI em 3 e depois 5, categoria e historico conferidos, nota no WhatsApp e CSAT, seguida de outra entrada com 600 segundos reais sem resposta e um unico GLPI Solucionado sem categoria.
+
+## Correcao da consulta de categorias em 10/12/2026
+
+O ensaio autenticado confirmou timeout HTTP de 15 segundos na consulta de categorias. A verificacao operacional repetia o calculo completo de mapeamentos e supervisao para cada rota. A consulta direta reproduziu centenas de leituras e milhares de acessos ao cache; o request HTTP terminou antes de abrir o formulario.
+
+Calcular o conjunto autorizado uma vez por entidade durante cada preview, mantendo filtros por sistema, categoria e entidade do chamado vinculado. A submissao continua revalidando a rota selecionada depois de obter o lock da conversa; uma revogacao posterior ao preview deve impedir a abertura. Nao aumentar o timeout nem guardar autorizacao entre requisicoes.
+
+Acrescentar regressao com 555 rotas e limite de trabalho proporcional as entidades, mantendo rotas fora do escopo excluidas, alem do teste de revogacao entre preview e submissao. Fonte, CI, nova imagem e reteste fisico permanecem evidencias distintas.
