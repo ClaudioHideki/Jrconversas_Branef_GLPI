@@ -2,10 +2,14 @@
 
 require_relative 'intake_ura_menu_recovery_fixture'
 require_relative 'intake_ura_menu_checksum_recovery_cases'
+require_relative 'intake_ura_status_readback_cases'
+require_relative 'intake_ura_written_recovery_cases'
 
 module IntakeUraMenuRecoveryCases
   include IntakeUraMenuRecoveryFixture
   include IntakeUraMenuChecksumRecoveryCases
+  include IntakeUraStatusReadbackCases
+  include IntakeUraWrittenRecoveryCases
 
   def test_reviewed_nico_entry_recovers_the_original_episode_without_another_message_or_ticket
     attendance, menu = legacy_nico_entry
