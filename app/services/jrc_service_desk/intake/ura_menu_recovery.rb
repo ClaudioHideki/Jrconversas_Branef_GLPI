@@ -108,7 +108,7 @@ class JrcServiceDesk::Intake::UraMenuRecovery
 
     expected = JrcNico::IntentClassifier.call(@first).except('detected_at')
     guidance.except('detected_at') == expected &&
-      Time.iso8601(guidance.fetch('detected_at')).between?(@first.created_at.beginning_of_second, @menu.created_at)
+      Time.iso8601(guidance.fetch('detected_at')).between?(@first.created_at.change(usec: 0), @menu.created_at)
   end
 
   def exact_control?
