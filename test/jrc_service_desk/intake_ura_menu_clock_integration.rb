@@ -2,11 +2,13 @@
 
 require_relative 'intake_ura_inactivity_integration'
 require_relative 'intake_ura_menu_reentry_cases'
+require_relative 'intake_ura_menu_assistance_cases'
 require 'active_support/testing/time_helpers'
 
 class IntakeUraMenuClockIntegrationTest < IntakeUraInactivityIntegrationTest
   include ActiveSupport::Testing::TimeHelpers
   include IntakeUraMenuReentryCases
+  include IntakeUraMenuAssistanceCases
   MENU = 'Escolha uma opção sintética.'
 
   def setup
