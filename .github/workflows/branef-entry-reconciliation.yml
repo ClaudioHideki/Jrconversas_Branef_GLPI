@@ -66,6 +66,8 @@ jobs:
           test "$POSTGRES_DATABASE" = branef_glpi_test
           bundle exec rails db:schema:load
           bundle exec rails runner 'raise "Expected disposable test database" unless Rails.env.test? && ActiveRecord::Base.connection_db_config.database == "branef_glpi_test"; migrations = ActiveRecord::MigrationContext.new(Rails.root.join("db/migrate")); migrations.migrate; raise "Pending migrations" if migrations.needs_migration?'
+      - name: Branef NICO menu and reviewed episode recovery
+        run: bundle exec ruby test/jrc_service_desk/intake_ura_uncategorized_integration.rb --name '/nico_guidance|menu_recovery|reviewed_nico_entry/'
       - name: Branef source SLA equivalence and read-only reconciliation
         run: bundle exec ruby test/jrc_service_desk/branef_sla_readback_integration.rb
       - name: Robot and human transcripts preserve their own stages
