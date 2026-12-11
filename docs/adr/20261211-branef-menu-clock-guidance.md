@@ -1,0 +1,23 @@
+# Temporizador da URA e orientacao interna do NICO
+
+Estado: correcao autorizada exclusivamente na Branef em 11/12/2026. Gates de CI, imagem, implantacao e aceite fisico permanecem separados.
+
+## Falha observada
+
+A entrada autenticada gerou atendimento e protocolo, e a saudacao e o menu foram entregues. O atendimento permaneceu em `ura_wait.state = entry`, sem prazo nem demanda de inatividade. A orientacao interna `nico_assistance` sobre a primeira entrada incrementou a revisao de controle da conversa. Essa revisao tambem protege o temporizador contra intervencao humana. A primeira regressao apenas com webhook passou (7691944, CI 48840706556); ela nao reproduziu o incidente. O evento real do listener NICO reproduziu `Expected armed, Actual entry` em 117fb08, CI 48843392182.
+
+## Decisao
+
+Enquanto a primeira entrada pertence ao menu autenticado, o listener do NICO adia a recomendacao interna. A verificacao ocorre sob o lock da conversa e exige o escopo selecionado, configuracao ativa, ausencia de equipe/agente e a mesma primeira mensagem. O NICO continua disponivel depois de uma escolha ou tomada humana e fora do piloto. Nao alterar triggers, contadores de controle, regras GLPI, permissoes, Broker compartilhado ou prazos para admitir intervencoes desconhecidas.
+
+A auditoria do caminho registra somente IDs operacionais e resultados das verificacoes. Nao registrar texto da conversa, telefone, token, segredo ou fingerprint da credencial.
+
+## Recuperacao explicitamente revisada
+
+Uma entrada antiga afetada por essa anotacao pode ser recuperada uma vez, informando protocolo, menu e revisao conferidos. Exigir a origem autenticada ainda valida, a mesma configuracao sem categoria, a anotacao NICO correspondente a entrada, apenas saudacao com protocolo e menu entregues, dez minutos ja decorridos, nenhum novo retorno e nenhuma demanda, comando ou vinculo GLPI existente. A revisao deve explicar exatamente os dois espelhos e a anotacao. Troca humana, controle extra ou credencial alterada bloqueiam a recuperacao.
+
+Conservar episodio e protocolo. Registrar a revisao, armar o prazo original do menu e deixar o job e o ledger idempotentes existentes criarem e solucionarem um unico chamado. Nao reenviar saudacao, forjar entrada, ajustar horarios de mensagens ou chamar GLPI dentro do lock. Essa recuperacao nao representa o aceite de um novo teste fisico de 600 segundos.
+
+## Evidencia pendente
+
+A regressao de recuperacao falhou por ausencia do executor em fdab99e e 117fb08. A correcao deve passar a suite completa, laboratorio GLPI 10, publicacao por SHA e gates da imagem antes do deploy apenas do JRC Branef. O aceite final exige novo oi no canal de teste, prazo real de 600 segundos e consulta que encontre exatamente um chamado Solucionado, sem categoria. Preservar a evidencia anterior de falha e os chamados humanos ja conciliados.

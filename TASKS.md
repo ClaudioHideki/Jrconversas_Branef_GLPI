@@ -100,3 +100,11 @@ Uma tarefa deve registrar problema, escopo, critério de aceite, evidência/arqu
 - [x] Reproduzir no CI a verificacao operacional repetida em 555 rotas: 553 leituras de mapeamento para uma entidade; run 48678626637.
 - [ ] Validar correcao por entidade e revogacao antes da submissao no CI.
 - [ ] Publicar imagem aprovada somente na Branef e retomar o mesmo protocolo sem duplicar; conferir Planejado, Solucionado, categoria, historico, CSAT e 600 segundos reais sem categoria.
+
+## Temporizador e orientacao NICO - 11/12/2026
+
+- [x] Confirmar falha fisica: protocolo e menu entregues, espera sem deadline e nenhum chamado criado. Preservar evidencia operacional.
+- [x] Reproduzir interferencia do listener NICO em CI 48843392182, com eventos desserializados como no worker real.
+- [x] Adiar recomendacao somente enquanto a primeira entrada pertence a URA selecionada; recuperar episodio revisado sem reenviar e sem trocar a chave idempotente. Ver ADR 20261211-branef-menu-clock-guidance.
+- [ ] CI final, laboratorio GLPI 10, imagem por SHA e implantacao exclusivamente Branef.
+- [ ] Recuperar episodio revisado e homologar novo ciclo de 600 segundos reais: um chamado Solucionado, sem categoria.

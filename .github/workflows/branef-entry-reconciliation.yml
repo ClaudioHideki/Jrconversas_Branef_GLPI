@@ -105,6 +105,11 @@ jobs:
           app/services/jrc_service_desk/intake/ura_inactivity.rb
           app/services/jrc_service_desk/intake/ura_inactivity_scope.rb
           app/services/jrc_service_desk/intake/ura_menu_clock.rb
+          app/services/jrc_service_desk/intake/ura_menu_assistance.rb
+          app/services/jrc_service_desk/intake/ura_menu_audit.rb
+          app/services/jrc_service_desk/intake/ura_menu_recovery.rb
+          test/jrc_service_desk/intake_ura_menu_assistance_cases.rb
+          test/jrc_service_desk/intake_ura_menu_recovery_cases.rb
           test/jrc_service_desk/intake_ura_uncategorized_integration.rb
           test/jrc_service_desk/intake_ura_uncategorized_source.rb
           test/jrc_service_desk/intake_ura_uncategorized_clock_cases.rb

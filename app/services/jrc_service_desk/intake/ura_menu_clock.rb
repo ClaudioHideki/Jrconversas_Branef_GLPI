@@ -40,11 +40,14 @@ class JrcServiceDesk::Intake::UraMenuClock
 
   def self.capture(conversation, user, token)
     config_id = configuration_id(conversation)
-    return yield unless config_id && user.is_a?(User) && token&.owner == user
+    return yield unless config_id
+
+    principal = user.is_a?(User) && token&.owner == user
 
     conversation.with_lock('FOR NO KEY UPDATE') do
       message = yield
-      new(conversation, config_id).observe(message, user, token)
+      new(conversation, config_id).observe(message, user, token) if principal
+      JrcServiceDesk::Intake::UraMenuAudit.record(conversation, message, user, token, principal: principal)
       message
     end
   end

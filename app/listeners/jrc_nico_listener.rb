@@ -24,8 +24,10 @@ class JrcNicoListener < BaseListener
     allowed_inboxes = Array(account.custom_attributes['nico_inbox_ids']).map(&:to_i)
     return if allowed_inboxes.any? && allowed_inboxes.exclude?(message.inbox_id)
 
-    recommendation = JrcNico::IntentClassifier.call(message)
     message.conversation.with_lock do
+      next if JrcServiceDesk::Intake::UraMenuAssistance.defer?(message)
+
+      recommendation = JrcNico::IntentClassifier.call(message)
       attributes = message.conversation.custom_attributes.to_h
       message.conversation.update!(custom_attributes: attributes.merge('nico_assistance' => recommendation))
     end
