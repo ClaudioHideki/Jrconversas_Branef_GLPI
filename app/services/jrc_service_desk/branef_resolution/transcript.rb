@@ -52,8 +52,10 @@ class JrcServiceDesk::BranefResolution::Transcript
 
   def legacy_handoff_at
     first = @conversation.messages.find(@attendance.first_message_id)
-    receipts = JrcFlowEffectReceipt.where(account_id: @conversation.account_id, inbox_id: @conversation.inbox_id,
-      conversation_id: @conversation.id, operation: 'domain', created_at: first.created_at..)
+    receipts = JrcFlowEffectReceipt.where(
+      account_id: @conversation.account_id, inbox_id: @conversation.inbox_id,
+      conversation_id: @conversation.id, operation: 'domain', created_at: first.created_at..
+    )
     receipts.where("domain_result ->> 'command' = ?", 'service_desk_handoff').order(:created_at, :id).pick(:created_at)
   end
 
