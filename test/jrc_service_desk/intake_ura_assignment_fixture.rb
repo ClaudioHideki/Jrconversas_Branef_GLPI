@@ -33,6 +33,7 @@ module IntakeUraAssignmentFixture
       )
     end
   end
+
   def outside_assignment_pilot
     previous = ENV.fetch('BRANEF_URA_INACTIVITY_TEST_SCOPE', nil)
     ENV.delete('BRANEF_URA_INACTIVITY_TEST_SCOPE')
