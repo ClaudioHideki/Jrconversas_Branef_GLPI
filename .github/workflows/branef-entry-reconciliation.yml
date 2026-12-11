@@ -1,7 +1,7 @@
 name: Branef attendance protocol validation
 on:
   push:
-    branches: [codex/branef-entry-reconcile-20261208, codex/branef-resolver-tecnicos-20261208, codex/branef-inatividade-sem-categoria-20261209, codex/branef-resolver-abrir-csat-20261210, codex/branef-recovery-csat-20261210]
+    branches: [codex/branef-entry-reconcile-20261208, codex/branef-resolver-tecnicos-20261208, codex/branef-inatividade-sem-categoria-20261209, codex/branef-resolver-abrir-csat-20261210, codex/branef-recovery-csat-20261210, codex/branef-sla-readback-20261211]
   workflow_dispatch:
 permissions:
   contents: read
@@ -66,6 +66,8 @@ jobs:
           test "$POSTGRES_DATABASE" = branef_glpi_test
           bundle exec rails db:schema:load
           bundle exec rails runner 'raise "Expected disposable test database" unless Rails.env.test? && ActiveRecord::Base.connection_db_config.database == "branef_glpi_test"; migrations = ActiveRecord::MigrationContext.new(Rails.root.join("db/migrate")); migrations.migrate; raise "Pending migrations" if migrations.needs_migration?'
+      - name: Branef source SLA equivalence and read-only reconciliation
+        run: bundle exec ruby test/jrc_service_desk/branef_sla_readback_integration.rb
       - name: Robot and human transcripts preserve their own stages
         run: bundle exec ruby test/jrc_service_desk/branef_transcript_integration.rb
       - name: New recovery and in-chat CSAT code has no lint debt
