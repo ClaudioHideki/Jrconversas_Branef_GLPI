@@ -78,14 +78,17 @@ class JrcServiceDesk::Intake::UraMenuRecovery
     JrcFlowEffects::Request::UUID.match?(episode) &&
       !JrcServiceDesk::IntakeDemand.exists?(conversation: @conversation) &&
       !JrcServiceDesk::GlpiReferenceLink.exists?(account: account, conversation: @conversation) &&
-      !JrcServiceDesk::GlpiCommand.where(account: account).where('idempotency_key LIKE ?', "intake/#{episode}/%").exists?
+      !JrcServiceDesk::GlpiCommand.where(account: account).exists?(['idempotency_key LIKE ?', "intake/#{episode}/%"])
   end
 
   def valid_mirrors?
     return false unless @mirrors.size == 2 && @menu.id == @menu_id && @mirrors.all? { |message| original_mirror?(message) }
-    return false unless @mirrors.first.content.to_s.include?(@protocol) && @menu.created_at <= 10.minutes.ago
+    reviewed_prompt?
+  end
 
-    @wait['menu_sha256'] == ENV['BRANEF_URA_MENU_SHA256'] && Digest::SHA256.hexdigest(@menu.content.to_s) == @wait['menu_sha256']
+  def reviewed_prompt?
+    @mirrors.first.content.to_s.include?(@protocol) && @menu.created_at <= 10.minutes.ago &&
+      @wait['menu_sha256'] == ENV['BRANEF_URA_MENU_SHA256'] && Digest::SHA256.hexdigest(@menu.content.to_s) == @wait['menu_sha256']
   end
 
   def original_mirror?(message)
@@ -120,8 +123,10 @@ class JrcServiceDesk::Intake::UraMenuRecovery
   def arm!
     review = { 'menu_id' => @menu_id, 'prior_revision' => @wait.fetch('revision'), 'control_revision' => @reviewed_revision,
                'component' => 'nico_guidance', 'reviewed_at' => Time.current.iso8601(6) }
-    wait = @wait.merge('state' => 'armed', 'revision' => @reviewed_revision, 'menu_id' => @menu_id,
-                      'deadline' => (@menu.created_at + 10.minutes).iso8601(6), 'reviewed_menu' => review)
+    wait = @wait.merge(
+      'state' => 'armed', 'revision' => @reviewed_revision, 'menu_id' => @menu_id,
+      'deadline' => (@menu.created_at + 10.minutes).iso8601(6), 'reviewed_menu' => review
+    )
     @attendance.update!(resolution: @attendance.resolution.merge('ura_wait' => wait))
   end
 end

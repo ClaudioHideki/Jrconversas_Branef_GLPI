@@ -47,8 +47,7 @@ class JrcServiceDesk::Intake::UraMenuClock
     conversation.with_lock('FOR NO KEY UPDATE') do
       message = yield
       new(conversation, config_id).observe(message, user, token) if principal
-      JrcServiceDesk::Intake::UraMenuAudit.record(conversation, message, user, token, principal: principal)
-      message
+      message.tap { JrcServiceDesk::Intake::UraMenuAudit.record(conversation, message, user, token, principal: principal) }
     end
   end
 

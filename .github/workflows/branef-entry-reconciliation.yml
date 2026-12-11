@@ -61,6 +61,22 @@ jobs:
             app/services/jrc_service_desk/branef_resolution/category_choices.rb \
             test/jrc_service_desk/branef_ticket_actions_integration.rb \
             app/controllers/api/v1/accounts/conversations_controller.rb
+          python3 script/branef_lint_delta.py 39571e0da267d661c406e6e24a2c9bad6b83dd49 app/listeners/jrc_nico_listener.rb
+      - name: Inactivity lint before image publication
+        run: >-
+          bundle exec rubocop
+          app/services/jrc_service_desk/intake/ura_inactivity.rb
+          app/services/jrc_service_desk/intake/ura_inactivity_scope.rb
+          app/services/jrc_service_desk/intake/ura_menu_clock.rb
+          app/services/jrc_service_desk/intake/ura_menu_assistance.rb
+          app/services/jrc_service_desk/intake/ura_menu_audit.rb
+          app/services/jrc_service_desk/intake/ura_menu_recovery.rb
+          test/jrc_service_desk/intake_ura_menu_assistance_cases.rb
+          test/jrc_service_desk/intake_ura_menu_recovery_cases.rb
+          test/jrc_service_desk/intake_ura_uncategorized_integration.rb
+          test/jrc_service_desk/intake_ura_uncategorized_source.rb
+          test/jrc_service_desk/intake_ura_uncategorized_clock_cases.rb
+          test/jrc_service_desk/intake_ura_uncategorized_native_cases.rb
       - name: Disposable Rails schema
         run: |
           test "$POSTGRES_DATABASE" = branef_glpi_test
@@ -99,21 +115,6 @@ jobs:
         run: bundle exec ruby test/jrc_service_desk/branef_chat_csat_integration.rb
       - name: Uncategorized inactivity through both real deadline paths
         run: bundle exec ruby test/jrc_service_desk/intake_ura_uncategorized_integration.rb
-      - name: Inactivity lint before image publication
-        run: >-
-          bundle exec rubocop
-          app/services/jrc_service_desk/intake/ura_inactivity.rb
-          app/services/jrc_service_desk/intake/ura_inactivity_scope.rb
-          app/services/jrc_service_desk/intake/ura_menu_clock.rb
-          app/services/jrc_service_desk/intake/ura_menu_assistance.rb
-          app/services/jrc_service_desk/intake/ura_menu_audit.rb
-          app/services/jrc_service_desk/intake/ura_menu_recovery.rb
-          test/jrc_service_desk/intake_ura_menu_assistance_cases.rb
-          test/jrc_service_desk/intake_ura_menu_recovery_cases.rb
-          test/jrc_service_desk/intake_ura_uncategorized_integration.rb
-          test/jrc_service_desk/intake_ura_uncategorized_source.rb
-          test/jrc_service_desk/intake_ura_uncategorized_clock_cases.rb
-          test/jrc_service_desk/intake_ura_uncategorized_native_cases.rb
       - run: git diff --check
   ticket-actions-ui:
     runs-on: ubuntu-24.04

@@ -9,9 +9,7 @@ module IntakeUraMenuAssistanceCases
     mirror('outgoing', 'Saudação sintética')
     mirror('outgoing', self.class::MENU)
     attendance = @conversation.branef_attendances.open.sole
-    assert_equal 'armed', attendance.resolution.dig('ura_wait', 'state')
-    assert_nil @conversation.reload.custom_attributes['nico_assistance']
-    scheduled_deadline(attendance)
+    assert_guidance_deferred(attendance)
     guide(incoming)
     assert_nil @conversation.reload.custom_attributes['nico_assistance']
     assert_equal 1, deadline_jobs(attendance).size
@@ -34,6 +32,12 @@ module IntakeUraMenuAssistanceCases
     incoming = @conversation.messages.incoming.last
     guide(incoming)
     assert_equal incoming.id, @conversation.reload.custom_attributes.dig('nico_assistance', 'message_id')
+  end
+
+  def assert_guidance_deferred(attendance)
+    assert_equal 'armed', attendance.resolution.dig('ura_wait', 'state')
+    assert_nil @conversation.reload.custom_attributes['nico_assistance']
+    scheduled_deadline(attendance)
   end
 
   def enable_nico_guidance

@@ -3,24 +3,40 @@
 module IntakeUraMenuRecoveryCases
   def test_reviewed_nico_entry_recovers_the_original_episode_without_another_message_or_ticket
     attendance, menu = legacy_nico_entry
-    message_ids = @conversation.messages.where(message_type: [:incoming, :outgoing], private: false).pluck(:id)
+    message_ids = public_service_message_ids
     travel 11.minutes do
       2.times { recover_menu(attendance, menu) }
-      wait = attendance.reload.resolution.fetch('ura_wait')
-      assert_equal 'armed', wait.fetch('state')
-      assert_equal menu.id, wait.fetch('menu_id')
-      assert_in_delta 600, Time.iso8601(wait.fetch('deadline')) - menu.created_at, 0.001
-      assert_equal 1, deadline_jobs(attendance).size
-      assert_equal message_ids, @conversation.messages.where(message_type: [:incoming, :outgoing], private: false).pluck(:id)
+      assert_reviewed_menu_armed(attendance, menu, message_ids)
       2.times { JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id) }
       demand = inactivity_demands.sole
       assert_confirmed_delivery(attendance, demand)
-      assert_equal 0, @remote.rows.fetch("Ticket/#{demand.remote_id}")['itilcategories_id'].to_i
-      assert_equal attendance.protocol, demand.source_context.fetch('branef_protocol')
-      recover_menu(attendance, menu)
-      assert_equal demand.id, inactivity_demands.sole.id
-      assert_equal message_ids, @conversation.messages.where(message_type: [:incoming, :outgoing], private: false).pluck(:id)
+      assert_recovered_bot_ticket(attendance, demand)
+      assert_recovery_replayed(attendance, menu, demand, message_ids)
     end
+  end
+
+  def assert_reviewed_menu_armed(attendance, menu, message_ids)
+    wait = attendance.reload.resolution.fetch('ura_wait')
+    assert_equal 'armed', wait.fetch('state')
+    assert_equal menu.id, wait.fetch('menu_id')
+    assert_in_delta 600, Time.iso8601(wait.fetch('deadline')) - menu.created_at, 0.001
+    assert_equal 1, deadline_jobs(attendance).size
+    assert_equal message_ids, public_service_message_ids
+  end
+
+  def assert_recovered_bot_ticket(attendance, demand)
+    assert_equal 0, @remote.rows.fetch("Ticket/#{demand.remote_id}")['itilcategories_id'].to_i
+    assert_equal attendance.protocol, demand.source_context.fetch('branef_protocol')
+  end
+
+  def assert_recovery_replayed(attendance, menu, demand, message_ids)
+    recover_menu(attendance, menu)
+    assert_equal demand.id, inactivity_demands.sole.id
+    assert_equal message_ids, public_service_message_ids
+  end
+
+  def public_service_message_ids
+    @conversation.messages.where(message_type: [:incoming, :outgoing], private: false).pluck(:id)
   end
 
   def test_menu_recovery_requires_the_reviewed_protocol_and_control_revision
@@ -90,8 +106,10 @@ module IntakeUraMenuRecoveryCases
   end
 
   def legacy_service_message(content)
-    @conversation.messages.create!(account: @account, inbox: @inbox, message_type: :outgoing, sender: @user, content: content,
-                                    status: :delivered, private: false, content_attributes: { 'jrc_broker_message_id' => SecureRandom.uuid })
+    @conversation.messages.create!(
+      account: @account, inbox: @inbox, message_type: :outgoing, sender: @user, content: content,
+      status: :delivered, private: false, content_attributes: { 'jrc_broker_message_id' => SecureRandom.uuid }
+    )
   end
 
   def recover_menu(attendance, menu, protocol: attendance.protocol, control_revision: @conversation.reload.jrc_effect_control_revision)
