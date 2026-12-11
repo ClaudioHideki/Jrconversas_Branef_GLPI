@@ -22,19 +22,29 @@ class JrcServiceDesk::BranefResolution::SlaReadback
     applied = read_sla(actual)
     return false unless definition(requested) == definition(applied)
 
-    slm = @client.get("SLM/#{JrcServiceDesk::Input.id(requested.fetch('slms_id'))}")
-    calendar = JrcServiceDesk::Glpi::Identifiers.remote(slm.fetch('calendars_id'))
-    terms = { 'duration' => Integer(requested.fetch('number_time').to_s, 10), 'unit' => UNITS.fetch(requested.fetch('definition_time')) }
+    terms, calendar = terms_for(requested)
     return false unless terms.fetch('duration').positive?
 
     validate!(requested, @command.entity_id, field, calendar, terms)
     validate!(applied, applied.fetch('entities_id'), field, calendar, terms)
-    @substitutions[field] = terms.merge('requested_id' => requested.fetch('id').to_i, 'applied_id' => applied.fetch('id').to_i,
-      'applied_entity_id' => applied.fetch('entities_id').to_i, 'purpose' => PURPOSES.fetch(field), 'calendar_id' => calendar)
+    record(field, requested, applied, terms, calendar)
     true
   end
 
   private
+
+  def terms_for(sla)
+    slm = @client.get("SLM/#{JrcServiceDesk::Input.id(sla.fetch('slms_id'))}")
+    calendar = JrcServiceDesk::Glpi::Identifiers.remote(slm.fetch('calendars_id'))
+    terms = { 'duration' => Integer(sla.fetch('number_time').to_s, 10), 'unit' => UNITS.fetch(sla.fetch('definition_time')) }
+    [terms, calendar]
+  end
+
+  def record(field, requested, applied, terms, calendar)
+    @substitutions[field] = terms.merge('requested_id' => requested.fetch('id').to_i, 'applied_id' => applied.fetch('id').to_i,
+                                       'applied_entity_id' => applied.fetch('entities_id').to_i,
+                                       'purpose' => PURPOSES.fetch(field), 'calendar_id' => calendar)
+  end
 
   def eligible?
     ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] == @command.account_id.to_s && @access.connection.primary_source? &&
@@ -44,7 +54,7 @@ class JrcServiceDesk::BranefResolution::SlaReadback
 
   def read_sla(id)
     row = @client.get("SLA/#{JrcServiceDesk::Input.id(id)}")
-    raise JrcServiceDesk::Glpi::Error.new('invalid_response') unless row['id'].to_s == id.to_s
+    raise JrcServiceDesk::Glpi::Error, 'invalid_response' unless row['id'].to_s == id.to_s
 
     row
   end

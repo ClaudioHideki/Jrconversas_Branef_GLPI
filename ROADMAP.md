@@ -55,3 +55,5 @@ Recuperar somente a abertura sem tentativa, validar a unidade antes de alterar a
 Separar abertura planejada de resolução solucionada, simplificar categorias e preparar pesquisa no chat sem confundir nota com reentrada. A decisão de status substitui a regra humana anterior para novos atendimentos, preservando os recibos existentes. Ver ADR 20261210 e TASKS.
 
 O aceite fisico identificou timeout na autorizacao do catalogo grande. Reduzir a consulta a uma verificacao por entidade e preservar a revalidacao operacional na submissao antes de concluir a homologacao.
+
+Confirmacao dos SLAs da origem: preservar regras GLPI, registrar substituicoes equivalentes autorizadas e conciliar a mesma tentativa Planejada antes de Resolver. Ver ADR 20261211-branef-source-sla-readback. CI funcional ecdb181: 47 testes/352 assercoes e historico54/485 aprovados; lint final e aceite fisico ainda pendentes.

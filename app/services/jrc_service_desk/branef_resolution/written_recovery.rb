@@ -15,22 +15,38 @@ class JrcServiceDesk::BranefResolution::WrittenRecovery
 
   def call!
     access = JrcServiceDesk::BranefResolution::Permission.access!(@identity)
-    unless JrcServiceDesk::BranefAttendance.enabled?(@attendance.conversation) &&
-        @attendance.account_user_id == access.context.account_user.id
-      raise Pundit::NotAuthorizedError
-    end
-    command = JrcServiceDesk::GlpiCommand.find_by(account_id: access.context.account.id, glpi_connection: access.connection,
-      account_user: @attendance.account_user, operation: 'ticket.create',
-      idempotency_key: "branef-resolution/#{@attendance.protocol}/plan/create")
-    unless command&.remote_id.to_i.positive? && %w[indeterminate succeeded].include?(command.state) &&
-        [nil, command.remote_id].include?(@attendance.remote_id)
-      raise JrcServiceDesk::Glpi::Error.new('resolution_recovery_requires_reconciliation', 409)
-    end
-
+    authorize!(access)
+    command = creation_command!(access)
     JrcServiceDesk::Glpi::Reconcile.new.call(access: access, command: command)
+    resume!(command)
+    @attendance
+  end
+
+  private
+
+  def authorize!(access)
+    allowed = JrcServiceDesk::BranefAttendance.enabled?(@attendance.conversation) &&
+              @attendance.account_user_id == access.context.account_user.id
+    raise Pundit::NotAuthorizedError unless allowed
+  end
+
+  def creation_command!(access)
+    command = JrcServiceDesk::GlpiCommand.find_by(account_id: access.context.account.id, glpi_connection: access.connection,
+                                                account_user: @attendance.account_user, operation: 'ticket.create',
+                                                idempotency_key: "branef-resolution/#{@attendance.protocol}/plan/create")
+    raise JrcServiceDesk::Glpi::Error.new('resolution_recovery_requires_reconciliation', 409) unless recoverable?(command)
+
+    command
+  end
+
+  def recoverable?(command)
+    command&.remote_id.to_i.positive? && %w[indeterminate succeeded].include?(command.state) &&
+      [nil, command.remote_id].include?(@attendance.remote_id)
+  end
+
+  def resume!(command)
     receipt = { 'command_id' => command.id, 'remote_id' => command.remote_id, 'checked_at' => Time.current.iso8601(6) }
     @attendance.update!(state: 'queued', error_code: nil, resolution: @attendance.resolution.merge('reconciliation' => receipt))
     @attendance.conversation.update!(status: :snoozed, snoozed_until: nil)
-    @attendance
   end
 end
