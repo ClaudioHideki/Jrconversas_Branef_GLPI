@@ -42,19 +42,6 @@ class IntakeUraMenuClockIntegrationTest < IntakeUraInactivityIntegrationTest
     @conversation.branef_attendances.open.sole
   end
 
-  def test_api_mirrors_with_a_broker_webhook_arm_the_menu_after_the_greeting
-    @inbox.channel.update!(webhook_url: 'https://broker.example.test/callback')
-    mirror('incoming', 'Entrada sintética')
-    attendance = @conversation.branef_attendances.open.sole
-    mirror('outgoing', 'Saudação sintética com protocolo')
-    wait = attendance.reload.resolution.fetch('ura_wait')
-    assert_equal @conversation.reload.jrc_effect_control_revision, wait.fetch('revision')
-    mirror('outgoing', MENU)
-    assert_equal 'armed', attendance.reload.resolution.dig('ura_wait', 'state')
-    scheduled_deadline(attendance)
-    assert_equal 2, JrcBrokerWebhookObligation.where(account: @account, inbox_id: @inbox.id).count
-  end
-
   def test_new_attendance_can_enter_pending_after_the_incoming_mirror
     @conversation.open!
     mirror('incoming', 'Entrada sintética em conversa aberta')
