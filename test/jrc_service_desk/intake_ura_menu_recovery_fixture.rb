@@ -49,7 +49,7 @@ module IntakeUraMenuRecoveryFixture
     )
   end
 
-  def recover_menu(attendance, menu, protocol: attendance.protocol, control_revision: @conversation.reload.jrc_effect_control_revision)
-    JrcServiceDesk::Intake::UraMenuRecovery.new(attendance, protocol: protocol, menu_id: menu.id, control_revision: control_revision).call!
+  def recover_menu(attendance, menu, protocol: attendance.protocol, control_revision: @conversation.reload.jrc_effect_control_revision, **review)
+    JrcServiceDesk::Intake::UraMenuRecovery.new(attendance, protocol: protocol, menu_id: menu.id, control_revision: control_revision, **review).call!
   end
 end

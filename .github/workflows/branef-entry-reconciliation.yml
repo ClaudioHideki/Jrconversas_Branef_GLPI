@@ -74,6 +74,7 @@ jobs:
           test/jrc_service_desk/intake_ura_menu_clock_integration.rb
           test/jrc_service_desk/intake_ura_menu_assistance_cases.rb
           test/jrc_service_desk/intake_ura_menu_recovery_cases.rb
+          test/jrc_service_desk/intake_ura_menu_checksum_recovery_cases.rb
           test/jrc_service_desk/intake_ura_menu_recovery_fixture.rb
           test/jrc_service_desk/intake_ura_uncategorized_integration.rb
           test/jrc_service_desk/intake_ura_uncategorized_source.rb
