@@ -84,14 +84,16 @@ module JrcServiceDesk::BranefResolution
                    attendance.first_message_id
                  end
       last_id = @conversation.messages.maximum(:id)
+      transcript = JrcServiceDesk::BranefResolution::Transcript.new(attendance).human(first_id: first_id, last_id: last_id)
       attendance.assign_attributes(last_message_id: last_id, account_user: @member, state: 'queued',
-                                   resolution: resolution_selection(attendance, params), transcript: history(first_id, last_id))
+                                   resolution: resolution_selection(attendance, params), transcript: transcript)
       attendance.closed_at = Time.current if closing
     end
 
     def resolution_selection(attendance, params)
       demand, link = existing(attendance)
-      attendance.resolution.slice('ura_wait', 'native_menu_wait', 'recovery').merge(select_route(params, configuration!, demand, link))
+      attendance.resolution.slice('ura_wait', 'native_menu_wait', 'recovery', 'human_handoff')
+                .merge(select_route(params, configuration!, demand, link))
     end
 
     def configuration!
@@ -188,29 +190,6 @@ module JrcServiceDesk::BranefResolution
         'connection_version' => @access.connection.lock_version, 'subject' => params[:subject].to_s.squish.first(200),
         'solution' => params[:solution].to_s.strip.first(2_000).presence, 'demand_id' => demand&.id,
         'reference_id' => link&.id, 'intent' => params[:intent] }.compact
-    end
-
-    def history(first_id, last_id)
-      @conversation.messages.where(id: first_id..last_id, private: false, message_type: [:incoming, :outgoing, :template])
-                   .order(:id).includes(:sender, :attachments).map do |message|
-        role = message.incoming? ? 'Cliente' : (message.sender_type == 'User' ? 'Atendente' : 'Automação')
-        name = message.sender&.try(:name).to_s.squish.presence
-        text = ActionView::Base.full_sanitizer.sanitize(message.content.to_s)
-        text = [text.presence, ('[Anexo]' if message.attachments.any?), satisfaction(message)].compact.join(' ')
-        next if text.blank?
-
-        "[#{message.created_at.iso8601}] #{[role, name].compact.join(' · ')}: #{text}"
-      end.compact.join("\n").presence || 'Atendimento registrado no JRC Conversas.'
-    end
-
-    def satisfaction(message)
-      return unless message.input_csat?
-
-      response = message.content_attributes.dig('submitted_values', 'csat_survey_response')
-      return unless response.is_a?(Hash) && response['rating'].present?
-
-      feedback = ActionView::Base.full_sanitizer.sanitize(response['feedback_message'].to_s)
-      "[Resposta do cliente à pesquisa: #{response['rating']} #{feedback}]"
     end
   end
 end

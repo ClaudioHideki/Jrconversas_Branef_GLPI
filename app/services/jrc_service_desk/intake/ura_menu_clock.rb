@@ -217,6 +217,7 @@ class JrcServiceDesk::Intake::UraMenuClock
   end
 
   def create_demand(config)
+    JrcServiceDesk::BranefResolution::Transcript.capture_bot!(@conversation)
     origin = @wait.fetch('origin').merge('ura_inactivity' => true, 'last_incoming_id' => @attendance.first_message_id,
                                          'control_revision' => @wait.fetch('revision'), 'attendance_id' => @attendance.id,
                                          'branef_protocol' => @attendance.protocol)

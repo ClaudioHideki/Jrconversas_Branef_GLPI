@@ -102,6 +102,7 @@ class JrcServiceDesk::Intake::UraInactivity
     end
 
     def create
+      JrcServiceDesk::BranefResolution::Transcript.capture_bot!(@conversation)
       JrcServiceDesk::IntakeDemand.create!(
         account: @account, conversation: @conversation, inbox: @conversation.inbox, contact: @conversation.contact, account_user: @member,
         intake_configuration: @configuration, episode_key: @args.fetch('episode_key'), state: 'queued', normalized_input: {},
@@ -170,7 +171,9 @@ class JrcServiceDesk::Intake::UraInactivity
     protocol = @demand.source_context['branef_protocol']
     title = "Atendimento pela URA - #{@demand.episode_key}"
     title = "[#{protocol}] #{title}" if protocol
-    ticket_fields.merge('name' => title, 'content' => "Protocolo #{protocol || @demand.episode_key}. #{DESCRIPTION}")
+    attendance = @demand.conversation.branef_attendances.find_by(id: @demand.source_context['attendance_id'])
+    content = ["Protocolo #{protocol || @demand.episode_key}. #{DESCRIPTION}", attendance&.transcript.presence].compact.join("\n\n")
+    ticket_fields.merge('name' => title, 'content' => content)
   end
 
   def ticket_reference

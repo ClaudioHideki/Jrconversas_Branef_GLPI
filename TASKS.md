@@ -1,6 +1,12 @@
 <!-- jrc-operational-init:v1 -->
 # Backlog operacional — JRC Conversas Branef — GLPI
 
+## Historico por etapa - 11/12/2026
+
+- [x] Reproduzir no CI a inclusao indevida da navegacao URA no historico humano, inclusive Planejado -> Solucionado.
+- [ ] Validar marca da transferencia, recuperacao por recibo autenticado e historico do robo nos gates Rails. Ver [decisao](docs/adr/20261211-branef-transcript-stages.md).
+- [ ] Integrar a imagem aprovada e homologar os dois recortes somente na Branef; nao reescrever chamados anteriores.
+
 ## Em progresso (WIP)
 
 - [ ] **BRANEF-RECOVERY-CSAT-20261210:** preflight operacional, recuperacao de abertura forbidden sem comando e CSAT numerico no mesmo atendimento. Falhas reproduzidas no CI; correcoes e gates em andamento. Ver [decisao](docs/adr/20261210-branef-recovery-chat-csat.md). Implantacao e aceite fisico permanecem pendentes.

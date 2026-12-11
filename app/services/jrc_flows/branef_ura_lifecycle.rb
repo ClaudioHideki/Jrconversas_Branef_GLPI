@@ -70,6 +70,7 @@ class JrcFlows::BranefUraLifecycle
       conversation = run.conversation
       raise Pundit::NotAuthorizedError unless current?(run)
 
+      JrcServiceDesk::BranefResolution::Transcript.handoff!(conversation)
       config = JrcServiceDesk::IntakeConfiguration.lock('FOR SHARE').find_by(account_id: run.account_id, inbox_id: conversation.inbox_id,
                                                                             current: true, enabled: true)
       return unless config

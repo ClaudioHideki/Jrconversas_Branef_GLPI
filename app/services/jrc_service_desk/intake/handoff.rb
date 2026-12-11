@@ -10,6 +10,7 @@ class JrcServiceDesk::Intake::Handoff
     raise ArgumentError, 'intake_handoff_control' unless conversation.pending? && conversation.assignee_id.nil? && conversation.team_id.nil?
 
     target = authorized_target!
+    JrcServiceDesk::BranefResolution::Transcript.handoff!(conversation)
     partial = JrcServiceDesk::BranefResolution::HandoffContext.capture(conversation, arguments)
     intake, error = partial ? [nil, nil] : admit
     conversation.update!(target.merge(status: :open, assignee_agent_bot_id: nil, waiting_since: conversation.waiting_since || Time.current))

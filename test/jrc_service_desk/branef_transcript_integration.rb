@@ -68,7 +68,7 @@ class BranefTranscriptIntegrationTest < BranefTicketActionsIntegrationTest
     input = @arguments.fetch('input').merge('identifier' => '', 'email' => '', 'description' => '')
     args = @arguments.merge('configuration_id' => @delivery_configuration.id, 'configuration_revision' => @delivery_configuration.revision,
       'command' => 'service_desk_handoff', 'phase' => 'handoff', 'episode_key' => SecureRandom.uuid,
-      'target' => { 'team_id' => team.id }, 'input' => input)
+      'target' => { 'team_id' => team.id, 'agent_id' => nil }, 'input' => input)
     @conversation.update!(status: :pending, team_id: nil, assignee_id: nil)
     operation = SecureRandom.uuid
     if receipt

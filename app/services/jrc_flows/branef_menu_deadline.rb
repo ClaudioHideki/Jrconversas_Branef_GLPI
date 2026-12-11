@@ -62,6 +62,7 @@ class JrcFlows::BranefMenuDeadline
     member = @conversation.account.account_users.find_by(user_id: origin.fetch('actor_id'), role: 'administrator')
     return write('authorization_changed') unless member
 
+    JrcServiceDesk::BranefResolution::Transcript.capture_bot!(@conversation)
     source = origin.merge('ura_inactivity' => true, 'attendance_id' => @attendance.id, 'branef_protocol' => @attendance.protocol,
                           'last_incoming_id' => @attendance.first_message_id, 'control_revision' => @wait.fetch('revision'))
     demand = JrcServiceDesk::IntakeDemand.create!(

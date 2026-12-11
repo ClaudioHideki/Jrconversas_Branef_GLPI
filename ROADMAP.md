@@ -1,6 +1,10 @@
 <!-- jrc-operational-init:v1 -->
 # Roadmap operacional — JRC Conversas Branef — GLPI
 
+## Incremento 11/12/2026
+
+Separar o historico do robo do dialogo humano conforme o ponto autenticado da transferencia. Preservar protocolo, classificacao e mesmo chamado GLPI no ciclo Planejado -> Solucionado. Validar CI e aceite sem reescrever os registros anteriores; ver ADR 20261211.
+
 Referência inicial: INIT solicitado pelo usuário em 2026-11-13. É uma trilha documental Brownfield, não uma declaração de conclusão do produto.
 
 ## Fase 1: Fundação e alinhamento de contexto
