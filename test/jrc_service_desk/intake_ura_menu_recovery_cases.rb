@@ -67,5 +67,4 @@ module IntakeUraMenuRecoveryCases
       assert_empty inactivity_demands
     end
   end
-
 end
