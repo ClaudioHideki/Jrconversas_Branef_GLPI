@@ -116,3 +116,11 @@ Uma tarefa deve registrar problema, escopo, critério de aceite, evidência/arqu
 - [x] Reproducao da revisao explicita ainda inexistente: CI 48861054099, 12 testes/73 assercoes, 1 erro esperado.
 - [ ] Validar revisao explicita do checksum anterior, nova imagem e correcao controlada somente de JRC_IMAGE e BRANEF_URA_MENU_SHA256.
 - [ ] Confirmar recuperacao unica e repetir 600 segundos reais com nova entrada; nao registrar este complemento como aceite fisico.
+
+### Confirmacao da atribuicao GLPI - 11/12/2026
+
+- [x] Prazo recuperado executou no Sidekiq e criou um unico chamado; confirmacao interrompida por Novo solicitado e Atribuido gravado, com grupo confirmado na origem.
+- [x] Reproduzir o bloqueio e a retomada ausente em dcd8645, CI 48871603376 (20 testes/108 assercoes, 3 falhas e 1 erro).
+- [x] Implementar readback restrito da atribuicao automatica e recuperacao por leitura do mesmo comando; conservar regras GLPI, payload e chave idempotente.
+- [ ] CI final, laboratorio GLPI, publicacao e implantacao apenas da Branef.
+- [ ] Conciliar a gravacao existente, confirmar Solucionado sem categoria e repetir 600 segundos reais com uma nova entrada.

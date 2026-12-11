@@ -29,3 +29,13 @@ A tentativa protegida em producao recusou a recuperacao antes de criar demanda o
 A recuperacao aceita opcionalmente o checksum anterior explicitamente conferido. Exigir formato SHA-256, igualdade com o valor preservado no episodio e menu entregue exatamente igual ao checksum atual do ambiente. Registrar o checksum anterior na revisao e armar somente esse episodio com o digest atual. Sem essa revisao, a divergencia continua bloqueada. Todos os demais controles de origem, permissao, ausencia de trabalho remoto, revisao e tempo permanecem obrigatorios.
 
 A regressao 2bafcce, CI 48861054099, passou no lint e falhou no caso positivo de revisao explicita por parametro ainda inexistente (12 testes, 73 assercoes, 1 erro). Os casos negativos cobrem checksum anterior incorreto e alteracao do menu entregue. O novo aceite depende novamente de CI, laboratorio, imagem, implantacao e teste fisico.
+
+## Complemento: atribuicao automatica confirmada pela origem
+
+O prazo recuperado executou e a API confirmou uma criacao unica. O executor reteve a confirmacao porque o payload pedia Novo (1) e o GLPI gravou Atribuido (2) ao incluir o grupo. A leitura de todos os campos solicitados identificou somente essa diferenca; o marcador de correlacao e o conteudo normalizado permaneceram iguais. Nao alterar as regras GLPI nem reenviar a criacao.
+
+O readback reconhece exclusivamente a transicao 1 para 2 de uma criacao de inatividade no escopo Branef selecionado. Exigir demanda, episodio UUID, criador, configuracao, origem e credencial ainda validos, marcador da mesma gravacao e vinculo de grupo atribuido confirmado e autorizado pela API. Qualquer outra diferenca continua bloqueada. Registrar a transicao e os IDs de grupo no recibo. O comparador anterior de SLAs permanece preservado.
+
+A recuperacao da gravacao conhecida recebe protocolo, comando e ID remoto explicitos. Sob lock da demanda, revalida a origem, concilia por GET, conserva payload e fingerprint e recoloca apenas a entrega original na fila. O ledger da criacao ja confirmada impede outro POST de Ticket. A solucao continua sendo registrada pelo executor normal, no mesmo chamado. Troca humana, destino incorreto, mudanca de origem ou dados divergentes impedem a retomada.
+
+A regressao dcd8645, CI 48871603376, reproduziu Expected confirmed / Actual indeterminate e a ausencia da retomada: 20 testes, 108 assercoes, 3 falhas e 1 erro. Os novos gates incluem ausencia de grupo, status diferente, prioridade alterada e escopo fora do piloto. Implantacao e novo ensaio fisico continuam pendentes de CI, laboratorio e imagem aprovados.

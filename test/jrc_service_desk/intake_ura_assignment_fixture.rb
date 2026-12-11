@@ -28,9 +28,9 @@ module IntakeUraAssignmentFixture
 
   def recover_ura_creation(demand, attendance, command, remote_id: command.remote_id)
     JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
-      JrcServiceDesk::Intake::Delivery.new.recover_ura_write(
-        demand: demand, protocol: attendance.protocol, command_id: command.id, remote_id: remote_id
-      )
+      JrcServiceDesk::Intake::UraWrittenRecovery.new(
+        demand, protocol: attendance.protocol, command_id: command.id, remote_id: remote_id
+      ).call!
     end
   end
 

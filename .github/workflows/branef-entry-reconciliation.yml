@@ -62,6 +62,8 @@ jobs:
             test/jrc_service_desk/branef_ticket_actions_integration.rb \
             app/controllers/api/v1/accounts/conversations_controller.rb
           python3 script/branef_lint_delta.py 39571e0da267d661c406e6e24a2c9bad6b83dd49 app/listeners/jrc_nico_listener.rb
+      - name: GLPI readback has no new lint debt
+        run: python3 script/branef_lint_delta.py b18442d20ca37210120976582d66f44619f61c33 app/services/jrc_service_desk/glpi/execute.rb
       - name: Inactivity lint before image publication
         run: >-
           bundle exec rubocop
@@ -75,6 +77,9 @@ jobs:
           test/jrc_service_desk/intake_ura_menu_assistance_cases.rb
           test/jrc_service_desk/intake_ura_menu_recovery_cases.rb
           test/jrc_service_desk/intake_ura_menu_checksum_recovery_cases.rb
+          app/services/jrc_service_desk/glpi/source_readback.rb
+          app/services/jrc_service_desk/intake/ura_status_readback.rb
+          app/services/jrc_service_desk/intake/ura_written_recovery.rb
           test/jrc_service_desk/intake_ura_assignment_source.rb
           test/jrc_service_desk/intake_ura_assignment_fixture.rb
           test/jrc_service_desk/intake_ura_status_readback_cases.rb

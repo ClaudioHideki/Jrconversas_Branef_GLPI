@@ -230,7 +230,7 @@ class JrcServiceDesk::Glpi::Execute
     elsif command.itemtype != 'KnowbaseItem'
       verify_entity!(row, command.request_payload.fetch('entities_id', command.entity_id))
     end
-    source_slas = JrcServiceDesk::BranefResolution::SlaReadback.new(access: access, client: client, command: command)
+    source_readback = JrcServiceDesk::Glpi::SourceReadback.new(access: access, client: client, command: command, row: row)
     command.request_payload.each do |field, expected|
       next if field == '_tickettemplate' && command.operation == 'ticket.create' && command.template_version
 
@@ -252,12 +252,12 @@ class JrcServiceDesk::Glpi::Execute
                 else
                   equivalent?(row[field], expected)
                 end
-      matched ||= source_slas.match?(field, expected, row[field])
+      matched ||= source_readback.match?(field, expected, row[field])
       raise JrcServiceDesk::Glpi::Error.new('write_not_confirmed') unless matched
     end
     { 'verified' => true, 'remote_id' => id.to_s, 'fields' => command.request_payload.keys.reject { |key| key.start_with?('_') },
       'date_mod' => row['date_mod'], 'atomic_compare_and_swap' => false }
-      .merge(source_slas.substitutions.empty? ? {} : { 'source_sla_substitutions' => source_slas.substitutions })
+      .merge(source_readback.confirmations)
   end
 
   def verify_parent!(row, command, descriptor)
