@@ -36,12 +36,21 @@ class JrcServiceDesk::Intake::UraWrittenRecovery
   end
 
   def verify_identity!
+    raise ArgumentError, 'ura_recovery_identity_changed' unless matching_protocol? && matching_episode? && matching_remote?
+  end
+
+  def matching_protocol?
+    @demand.source_context['ura_inactivity'] == true && @demand.source_context['branef_protocol'] == @protocol &&
+      @attendance.protocol == @protocol && @attendance.closed_at.nil? && @attendance.state == 'open'
+  end
+
+  def matching_episode?
     wait = @attendance.resolution['ura_wait']
-    identity = @demand.source_context['ura_inactivity'] == true && @demand.source_context['branef_protocol'] == @protocol &&
-               @attendance.protocol == @protocol && @attendance.closed_at.nil? && @attendance.state == 'open'
-    episode = wait && wait['state'] == 'admitted' && wait['demand_id'] == @demand.id && wait['episode_key'] == @demand.episode_key
-    remote = @command.remote_id == @remote_id && [nil, @remote_id].include?(@demand.remote_id)
-    raise ArgumentError, 'ura_recovery_identity_changed' unless identity && episode && remote
+    wait && wait['state'] == 'admitted' && wait['demand_id'] == @demand.id && wait['episode_key'] == @demand.episode_key
+  end
+
+  def matching_remote?
+    @command.remote_id == @remote_id && [nil, @remote_id].include?(@demand.remote_id)
   end
 
   def authorized_access!
