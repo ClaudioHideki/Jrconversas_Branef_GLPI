@@ -72,6 +72,8 @@ jobs:
           app/services/jrc_service_desk/branef_resolution/permission.rb
           app/services/jrc_service_desk/branef_resolution/recovery.rb
           app/services/jrc_service_desk/branef_resolution/survey_sync.rb
+      - name: Large category catalogue has bounded authorization work
+        run: bundle exec ruby test/jrc_service_desk/branef_resolution_integration.rb --name test_route_preview_reads_entity_scope_once_for_the_whole_matrix
       - name: Attendance protocol and entry regression
         run: |
           bundle exec rspec spec/presenters/conversations/event_data_presenter_spec.rb spec/requests/branef_native_entry_spec.rb spec/services/jrc_service_desk/branef_resolution_source_spec.rb

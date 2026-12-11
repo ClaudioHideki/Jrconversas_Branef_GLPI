@@ -177,16 +177,22 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
     routes[2] = route.merge('system' => 'pgls')
     scope = Minitest::Mock.new
     scope.expect(:call, [route.fetch('entity_id').to_i])
+    mapping_reads = 0
+    original_mappings = access.method(:mappings)
+    measured_mappings = -> { mapping_reads += 1; original_mappings.call }
     JrcServiceDesk::Glpi::Access.stub(:new, access) do
       request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
       access.stub(:entity_ids, -> { scope.call }) do
-        @delivery_configuration.stub(:mappings, { 'routes' => routes }) do
-          choices = request.send(:choices, @delivery_configuration, nil)
-          assert_equal [0, *(3...555)], choices.pluck(:index)
+        access.stub(:mappings, measured_mappings) do
+          @delivery_configuration.stub(:mappings, { 'routes' => routes }) do
+            choices = request.send(:choices, @delivery_configuration, nil)
+            assert_equal [0, *(3...555)], choices.pluck(:index)
+          end
         end
       end
     end
     scope.verify
+    assert_operator mapping_reads, :<=, 2, 'Authorization work must depend on entities, not the number of category routes'
   end
 
   def test_reentered_attendance_receives_one_survey_without_replacing_the_previous_one

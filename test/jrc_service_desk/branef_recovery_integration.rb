@@ -3,6 +3,19 @@
 require_relative 'branef_resolution_integration'
 
 class BranefRecoveryIntegrationTest < BranefResolutionIntegrationTest
+  def test_preview_does_not_keep_a_unit_permission_after_it_is_revoked
+    incoming('Synthetic permission revocation')
+    @conversation.update!(status: :open)
+    request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
+    assert request.preview.fetch(:routes).any?
+    JrcServiceDesk::UnitMembership.where(account_user: @member).destroy_all
+    assert_raises(JrcServiceDesk::BranefResolution::Invalid) do
+      request.submit(configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Synthetic request', intent: 'plan')
+    end
+    assert_equal 'open', @conversation.branef_attendances.open.sole.reload.state
+    assert_empty ticket_creations
+  end
+
   def test_operator_without_an_operational_unit_is_rejected_before_staging
     incoming('Synthetic permission check')
     @conversation.update!(status: :open)
