@@ -73,6 +73,7 @@ jobs:
           app/services/jrc_service_desk/intake/ura_menu_recovery.rb
           test/jrc_service_desk/intake_ura_menu_assistance_cases.rb
           test/jrc_service_desk/intake_ura_menu_recovery_cases.rb
+          test/jrc_service_desk/intake_ura_menu_recovery_fixture.rb
           test/jrc_service_desk/intake_ura_uncategorized_integration.rb
           test/jrc_service_desk/intake_ura_uncategorized_source.rb
           test/jrc_service_desk/intake_ura_uncategorized_clock_cases.rb
