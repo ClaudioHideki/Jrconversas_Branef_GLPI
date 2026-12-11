@@ -41,6 +41,7 @@ module IntakeUraMenuAssistanceCases
   end
 
   def guide(message)
-    JrcNicoListener.instance.message_created(Events::Base.new('message.created', Time.current, message: message))
+    fresh = Message.find(message.id)
+    JrcNicoListener.instance.message_created(Events::Base.new('message.created', Time.current, message: fresh))
   end
 end
