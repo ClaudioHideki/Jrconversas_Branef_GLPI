@@ -83,6 +83,7 @@ class JrcServiceDesk::Intake::UraMenuRecovery
 
   def valid_mirrors?
     return false unless @mirrors.size == 2 && @menu.id == @menu_id && @mirrors.all? { |message| original_mirror?(message) }
+
     reviewed_prompt?
   end
 
