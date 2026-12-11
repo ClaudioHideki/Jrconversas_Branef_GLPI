@@ -24,7 +24,7 @@ module IntakeUraStatusReadbackCases
       assert_equal 'write_not_confirmed', demand.error_code
       assert @conversation.reload.pending?
       assert_single_post('Ticket')
-      assert_equal 0, @remote.writes.count { |verb, type, *_| verb == :post && type == 'ITILSolution' }
+      assert_equal(0, @remote.writes.count { |verb, type, *_| verb == :post && type == 'ITILSolution' })
     end
   end
 
@@ -51,6 +51,7 @@ module IntakeUraStatusReadbackCases
       assert_single_post('Ticket')
     end
   end
+
   def assert_assigned_source_rejected(**change)
     with_assigned_ura_source(**change) do |_attendance, demand|
       repeat_delivery(demand)
