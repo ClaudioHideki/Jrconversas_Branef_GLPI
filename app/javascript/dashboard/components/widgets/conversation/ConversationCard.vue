@@ -1,5 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
+import BranefHandlingBadge from 'dashboard/routes/dashboard/inbox/BranefHandlingBadge.vue';
+import { branefHandling } from 'dashboard/routes/dashboard/inbox/branefHandling';
 import { getLastMessage } from 'dashboard/helper/conversationHelper';
 import Avatar from 'next/avatar/Avatar.vue';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
@@ -212,11 +214,12 @@ watch(
         {{ currentContact.name }}
       </h4>
       <span
-        v-if="statusLabel"
+        v-if="statusLabel && !branefHandling(chat)"
         class="mx-2 my-1 inline-block rounded-full bg-n-blue-3 px-2 py-0.5 text-[10px] font-medium text-n-blue-11"
       >
         {{ statusLabel }}
       </span>
+      <BranefHandlingBadge :chat="chat" class="mx-2 my-1" />
       <VoiceCallStatus
         v-if="voiceCallData.status"
         key="voice-status-row"
@@ -272,12 +275,13 @@ watch(
             v-if="operational && lastMessageTimestamp"
             :datetime="new Date(lastMessageTimestamp * 1000).toISOString()"
             :title="new Date(lastMessageTimestamp * 1000).toLocaleString()"
-            >{{
+          >
+            {{
               operationalClock(
                 $t('JRC_CONTACT_CENTER.INBOX_360.MESSAGE_YESTERDAY')
               )
-            }}</time
-          >
+            }}
+          </time>
           <TimeAgo
             v-else-if="!operational"
             :last-activity-timestamp="chat.timestamp"

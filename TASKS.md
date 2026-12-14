@@ -124,3 +124,10 @@ Uma tarefa deve registrar problema, escopo, critério de aceite, evidência/arqu
 - [x] Implementar readback restrito da atribuicao automatica e recuperacao por leitura do mesmo comando; conservar regras GLPI, payload e chave idempotente.
 - [ ] CI final, laboratorio GLPI, publicacao e implantacao apenas da Branef.
 - [ ] Conciliar a gravacao existente, confirmar Solucionado sem categoria e repetir 600 segundos reais com uma nova entrada.
+
+## Revisao do SLA da origem e indicador de atendimento - 14/12/2026
+
+- [x] Confirmar um chamado Planejado ja gravado com TTR diferente e amostra consistente na origem; nao reenviar criacao.
+- [x] Reproduzir ausencia da revisao administrativa e do selo de bot no CI 49287964910 antes da implementacao.
+- [ ] Revisao por comando com evidencia e selo visual somente Branef; concluir CI, laboratorio, imagem e aceite real. Ver ADR 20261214-reviewed-source-sla-and-handler.
+- [ ] Auditar disponibilidade, filas, alertas administrativos, respostas rapidas, qualificacoes e pesquisa; separar configuracao atual de comportamento homologado.

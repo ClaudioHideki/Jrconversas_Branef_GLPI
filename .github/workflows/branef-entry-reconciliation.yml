@@ -98,6 +98,8 @@ jobs:
         run: bundle exec ruby test/jrc_service_desk/intake_ura_uncategorized_integration.rb --name '/nico_guidance|menu_recovery|reviewed_nico_entry/'
       - name: Branef source SLA equivalence and read-only reconciliation
         run: bundle exec ruby test/jrc_service_desk/branef_sla_readback_integration.rb
+      - name: Source SLA review has no lint debt
+        run: bundle exec rubocop app/services/jrc_service_desk/branef_resolution/sla_review.rb app/services/jrc_service_desk/branef_resolution/source_sla_definition.rb app/services/jrc_service_desk/branef_resolution/reviewed_sla_readback.rb test/jrc_service_desk/branef_sla_review_integration.rb
       - name: Reviewed source SLA selection is command-specific
         run: bundle exec ruby test/jrc_service_desk/branef_sla_review_integration.rb
       - name: Robot and human transcripts preserve their own stages
@@ -144,4 +146,4 @@ jobs:
           run_install: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec vitest run app/javascript/dashboard/components/buttons/ResolveAction.spec.js app/javascript/dashboard/components/buttons/BranefCategoryPicker.spec.js app/javascript/dashboard/routes/dashboard/inbox/branefHandling.spec.js app/javascript/dashboard/routes/dashboard/inbox/BranefHandlingBadge.spec.js --maxWorkers=2 --no-file-parallelism
-      - run: pnpm exec eslint app/javascript/dashboard/components/buttons/ResolveAction.vue app/javascript/dashboard/components/buttons/BranefCategoryPicker.vue app/javascript/dashboard/components/buttons/ResolveAction.spec.js app/javascript/dashboard/components/buttons/BranefCategoryPicker.spec.js
+      - run: pnpm exec eslint app/javascript/dashboard/routes/dashboard/inbox/branefHandling.js app/javascript/dashboard/routes/dashboard/inbox/BranefHandlingBadge.vue app/javascript/dashboard/routes/dashboard/inbox/branefHandling.spec.js app/javascript/dashboard/routes/dashboard/inbox/BranefHandlingBadge.spec.js app/javascript/dashboard/components/widgets/conversation/ConversationCard.vue app/javascript/dashboard/components/widgets/conversation/ConversationHeader.vue app/javascript/dashboard/routes/dashboard/inbox/HoyaInboxWorkspace.vue app/javascript/dashboard/components/buttons/ResolveAction.vue app/javascript/dashboard/components/buttons/BranefCategoryPicker.vue app/javascript/dashboard/components/buttons/ResolveAction.spec.js app/javascript/dashboard/components/buttons/BranefCategoryPicker.spec.js

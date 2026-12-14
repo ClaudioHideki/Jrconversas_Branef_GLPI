@@ -11,7 +11,7 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
   end
 
   def test_review_of_source_and_comparable_tickets_reconciles_the_original_creation
-    with_reviewable_ticket do |attendance, command, access|
+    with_reviewable_ticket do |attendance, command, access, request, params|
       payload = command.request_payload.deep_dup
       fingerprint = command.fingerprint
       writes = @remote.writes.size
@@ -29,6 +29,12 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
       assert_equal 501, attendance.remote_id
       assert_equal 31, @remote.rows.fetch('Ticket/501')['slas_id_ttr']
       assert_equal 1, ticket_creations.size
+      incoming('Synthetic final confirmation')
+      request.submit(params.merge(intent: 'resolve', solution: 'Synthetic issue resolved'))
+      2.times { JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id) }
+      assert_equal 'confirmed', attendance.reload.state
+      assert_equal 5, @remote.rows.fetch('Ticket/501')['status']
+      assert_equal 1, ticket_creations.size
     end
   end
 
@@ -38,7 +44,7 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
     define_method("test_reference_with_changed_#{label}_cannot_approve_the_source") do
       with_reviewable_ticket do |attendance, command, access|
         @remote.rows['Ticket/603'][field] = value
-        assert_raises(StandardError) { review(command, access, attendance) }
+        assert_raises(ArgumentError, Pundit::NotAuthorizedError) { review(command, access, attendance) }
         assert_equal 'indeterminate', command.reload.state
         assert_nil command.result['source_sla_review']
         assert_equal 1, ticket_creations.size
@@ -57,9 +63,9 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
 
   def test_review_cannot_replace_protocol_identity_or_an_unknown_remote_id
     with_reviewable_ticket do |attendance, command, access|
-      assert_raises(StandardError) { review(command, access, attendance, protocol: 'JRC-999-999') }
+      assert_raises(ArgumentError) { review(command, access, attendance, protocol: 'JRC-999-999') }
       command.update!(remote_id: nil)
-      assert_raises(StandardError) { review(command, access, attendance) }
+      assert_raises(ArgumentError) { review(command, access, attendance) }
       assert_nil command.result['source_sla_review']
       assert_equal 1, ticket_creations.size
     end
@@ -103,17 +109,35 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
     end
   end
 
+  def test_another_account_cannot_review_the_source
+    with_reviewable_ticket do |attendance, command, access|
+      ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] = (@account.id + 100).to_s
+      assert_raises(Pundit::NotAuthorizedError) { review(command, access, attendance) }
+      assert_nil command.reload.result['source_sla_review']
+      assert_equal 'indeterminate', command.state
+    end
+  end
+
+  def test_non_administrator_cannot_approve_the_review
+    with_reviewable_ticket do |attendance, command, access|
+      @member.update!(role: 'agent')
+      assert_raises(Pundit::NotAuthorizedError) { review(command, access, attendance) }
+      assert_nil command.reload.result['source_sla_review']
+      assert_equal 'indeterminate', command.state
+    end
+  end
+
   private
 
   def with_reviewable_ticket
-    with_planned_ticket do |attendance, _request, _params|
+    with_planned_ticket do |attendance, request, params|
       command = creation_command(attendance)
       assert_equal 'needs_attention', attendance.reload.state
       assert_equal 'indeterminate', command.state
       [601, 602, 603].each do |id|
         @remote.rows["Ticket/#{id}"] = @remote.rows.fetch('Ticket/501').merge('id' => id, 'status' => 5)
       end
-      yield attendance, command, JrcServiceDesk::Glpi::Access.new(@identity).ready!
+      yield attendance, command, JrcServiceDesk::Glpi::Access.new(@identity).ready!, request, params
     end
   end
 

@@ -1,5 +1,7 @@
 <script setup>
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import BranefHandlingBadge from './BranefHandlingBadge.vue';
+import { branefHandling } from './branefHandling';
 import { useI18n } from 'vue-i18n';
 import {
   inbox360Labels,
@@ -1049,12 +1051,18 @@ onBeforeUnmount(() => {
                   : title
               }}
               <span
-                v-if="hasSelection && !voiceView"
+                v-if="
+                  hasSelection && !voiceView && !branefHandling(conversation)
+                "
                 class="ml-2 text-xs opacity-80"
               >
                 {{ statusLabel }}
               </span>
             </h2>
+            <BranefHandlingBadge
+              v-if="hasSelection && !voiceView && conversation"
+              :chat="conversation"
+            />
           </div>
           <span
             v-if="

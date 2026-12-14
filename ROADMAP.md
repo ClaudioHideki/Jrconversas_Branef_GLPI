@@ -65,3 +65,7 @@ Correcao do conflito entre a anotacao NICO e a revisao de controle do primeiro m
 O primeiro deploy do temporizador revelou tambem uma divergencia de um caractere no digest configurado do menu. A recuperacao protegeu o atendimento sem criar trabalho remoto. Corrigir o ambiente pelo texto aprovado e exigir revisao explicita do checksum anterior para recuperar o episodio preservado; repetir os gates e o ensaio fisico apos a correcao.
 
 A execucao real do prazo revelou Novo (1) promovido a Atribuido (2) pelo GLPI na criacao com grupo. Confirmar essa transicao somente na inatividade Branef selecionada, com origem e grupo comprovados, e retomar o mesmo ledger sem reenviar a abertura. Regras da origem e comparacao de todos os demais campos permanecem preservadas.
+
+## Incremento 14/12/2026
+
+Conciliar explicitamente a selecao nao equivalente de SLA ja aplicada pelo GLPI, com evidencia e sem nova criacao, e identificar visualmente bot e humano apenas na Branef. Preservar reglas de origem e gates de release; auditar disponibilidade e pesquisa antes de novas ativacoes. Ver ADR 20261214-reviewed-source-sla-and-handler.

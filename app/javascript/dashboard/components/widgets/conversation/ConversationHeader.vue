@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import BranefHandlingBadge from 'dashboard/routes/dashboard/inbox/BranefHandlingBadge.vue';
 import { useRoute } from 'vue-router';
 import { useStore } from 'vuex';
 import { useElementSize } from '@vueuse/core';
@@ -137,6 +138,7 @@ const copyConversationId = async () => {
           >
             {{ currentContact.name }}
           </span>
+          <BranefHandlingBadge :chat="chat" />
           <fluent-icon
             v-if="!isHMACVerified"
             v-tooltip="$t('CONVERSATION.UNVERIFIED_SESSION')"
