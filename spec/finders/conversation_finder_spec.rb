@@ -43,6 +43,44 @@ describe ConversationFinder do
     end
   end
 
+
+  describe 'Branef workspace pagination' do
+    it 'counts the selected inbox and returns 25 and 1 rows to administrators' do
+      create_list(:conversation, 21, account: account, inbox: inbox, last_activity_at: 5.minutes.ago)
+      create(:conversation, account: account, inbox: restricted_inbox)
+      params = { branef_workspace: 'true', workspace_inbox_ids: [inbox.id], status: 'all', assignee_type: 'all' }
+
+      with_modified_env BRANEF_GLPI_RESOLUTION_ACCOUNT_ID: account.id.to_s,
+                        BRANEF_GLPI_RESOLUTION_INBOX_IDS: inbox.id.to_s,
+                        CONVERSATION_RESULTS_PER_PAGE: '25' do
+        first = described_class.new(admin, params).perform
+        second = described_class.new(admin, params.merge(page: 2)).perform
+        expect(first[:count]).to include(workspace_total: 26, workspace_has_more: true)
+        expect(second[:count]).to include(workspace_total: 26, workspace_has_more: false)
+        expect(first[:conversations].size).to eq(25)
+        expect(second[:conversations].size).to eq(1)
+        expect(first[:conversations].ids & second[:conversations].ids).to be_empty
+      end
+    end
+
+    it 'counts and paginates only the authorized agent list even if asked for all assignees' do
+      params = { branef_workspace: 'true', status: 'all', assignee_type: 'all' }
+
+      with_modified_env BRANEF_GLPI_RESOLUTION_ACCOUNT_ID: account.id.to_s,
+                        BRANEF_GLPI_RESOLUTION_INBOX_IDS: inbox.id.to_s,
+                        CONVERSATION_RESULTS_PER_PAGE: '2' do
+        first = described_class.new(user_1, params).perform
+        second = described_class.new(user_1, params.merge(page: 2)).perform
+        expect(first[:count]).to include(workspace_total: 3, workspace_has_more: true)
+        expect(second[:count]).to include(workspace_total: 3, workspace_has_more: false)
+        expect(first[:conversations].size).to eq(2)
+        expect(second[:conversations].size).to eq(1)
+        expect((first[:conversations].to_a + second[:conversations].to_a).map(&:assignee_id).uniq).to eq([user_1.id])
+        expect(described_class.new(user_1, params.except(:branef_workspace)).perform[:count][:all_count]).to eq(5)
+      end
+    end
+  end
+
   describe '#perform' do
     context 'with status' do
       let(:params) { { status: 'open', assignee_type: 'me' } }

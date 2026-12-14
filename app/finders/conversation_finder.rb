@@ -47,16 +47,22 @@ class ConversationFinder
     shared_count = shared&.perform&.count
 
     filter_by_assignee_type
+    rows = conversations
+    count = {
+      mine_count: mine_count,
+      assigned_count: assigned_count,
+      unassigned_count: unassigned_count,
+      all_count: all_count,
+      mine_or_shared_count: shared_count
+    }.compact
+    if branef_workspace?
+      count[:workspace_total] = rows.total_count
+      count[:workspace_has_more] = rows.current_page < rows.total_pages
+    end
 
     {
-      conversations: conversations,
-      count: {
-        mine_count: mine_count,
-        assigned_count: assigned_count,
-        unassigned_count: unassigned_count,
-        all_count: all_count,
-        mine_or_shared_count: shared_count
-      }.compact,
+      conversations: rows,
+      count: count,
       shared_scope: shared&.metadata
     }.compact
   end
@@ -74,6 +80,7 @@ class ConversationFinder
         assigned_count: assigned_count,
         unassigned_count: unassigned_count,
         all_count: all_count,
+        branef_workspace: branef_account? || nil,
         branef_handling_filter: branef_handling_filter_enabled? || nil,
         mine_or_shared_count: shared&.perform&.count
       }.compact,
@@ -82,10 +89,18 @@ class ConversationFinder
   end
 
   def branef_handling_filter_enabled?
-    @is_admin && JrcServiceDesk::BranefAttendance.enabled_for_account?(current_account.id)
+    @is_admin && branef_account?
   end
 
   private
+
+  def branef_account?
+    JrcServiceDesk::BranefAttendance.enabled_for_account?(current_account.id)
+  end
+
+  def branef_workspace?
+    branef_account? && ActiveModel::Type::Boolean.new.cast(params[:branef_workspace])
+  end
 
   def set_up
     set_inboxes
@@ -93,6 +108,7 @@ class ConversationFinder
     set_assignee_type
 
     find_all_conversations
+    restrict_branef_workspace if branef_workspace?
     filter_by_status unless params[:q]
     filter_by_team
     filter_by_branef_handling
@@ -111,6 +127,22 @@ class ConversationFinder
 
   def set_assignee_type
     @assignee_type = params[:assignee_type]
+  end
+
+  def restrict_branef_workspace
+    @conversations = @conversations.where(inbox_id: Array(params[:workspace_inbox_ids])) if params.key?(:workspace_inbox_ids)
+    member = current_account.account_users.find_by(user_id: current_user.id)
+    return if member&.administrator? && member.custom_role_id.nil?
+    return if (Array(member&.permissions) & %w[conversation_manage jrc_contact_center_supervise jrc_contact_center_configure]).any?
+    return if @assignee_type == 'mine_or_shared'
+
+    delegated_inboxes = Conversations::InboxVisibility.new(account: current_account, user: current_user).supervised_inbox_ids
+    if delegated_inboxes.present? && %w[all unassigned].include?(@assignee_type)
+      @conversations = @conversations.where(inbox_id: delegated_inboxes)
+    else
+      @assignee_type = 'me'
+      @conversations = mine_conversations
+    end
   end
 
   def set_team
@@ -133,7 +165,7 @@ class ConversationFinder
       current_user,
       current_account
     ).perform
-    filter_by_conversation_type if params[:conversation_type]
+    filter_by_conversation_type if params[:conversation_type] && !branef_workspace?
     @conversations
   end
 
@@ -277,7 +309,9 @@ class ConversationFinder
     sort_by, sort_order = SORT_OPTIONS[params[:sort_by]] || SORT_OPTIONS['last_activity_at_desc']
     @conversations = @conversations.send(sort_by, sort_order)
 
-    if params[:updated_within].present?
+    @conversations = @conversations.order(id: sort_order) if branef_workspace?
+
+    if params[:updated_within].present? && !branef_workspace?
       @conversations.where('conversations.updated_at > ?', Time.zone.now - params[:updated_within].to_i.seconds)
     else
       @conversations.page(current_page).per(ENV.fetch('CONVERSATION_RESULTS_PER_PAGE', '25').to_i)

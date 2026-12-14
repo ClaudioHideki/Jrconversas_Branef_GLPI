@@ -54,6 +54,7 @@ const props = defineProps({
   calls: { type: Array, default: () => [] },
   canFilterHandling: { type: Boolean, default: false },
   handlingFilter: { type: String, default: 'all' },
+  conversationTotal: { type: Number, default: undefined },
   conversations: { type: Array, default: () => [] },
   channels: { type: Array, default: () => [] },
   assignees: { type: Array, default: () => [] },
@@ -182,11 +183,13 @@ const handlingConversations = computed(() =>
       )
     : props.conversations
 );
-const listCount = computed(() =>
-  props.channelFilter === 'voice'
-    ? listCalls.value.length
-    : handlingConversations.value.length
-);
+const listCount = computed(() => {
+  if (props.channelFilter === 'voice') return listCalls.value.length;
+  const loaded = handlingConversations.value.length;
+  return props.conversationTotal === undefined
+    ? loaded
+    : `${loaded}/${props.conversationTotal}`;
+});
 const hasSelection = computed(
   () =>
     !phoneOpen.value &&

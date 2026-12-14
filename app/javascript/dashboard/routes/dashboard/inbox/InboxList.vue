@@ -29,6 +29,8 @@ const store = useStore();
 const { t } = useI18n();
 
 const page = ref(1);
+const branefWorkspace = ref(false);
+const workspacePage = ref(null);
 const canFilterHandling = ref(false);
 const handlingFilter = computed(() =>
   canFilterHandling.value &&
@@ -36,10 +38,12 @@ const handlingFilter = computed(() =>
     ? route.query.handling
     : 'all'
 );
-const resolveStatus = value =>
-  ['open', 'pending', 'all'].includes(value)
-    ? value
+const defaultStatus = () =>
+  branefWorkspace.value && canFilterHandling.value
+    ? 'all'
     : wootConstants.STATUS_TYPE.OPEN;
+const resolveStatus = value =>
+  ['open', 'pending', 'all'].includes(value) ? value : defaultStatus();
 const statusFilter = ref(resolveStatus(route.query.status));
 const channelFilter = ref(route.query.channel || 'all');
 const assigneeFilter = ref(ASSIGNEE_FILTERS.ME);
@@ -132,7 +136,8 @@ const assigneeFilterOptions = computed(() =>
 
 const resolveAssigneeFilter = value =>
   resolveAssigneeFilterValue(
-    value,
+    value ||
+      (branefWorkspace.value && canFilterHandling.value ? 'all' : undefined),
     canManageAssignments.value,
     sharedScope.value.enabled
   );
@@ -142,32 +147,6 @@ const statusFilterOptions = computed(() => [
   { key: 'pending', label: t('JRC_CONTACT_CENTER.INBOX.STATUSES.PENDING') },
   { key: 'all', label: t('JRC_CONTACT_CENTER.INBOX.STATUSES.ALL') },
 ]);
-
-const conversationFilters = computed(() => ({
-  assigneeType: assigneeFilter.value,
-  includeParticipating: true,
-  status: statusFilter.value,
-  sortBy: wootConstants.SORT_BY_TYPE.LAST_ACTIVITY_AT_DESC,
-  page: page.value,
-  ...(handlingFilter.value !== 'all' ? { handling: handlingFilter.value } : {}),
-}));
-
-const acceptSharedScope = scope => {
-  supervisedInboxIds.value = Array.isArray(scope?.supervised_inbox_ids)
-    ? scope.supervised_inbox_ids.filter(
-        id => Number.isSafeInteger(id) && id > 0
-      )
-    : [];
-  const valid =
-    scope?.enabled === true &&
-    Array.isArray(scope.inbox_ids) &&
-    scope.inbox_ids.every(id => Number.isInteger(id) && id > 0);
-  sharedScope.value = valid ? scope : { enabled: false, inbox_ids: [] };
-  if (!valid && assigneeFilter.value === ASSIGNEE_FILTERS.MINE_OR_SHARED) {
-    assigneeFilter.value = ASSIGNEE_FILTERS.ME;
-    store.dispatch('updateChatListFilters', conversationFilters.value);
-  }
-};
 
 const socialChannelKeys = [
   CHANNEL_TYPES.FACEBOOK,
@@ -220,16 +199,63 @@ const channelFilterOptions = computed(() => [
   })),
 ]);
 
+const matchesChannel = inbox => {
+  const channelKey = getInboxChannelKey(inbox);
+  return channelFilter.value === 'social'
+    ? socialChannelKeys.includes(channelKey)
+    : channelKey === channelFilter.value;
+};
+
+const workspaceInboxIds = computed(() =>
+  ['all', 'voice'].includes(channelFilter.value)
+    ? undefined
+    : inboxes.value.filter(matchesChannel).map(inbox => inbox.id)
+);
+
+const conversationFilters = computed(() => ({
+  assigneeType: assigneeFilter.value,
+  includeParticipating: true,
+  status: statusFilter.value,
+  sortBy: wootConstants.SORT_BY_TYPE.LAST_ACTIVITY_AT_DESC,
+  page: page.value,
+  ...(branefWorkspace.value && {
+    branefWorkspace: true,
+    workspaceInboxIds: workspaceInboxIds.value,
+  }),
+  ...(handlingFilter.value !== 'all' ? { handling: handlingFilter.value } : {}),
+}));
+
+const acceptSharedScope = scope => {
+  supervisedInboxIds.value = Array.isArray(scope?.supervised_inbox_ids)
+    ? scope.supervised_inbox_ids.filter(
+        id => Number.isSafeInteger(id) && id > 0
+      )
+    : [];
+  const valid =
+    scope?.enabled === true &&
+    Array.isArray(scope.inbox_ids) &&
+    scope.inbox_ids.every(id => Number.isInteger(id) && id > 0);
+  sharedScope.value = valid ? scope : { enabled: false, inbox_ids: [] };
+  if (!valid && assigneeFilter.value === ASSIGNEE_FILTERS.MINE_OR_SHARED) {
+    assigneeFilter.value = ASSIGNEE_FILTERS.ME;
+    store.dispatch('updateChatListFilters', conversationFilters.value);
+  }
+};
+
 const conversations = computed(() => {
   const items = allStatusConversations
     .value({
       assigneeType: assigneeFilter.value,
       status: statusFilter.value,
     })
-    .filter(conversation =>
-      inboxes.value.some(
-        inbox => Number(inbox.id) === Number(conversation.inbox_id)
-      )
+    .filter(
+      conversation =>
+        (branefWorkspace.value &&
+          canFilterHandling.value &&
+          store.getters.getCurrentCustomRoleId === null) ||
+        inboxes.value.some(
+          inbox => Number(inbox.id) === Number(conversation.inbox_id)
+        )
     )
     .filter(conversation =>
       matchesAssigneeFilter(
@@ -243,14 +269,9 @@ const conversations = computed(() => {
   if (channelFilter.value === 'all') return items;
   if (channelFilter.value === 'voice') return [];
 
-  return items.filter(conversation => {
-    const inbox = inboxById.value(conversation.inbox_id);
-    const channelKey = getInboxChannelKey(inbox);
-    if (channelFilter.value === 'social') {
-      return socialChannelKeys.includes(channelKey);
-    }
-    return channelKey === channelFilter.value;
-  });
+  return items.filter(conversation =>
+    matchesChannel(inboxById.value(conversation.inbox_id))
+  );
 });
 
 const currentConversationId = computed(() =>
@@ -270,7 +291,9 @@ const canLoadMore = computed(
     channelFilter.value !== 'voice' &&
     !isLoading.value &&
     !conversationError.value &&
-    !hasEndReached.value(assigneeFilter.value)
+    (branefWorkspace.value
+      ? workspacePage.value?.workspace_has_more === true
+      : !hasEndReached.value(assigneeFilter.value))
 );
 
 // Drop absence proof before re-reading. Coalesce event bursts behind one batch request.
@@ -310,6 +333,7 @@ const fetchConversations = async ({ reset = false } = {}) => {
   sharingGeneration += 1;
   if (reset) {
     page.value = 1;
+    workspacePage.value = null;
     store.dispatch('conversationPage/reset');
     store.dispatch('emptyAllConversations');
   }
@@ -318,13 +342,13 @@ const fetchConversations = async ({ reset = false } = {}) => {
   listRequests += 1;
   try {
     const data = await store.dispatch('fetchAllConversations');
-    if (
-      generation === accountGeneration &&
-      request === listGeneration &&
-      (data?.meta?.shared_scope ||
-        assigneeFilter.value === ASSIGNEE_FILTERS.MINE_OR_SHARED)
-    ) {
-      acceptSharedScope(data?.meta?.shared_scope);
+    if (generation === accountGeneration && request === listGeneration) {
+      if (branefWorkspace.value) workspacePage.value = data?.meta ?? null;
+      if (
+        data?.meta?.shared_scope ||
+        assigneeFilter.value === ASSIGNEE_FILTERS.MINE_OR_SHARED
+      )
+        acceptSharedScope(data?.meta?.shared_scope);
     }
   } finally {
     listRequests -= 1;
@@ -403,14 +427,6 @@ const setHandlingFilter = async key => {
   await replaceInboxRoute({
     ...route.query,
     handling: key === 'all' ? undefined : key,
-    assignee:
-      handlingFilter.value === 'all' && key !== 'all'
-        ? 'all'
-        : route.query.assignee,
-    status:
-      handlingFilter.value === 'all' && key !== 'all'
-        ? 'all'
-        : route.query.status,
   });
 };
 
@@ -420,7 +436,7 @@ const setStatusFilter = async key => {
   statusFilter.value = resolved;
   await replaceInboxRoute({
     ...route.query,
-    status: resolved === wootConstants.STATUS_TYPE.OPEN ? undefined : resolved,
+    status: resolved === defaultStatus() ? undefined : resolved,
   });
 };
 
@@ -465,6 +481,8 @@ watch(
       option => option.key === key
     );
     channelFilter.value = available ? key : 'all';
+    if (branefWorkspace.value && !isInitializing.value)
+      fetchConversations({ reset: true });
   }
 );
 
@@ -523,6 +541,8 @@ watch(
     contactCenterContext.value = null;
     voiceError.value = false;
     canFilterHandling.value = false;
+    branefWorkspace.value = false;
+    workspacePage.value = null;
     sharedScope.value = { enabled: false, inbox_ids: [] };
     store.dispatch('clearSelectedState');
     store.dispatch('emptyAllConversations');
@@ -535,6 +555,7 @@ watch(
       if (version !== accountGeneration) return;
       canFilterHandling.value =
         response.data?.meta?.branef_handling_filter === true;
+      branefWorkspace.value = response.data?.meta?.branef_workspace === true;
       acceptSharedScope(response.data?.meta?.shared_scope);
     } catch {
       // Keep the individual scope when a fresh routing snapshot is unavailable.
@@ -542,6 +563,7 @@ watch(
     if (version !== accountGeneration) return;
 
     assigneeFilter.value = resolveAssigneeFilter(route.query.assignee);
+    statusFilter.value = resolveStatus(route.query.status);
     channelFilter.value = channelFilterOptions.value.some(
       option => option.key === route.query.channel
     )
@@ -575,6 +597,7 @@ onBeforeUnmount(() => {
     :account-id="accountId"
     :calls="voiceCalls"
     :conversations="conversations"
+    :conversation-total="workspacePage?.workspace_total"
     :channels="channelFilterOptions"
     :assignees="assigneeFilterOptions"
     :can-filter-handling="canFilterHandling"

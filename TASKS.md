@@ -16,6 +16,8 @@
 
 ## Em progresso (WIP)
 
+- [ ] **BRANEF-FILTROS-20261214:** paginar a lista do Atendimento com o escopo efetivo do perfil, contar os resultados depois dos filtros e preservar canal, situação e responsável na troca Bot/Humano. Aceite administrativo com 26 conversas em duas páginas e validação separada do escopo de agente. Ver [decisão](docs/adr/20261214-branef-inbox-pagination.md).
+
 - [ ] **BRANEF-RECOVERY-CSAT-20261210:** preflight operacional, recuperacao de abertura forbidden sem comando e CSAT numerico no mesmo atendimento. Falhas reproduzidas no CI; correcoes e gates em andamento. Ver [decisao](docs/adr/20261210-branef-recovery-chat-csat.md). Implantacao e aceite fisico permanecem pendentes.
 
 - [ ] **TELEFONIA-RELATORIOS-20261207:** Candidata sobre a imagem Branef 0b836ac, com consulta assíncrona, ramais sem SIP, escopo de administrador, métricas, filtros e exportações. CI Rails/PG, regressão do histórico individual e Vue passaram em f6b85a3 ([execução 47928504647](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/47928504647)); prévia do componente e XLSX conferidos com dados sintéticos. Ajuste final agenda a expiração independentemente do sucesso do gerador. [PR em rascunho](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/pull/3). Pendentes: CI do ajuste, clique de download em navegador, imagem, configuração protegida e aceite real. Ver [operação](docs/operations/tenant-telephony-reports.md) e [ADR](docs/adr/20261207-tenant-telephony-reports.md). Não altera Broker/GLPI.

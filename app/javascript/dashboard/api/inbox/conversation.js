@@ -18,6 +18,8 @@ class ConversationApi extends ApiClient {
     updatedWithin,
     includeParticipating,
     handling,
+    branefWorkspace,
+    workspaceInboxIds,
   }) {
     return axios.get(this.url, {
       params: {
@@ -32,6 +34,8 @@ class ConversationApi extends ApiClient {
         updated_within: updatedWithin,
         include_participating: includeParticipating,
         handling,
+        branef_workspace: branefWorkspace,
+        workspace_inbox_ids: workspaceInboxIds,
       },
     });
   }

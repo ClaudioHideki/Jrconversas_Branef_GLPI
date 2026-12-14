@@ -82,6 +82,88 @@ const mountInbox = () =>
   });
 
 describe('omnichannel inbox', () => {
+  it.each([
+    ['administrator', 26, 'all'],
+    ['agent', 2, 'me'],
+  ])(
+    'counts and paginates the authorized Branef list for %s',
+    async (role, total, assignee) => {
+      const account = store.state.currentUser.accounts[0];
+      account.role = role;
+      account.permissions = [role];
+      ConversationAPI.sharedContext.mockResolvedValueOnce({
+        data: { meta: { branef_workspace: true } },
+      });
+      mocks.route.query = { assignee: 'all', status: 'all' };
+      store.state.workspaceTotal = total;
+      const rows = Array.from({ length: total }, (_, index) => ({
+        id: index + 1,
+        inbox_id: 11,
+        status: 'resolved',
+        meta: { assignee: { id: 5 } },
+      }));
+      store.state.workspacePages = [rows.slice(0, 25), rows.slice(25)];
+      const wrapper = mountInbox();
+      await flushPromises();
+      expect(store.state.filters).toMatchObject({
+        assigneeType: assignee,
+        branefWorkspace: true,
+        page: 1,
+      });
+      expect(wrapper.get('h1').text()).toContain(
+        `${Math.min(25, total)}/${total}`
+      );
+      const loadMore = () =>
+        wrapper
+          .findAll('button')
+          .find(
+            button => button.text() === 'JRC_CONTACT_CENTER.INBOX.LOAD_MORE'
+          );
+      if (total > 25) {
+        await loadMore().trigger('click');
+        await flushPromises();
+        expect(wrapper.get('h1').text()).toContain('26/26');
+        expect(wrapper.findAll('[data-testid="conversation"]')).toHaveLength(
+          26
+        );
+      }
+      expect(loadMore()).toBeUndefined();
+    }
+  );
+
+  it('keeps responsibility, channel and status when switching Bot and Human', async () => {
+    store.state.currentUser.accounts[0].role = 'administrator';
+    store.state.currentUser.accounts[0].permissions = ['administrator'];
+    ConversationAPI.sharedContext.mockResolvedValue({
+      data: { meta: { branef_workspace: true, branef_handling_filter: true } },
+    });
+    mocks.route.query = {
+      assignee: 'me',
+      status: 'pending',
+      channel: 'whatsapp',
+    };
+    const wrapper = mountInbox();
+    await flushPromises();
+    const selector = wrapper.get(
+      'select[aria-label="JRC_CONTACT_CENTER.INBOX_360.HANDLING.FILTER"]'
+    );
+    await selector.setValue('bot');
+    await flushPromises();
+    await selector.setValue('human');
+    await flushPromises();
+    expect(mocks.route.query).toEqual({
+      assignee: 'me',
+      status: 'pending',
+      channel: 'whatsapp',
+      handling: 'human',
+    });
+    expect(store.state.filters).toMatchObject({
+      assigneeType: 'me',
+      status: 'pending',
+      workspaceInboxIds: [11],
+      page: 1,
+    });
+  });
   it('loads authorized pending conversations from a status deep link', async () => {
     mocks.route.query.status = 'pending';
     store.state.conversationPayload = [
@@ -557,6 +639,18 @@ describe('omnichannel inbox', () => {
           state.filters = filters;
         },
         fetchAllConversations: ({ state }) => {
+          if (state.workspacePages) {
+            const page = state.filters.page;
+            const rows = state.workspacePages[page - 1] || [];
+            state.conversations =
+              page === 1 ? rows : [...state.conversations, ...rows];
+            return {
+              meta: {
+                workspace_total: state.workspaceTotal,
+                workspace_has_more: Boolean(state.workspacePages[page]?.length),
+              },
+            };
+          }
           state.conversationError = false;
           state.conversations = state.conversationPayload.map(conversation => ({
             status: 'open',

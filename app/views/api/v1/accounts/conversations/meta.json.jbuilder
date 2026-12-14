@@ -1,4 +1,5 @@
 json.meta do
+  json.branef_workspace @conversations_count[:branef_workspace] == true
   json.branef_handling_filter @conversations_count[:branef_handling_filter] == true
   json.mine_count @conversations_count[:mine_count]
   json.assigned_count @conversations_count[:assigned_count]
