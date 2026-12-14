@@ -16,7 +16,7 @@ class JrcServiceDesk::BranefResolution::ReviewedSlaReadback
     return false unless review && eligible?(review)
 
     selection = review.fetch('fields')[field]
-    return false unless selection && selection['requested_id'].to_s == expected.to_s && selection['applied_id'].to_s == actual.to_s
+    return false unless matching_selection?(selection, expected, actual)
 
     purpose = JrcServiceDesk::BranefResolution::SlaReadback::PURPOSES.fetch(field)
     definitions = JrcServiceDesk::BranefResolution::SourceSlaDefinition.new(@access, @client)
@@ -31,12 +31,22 @@ class JrcServiceDesk::BranefResolution::ReviewedSlaReadback
   private
 
   def eligible?(review)
-    selected = ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] == @command.account_id.to_s && @access.connection.primary_source? &&
-               @command.operation == 'ticket.create' && @command.template_policy&.fetch('planned_intake_status', false) &&
-               @command.idempotency_key.match?(%r{\Abranef-resolution/JRC-\d+-\d+/plan/create\z})
-    matching = review['basis'] == 'reviewed_source_selection' && review['command_id'] == @command.id &&
-               review['remote_id'].to_s == @command.remote_id.to_s && @row['id'].to_s == @command.remote_id.to_s &&
-               review['fingerprint'] == @command.fingerprint && review['connection_version'] == @command.connection_version
-    selected && matching && review.fetch('ticket').all? { |field, value| @row[field].to_s == value.to_s }
+    selected_command? && matching_command?(review) && review.fetch('ticket').all? { |field, value| @row[field].to_s == value.to_s }
+  end
+
+  def matching_selection?(selection, expected, actual)
+    selection && selection['requested_id'].to_s == expected.to_s && selection['applied_id'].to_s == actual.to_s
+  end
+
+  def selected_command?
+    ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] == @command.account_id.to_s && @access.connection.primary_source? &&
+      @command.operation == 'ticket.create' && @command.template_policy&.fetch('planned_intake_status', false) &&
+      @command.idempotency_key.match?(%r{\Abranef-resolution/JRC-\d+-\d+/plan/create\z})
+  end
+
+  def matching_command?(review)
+    review['basis'] == 'reviewed_source_selection' && review['command_id'] == @command.id &&
+      review['remote_id'].to_s == @command.remote_id.to_s && @row['id'].to_s == @command.remote_id.to_s &&
+      review['fingerprint'] == @command.fingerprint && review['connection_version'] == @command.connection_version
   end
 end

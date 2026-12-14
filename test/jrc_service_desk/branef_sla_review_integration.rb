@@ -11,7 +11,7 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
   end
 
   def test_review_of_source_and_comparable_tickets_reconciles_the_original_creation
-    with_reviewable_ticket do |attendance, command, access, request, params|
+    with_reviewable_ticket do |attendance, command, access|
       payload = command.request_payload.deep_dup
       fingerprint = command.fingerprint
       writes = @remote.writes.size
@@ -20,15 +20,20 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
       assert_equal writes, @remote.writes.size
       JrcServiceDesk::BranefResolution::WrittenRecovery.new(attendance, @identity).call!
       assert_equal 'succeeded', command.reload.state
-      assert_equal payload, command.request_payload
-      assert_equal fingerprint, command.fingerprint
-      assert_equal [601, 602, 603], command.result.fetch('source_sla_review').fetch('reference_ids')
-      assert_equal 'reviewed_source_selection', command.result.fetch('source_sla_review').fetch('basis')
+      assert_original_audit(command, payload, fingerprint)
       2.times { JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id) }
       assert_equal 'confirmed', attendance.reload.state
       assert_equal 501, attendance.remote_id
       assert_equal 31, @remote.rows.fetch('Ticket/501')['slas_id_ttr']
       assert_equal 1, ticket_creations.size
+    end
+  end
+
+  def test_resolver_after_review_solves_the_same_ticket
+    with_reviewable_ticket do |attendance, command, access, request, params|
+      review(command, access, attendance)
+      JrcServiceDesk::BranefResolution::WrittenRecovery.new(attendance, @identity).call!
+      2.times { JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id) }
       incoming('Synthetic final confirmation')
       request.submit(params.merge(intent: 'resolve', solution: 'Synthetic issue resolved'))
       2.times { JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id) }
@@ -103,7 +108,8 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
         access: access, operation: 'ticket.create', target_id: nil, entity_id: 0,
         attributes: { 'name' => 'Synthetic other request', 'content' => 'Synthetic description', 'slas_id_ttr' => 30,
                       'status' => 3, 'requesttypes_id' => 8 },
-        idempotency_key: 'branef-resolution/JRC-999-998/plan/create', planned_intake_status: true)
+        idempotency_key: 'branef-resolution/JRC-999-998/plan/create', planned_intake_status: true
+      )
       assert_equal 'indeterminate', receipt[:state]
       assert_nil receipt.dig(:result, 'source_sla_review')
     end
@@ -129,6 +135,13 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
 
   private
 
+  def assert_original_audit(command, payload, fingerprint)
+    assert_equal payload, command.request_payload
+    assert_equal fingerprint, command.fingerprint
+    assert_equal [601, 602, 603], command.result.fetch('source_sla_review').fetch('reference_ids')
+    assert_equal 'reviewed_source_selection', command.result.fetch('source_sla_review').fetch('basis')
+  end
+
   def with_reviewable_ticket
     with_planned_ticket do |attendance, request, params|
       command = creation_command(attendance)
@@ -143,6 +156,6 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
 
   def review(command, access, attendance, ids: [601, 602, 603], protocol: attendance.protocol)
     JrcServiceDesk::BranefResolution::SlaReview.new(access: access, reviewer: access, command: command,
-                                                 protocol: protocol, reference_ids: ids).call!
+                                                protocol: protocol, reference_ids: ids).call!
   end
 end

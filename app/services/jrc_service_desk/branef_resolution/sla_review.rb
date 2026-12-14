@@ -30,18 +30,36 @@ class JrcServiceDesk::BranefResolution::SlaReview
   def authorize!
     @access = JrcServiceDesk::Glpi::Execute.new.fresh_access(@access, @command.connection_version)
     @reviewer = JrcServiceDesk::Glpi::Execute.new.fresh_access(@reviewer)
-    valid = ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] == @command.account_id.to_s && @access.connection.primary_source? &&
-            @command.account_id == @access.context.account.id && @command.account_user_id == @access.context.account_user.id &&
-            @command.glpi_connection_id == @access.connection.id && @reviewer.connection.id == @access.connection.id &&
-            @reviewer.context.account.id == @command.account_id && @reviewer.context.administrator?
-    raise Pundit::NotAuthorizedError unless valid
+    raise Pundit::NotAuthorizedError unless selected_source? && same_operator? && administrative_reviewer?
+    raise ArgumentError, 'source_sla_review_not_eligible' unless eligible_command? && matching_protocol?
+    raise ArgumentError, 'three_distinct_references_required' unless distinct_references?
+  end
 
-    eligible = @command.state == 'indeterminate' && @command.error_code == 'write_not_confirmed' && @command.remote_id.to_i.positive? &&
-               @command.operation == 'ticket.create' && @command.template_policy&.fetch('planned_intake_status', false) &&
-               @protocol.match?(%r{\AJRC-\d+-\d+\z}) && @command.idempotency_key == "branef-resolution/#{@protocol}/plan/create"
-    raise ArgumentError, 'source_sla_review_not_eligible' unless eligible
-    raise ArgumentError, 'three_distinct_references_required' unless @reference_ids.uniq.size == @reference_ids.size &&
-                                                                   @reference_ids.size.between?(3, 10) && @reference_ids.exclude?(@command.remote_id)
+  def selected_source?
+    ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] == @command.account_id.to_s && @access.connection.primary_source?
+  end
+
+  def same_operator?
+    @command.account_id == @access.context.account.id && @command.account_user_id == @access.context.account_user.id &&
+      @command.glpi_connection_id == @access.connection.id
+  end
+
+  def administrative_reviewer?
+    @reviewer.connection.id == @access.connection.id && @reviewer.context.account.id == @command.account_id &&
+      @reviewer.context.administrator?
+  end
+
+  def eligible_command?
+    @command.state == 'indeterminate' && @command.error_code == 'write_not_confirmed' && @command.remote_id.to_i.positive? &&
+      @command.operation == 'ticket.create' && @command.template_policy&.fetch('planned_intake_status', false)
+  end
+
+  def matching_protocol?
+    @protocol.match?(/\AJRC-\d+-\d+\z/) && @command.idempotency_key == "branef-resolution/#{@protocol}/plan/create"
+  end
+
+  def distinct_references?
+    @reference_ids.uniq.size == @reference_ids.size && @reference_ids.size.between?(3, 10) && @reference_ids.exclude?(@command.remote_id)
   end
 
   def ticket!(client, id, access)
@@ -64,8 +82,18 @@ class JrcServiceDesk::BranefResolution::SlaReview
   end
 
   def receipt(client, ticket)
+    fields = reviewed_fields(client, ticket)
+    raise ArgumentError, 'source_sla_review_has_no_selection' if fields.empty?
+
+    { 'basis' => 'reviewed_source_selection', 'command_id' => @command.id, 'fingerprint' => @command.fingerprint,
+      'remote_id' => @command.remote_id, 'connection_version' => @command.connection_version,
+      'reviewer_account_user_id' => @reviewer.context.account_user.id, 'reviewed_at' => Time.current.iso8601(6),
+      'reference_ids' => @reference_ids, 'ticket' => ticket.slice(*TICKET_FIELDS), 'fields' => fields }
+  end
+
+  def reviewed_fields(client, ticket)
     definition = JrcServiceDesk::BranefResolution::SourceSlaDefinition.new(@access, client)
-    fields = JrcServiceDesk::BranefResolution::SlaReadback::PURPOSES.filter_map do |field, purpose|
+    JrcServiceDesk::BranefResolution::SlaReadback::PURPOSES.filter_map do |field, purpose|
       requested = @command.request_payload[field]
       applied = ticket[field]
       next if requested.to_i.zero? || requested.to_s == applied.to_s
@@ -73,11 +101,5 @@ class JrcServiceDesk::BranefResolution::SlaReview
       [field, { 'requested_id' => requested.to_i, 'applied_id' => applied.to_i,
                 'requested_definition' => definition.read(requested, purpose), 'applied_definition' => definition.read(applied, purpose) }]
     end.to_h
-    raise ArgumentError, 'source_sla_review_has_no_selection' if fields.empty?
-
-    { 'basis' => 'reviewed_source_selection', 'command_id' => @command.id, 'fingerprint' => @command.fingerprint,
-      'remote_id' => @command.remote_id, 'connection_version' => @command.connection_version,
-      'reviewer_account_user_id' => @reviewer.context.account_user.id, 'reviewed_at' => Time.current.iso8601(6),
-      'reference_ids' => @reference_ids, 'ticket' => ticket.slice(*TICKET_FIELDS), 'fields' => fields }
   end
 end
