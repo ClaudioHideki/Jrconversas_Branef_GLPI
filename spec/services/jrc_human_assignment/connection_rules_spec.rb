@@ -74,6 +74,46 @@ RSpec.describe 'Connection availability and fallback rules' do
     expect(conversation.reload.assignee_id).to eq(agent.id)
   end
 
+  it 'keeps the routed team while paused and assigns once an eligible member comes back during business hours' do
+    other_agent = create(:user, account: account, role: :agent)
+    create(:inbox_member, inbox: inbox, user: other_agent)
+    create(:team_member, team: fallback_team, user: other_agent)
+
+    travel_to Time.zone.parse('2026-11-02 11:59:00 UTC') do
+      JrcHumanAssignment::Policy.update_connection!(account, inbox: inbox, actor: admin, **input.merge(team_ids: [team.id, fallback_team.id]))
+      conversation.update_columns(team_id: team.id, assignee_id: nil, auto_assignment_requested_at: Time.current)
+      expect(JrcHumanAssignment::Dispatch.new(conversation).perform).to be(false)
+    end
+
+    travel_to Time.zone.parse('2026-11-02 12:00:00 UTC') do
+      allow(OnlineStatusTracker).to receive(:effective_available_users).with(account.id).and_return(other_agent.id.to_s => 'online')
+      expect(JrcHumanAssignment::Dispatch.new(conversation).perform).to be(false)
+      expect(conversation.reload).to have_attributes(team_id: team.id, assignee_id: nil)
+
+      allow(OnlineStatusTracker).to receive(:effective_available_users).with(account.id)
+                                          .and_return(agent.id.to_s => 'online', other_agent.id.to_s => 'online')
+      expect(JrcHumanAssignment::Dispatch.new(conversation).perform).to be(true)
+      expect(JrcHumanAssignment::Dispatch.new(conversation).perform).to be(false)
+      expect(conversation.reload).to have_attributes(team_id: team.id, assignee_id: agent.id)
+    end
+  end
+
+  it 'holds a Branef conversation without a team until triage picks one' do
+    with_modified_env BRANEF_GLPI_RESOLUTION_ACCOUNT_ID: account.id.to_s,
+                      BRANEF_GLPI_RESOLUTION_INBOX_IDS: inbox.id.to_s do
+      JrcHumanAssignment::Policy.update_connection!(account, inbox: inbox, actor: admin, **input.merge(schedule: 'always'))
+      conversation.update_columns(team_id: nil, assignee_id: nil, auto_assignment_requested_at: Time.current)
+
+      expect(JrcHumanAssignment::Dispatch.new(conversation).perform).to be(false)
+      expect(conversation.reload).to have_attributes(team_id: nil, assignee_id: nil)
+      expect(conversation.custom_attributes.dig('jrc_assignment_fallback', 'reason')).to eq('awaiting_triage')
+
+      conversation.update!(team: team)
+      expect(JrcHumanAssignment::Dispatch.new(conversation).perform).to be(true)
+      expect(conversation.reload).to have_attributes(team_id: team.id, assignee_id: agent.id)
+    end
+  end
+
   it 'rejects a foreign fallback, invalid switches and a missing active calendar atomically' do
     foreign = create(:team, account: create(:account))
     inbox.update!(working_hours_enabled: false)

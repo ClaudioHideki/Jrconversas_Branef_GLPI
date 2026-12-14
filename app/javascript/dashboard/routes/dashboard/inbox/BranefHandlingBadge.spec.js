@@ -20,7 +20,10 @@ describe('visible Branef handler', () => {
       chat: {
         ...chat,
         status: 'open',
-        meta: { assignee_type: 'User', assignee: { id: 7 } },
+        meta: {
+          assignee_type: 'User',
+          assignee: { id: 7, name: 'Agente de teste' },
+        },
       },
     });
     expect(wrapper.find('[data-branef-handling="bot"]').exists()).toBe(false);
@@ -28,6 +31,12 @@ describe('visible Branef handler', () => {
       'HANDLING.HUMAN'
     );
     expect(wrapper.find('.i-lucide-user-round').exists()).toBe(true);
+    expect(wrapper.text()).toContain('Agente de teste');
+    expect(wrapper.text()).toContain('HANDLING.ADD_LABEL');
+    await wrapper.setProps({
+      chat: { ...wrapper.props('chat'), labels: ['regulado'] },
+    });
+    expect(wrapper.text()).not.toContain('HANDLING.ADD_LABEL');
     expect(chat.status).toBe('pending');
     expect(wrapper.emitted()).toEqual({});
   });
@@ -39,7 +48,7 @@ describe('visible Branef handler', () => {
       },
     });
     expect(wrapper.get('[data-branef-handling="waiting"]').text()).toContain(
-      'HANDLING.WAITING'
+      'HANDLING.TRIAGE'
     );
   });
 

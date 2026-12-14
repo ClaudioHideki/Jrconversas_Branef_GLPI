@@ -27,6 +27,25 @@ const colors = {
     :class="colors[phase]"
   >
     <span class="size-3.5 shrink-0" :class="icons[phase]" aria-hidden="true" />
-    {{ t(`JRC_CONTACT_CENTER.INBOX_360.HANDLING.${phase.toUpperCase()}`) }}
+    {{
+      t(
+        `JRC_CONTACT_CENTER.INBOX_360.HANDLING.${(phase === 'waiting' && !chat.meta?.team?.id ? 'triage' : phase).toUpperCase()}`
+      )
+    }}
+    <span v-if="phase === 'waiting' && chat.meta?.team?.name" class="truncate">
+      · {{ chat.meta.team.name }}
+    </span>
+    <span
+      v-if="phase === 'human' && chat.meta?.assignee?.name"
+      class="truncate"
+    >
+      · {{ chat.meta.assignee.name }}
+    </span>
+    <span
+      v-if="phase === 'human' && !chat.labels?.length"
+      class="text-n-amber-12"
+    >
+      · {{ t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.ADD_LABEL') }}
+    </span>
   </span>
 </template>

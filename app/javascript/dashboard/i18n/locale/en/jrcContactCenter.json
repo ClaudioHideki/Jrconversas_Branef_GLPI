@@ -1504,7 +1504,11 @@
       "HANDLING": {
         "BOT": "Em atendimento com o bot",
         "HUMAN": "Em atendimento humano",
-        "WAITING": "Aguardando atendente"
+        "WAITING": "Aguardando atendente",
+        "TRIAGE": "Aguardando triagem",
+        "ADD_LABEL": "Adicionar etiqueta",
+        "FILTER": "Tipo de atendimento",
+        "ALL": "Todos os atendimentos"
       },
       "CONVERSATION_STATES": {
         "open": "Em atendimento",

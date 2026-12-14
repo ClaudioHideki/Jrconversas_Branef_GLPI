@@ -18,6 +18,10 @@ class JrcHumanAssignment::Dispatch
     return false if request_predates_policy?
 
     policy = JrcHumanAssignment::Policy.connection_for(@account, @conversation.inbox_id)
+    if @conversation.team_id.nil? && JrcServiceDesk::BranefAttendance.enabled?(@conversation)
+      return apply_fallback!(policy, 'awaiting_triage')
+    end
+
     return apply_fallback!(policy, 'outside_hours') if inbox_closed?
 
     route_team!
@@ -174,8 +178,10 @@ class JrcHumanAssignment::Dispatch
   def apply_fallback!(policy, reason)
     return false unless policy
 
-    fallback = policy.fetch('fallback', 'waiting')
-    team = if fallback == 'default_team'
+    fallback = reason == 'awaiting_triage' ? 'waiting' : policy.fetch('fallback', 'waiting')
+    team = if reason == 'awaiting_triage'
+             nil
+           elsif fallback == 'default_team'
              @account.teams.find_by(id: policy['fallback_team_id'], allow_auto_assign: true)
            elsif fallback == 'waiting'
              @conversation.team || @account.teams.where(id: policy['team_ids'], allow_auto_assign: true).find_by(id: policy['team_ids'].first)

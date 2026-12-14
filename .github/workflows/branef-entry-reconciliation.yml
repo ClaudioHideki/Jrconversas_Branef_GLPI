@@ -122,7 +122,7 @@ jobs:
           bundle exec ruby test/jrc_service_desk/branef_native_origin_test.rb
           bundle exec ruby test/jrc_service_desk/branef_native_menu_turn_test.rb
       - name: Existing availability and waiting queue safety contracts
-        run: bundle exec rspec spec/services/jrc_human_assignment/dispatch_spec.rb spec/services/jrc_human_assignment/connection_rules_spec.rb spec/services/jrc_human_assignment/dispatch_shifts_spec.rb spec/services/auto_assignment/safety_contract_spec.rb
+        run: bundle exec rspec spec/services/jrc_human_assignment/dispatch_spec.rb spec/services/jrc_human_assignment/connection_rules_spec.rb spec/services/jrc_human_assignment/dispatch_shifts_spec.rb spec/services/auto_assignment/safety_contract_spec.rb spec/finders/conversation_finder_spec.rb
       - name: Technician creation through the actual command service
         run: bundle exec ruby test/jrc_service_desk/glpi_technician_creation_integration.rb
       - name: Separate planned ticket from solved attendance

@@ -23,6 +23,26 @@ describe ConversationFinder do
     Current.account = account
   end
 
+  describe 'Branef handling filter' do
+    it 'filters before pagination and keeps the administrative and inbox scope' do
+      with_modified_env BRANEF_GLPI_RESOLUTION_ACCOUNT_ID: account.id.to_s,
+                        BRANEF_GLPI_RESOLUTION_INBOX_IDS: inbox.id.to_s,
+                        CONVERSATION_RESULTS_PER_PAGE: '1' do
+        older = create(:conversation, account: account, inbox: inbox, status: :pending, assignee: nil,
+                                      last_activity_at: 3.minutes.ago)
+        newer = create(:conversation, account: account, inbox: inbox, status: :pending, assignee: nil,
+                                      last_activity_at: 2.minutes.ago)
+        create(:conversation, account: account, inbox: restricted_inbox, status: :pending, assignee: nil)
+        filters = { handling: 'bot', status: 'all' }
+
+        expect(described_class.new(admin, filters).perform[:conversations].map(&:id)).to eq([newer.id])
+        expect(described_class.new(admin, filters.merge(page: 2)).perform[:conversations].map(&:id)).to eq([older.id])
+        expect(described_class.new(user_1, filters).perform[:conversations]).to be_empty
+        expect(described_class.new(admin, filters.merge(handling: 'human')).perform[:count][:all_count]).to eq(3)
+      end
+    end
+  end
+
   describe '#perform' do
     context 'with status' do
       let(:params) { { status: 'open', assignee_type: 'me' } }

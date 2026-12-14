@@ -581,4 +581,42 @@ describe('inbox native SIP action guards', () => {
       'JRC_CONTACT_CENTER.INBOX_360.CLOSING'
     );
   });
+
+  it('filters loaded conversations and clears the restriction when access changes', async () => {
+    const chat = {
+      ...scopedConversation.value,
+      branef_resolution_enabled: true,
+    };
+    const conversations = [
+      { ...chat, id: 1, status: 'pending' },
+      {
+        ...chat,
+        id: 2,
+        meta: { ...chat.meta, assignee: { id: 8, name: 'Agente' } },
+      },
+      { ...chat, id: 3 },
+    ];
+    const wrapper = mount(HoyaInboxWorkspace, {
+      props: { ...props, conversations, canFilterHandling: true },
+      global,
+    });
+    const selector =
+      'select[aria-label="JRC_CONTACT_CENTER.INBOX_360.HANDLING.FILTER"]';
+    const ids = () =>
+      wrapper
+        .findComponent({ name: 'InboxChannelGroups' })
+        .props('conversations')
+        .map(row => row.id);
+    await wrapper.get(selector).setValue('bot');
+    expect(wrapper.emitted('handlingChange').at(-1)).toEqual(['bot']);
+    await wrapper.setProps({ handlingFilter: 'bot' });
+    expect(ids()).toEqual([1]);
+    await wrapper.setProps({ handlingFilter: 'human' });
+    expect(ids()).toEqual([2]);
+    await wrapper.setProps({ handlingFilter: 'waiting' });
+    expect(ids()).toEqual([3]);
+    await wrapper.setProps({ canFilterHandling: false });
+    expect(wrapper.find(selector).exists()).toBe(false);
+    expect(ids()).toEqual([1, 2, 3]);
+  });
 });

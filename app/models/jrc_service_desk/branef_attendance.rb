@@ -16,8 +16,15 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
   scope :open, -> { where(closed_at: nil) }
 
   def self.enabled?(conversation)
-    ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] == conversation.account_id.to_s &&
-      ENV.fetch('BRANEF_GLPI_RESOLUTION_INBOX_IDS', '').split(',').map(&:strip).include?(conversation.inbox_id.to_s)
+    enabled_for_account?(conversation.account_id) && inbox_ids.include?(conversation.inbox_id.to_s)
+  end
+
+  def self.enabled_for_account?(account_id)
+    ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] == account_id.to_s && inbox_ids.present?
+  end
+
+  def self.inbox_ids
+    ENV.fetch('BRANEF_GLPI_RESOLUTION_INBOX_IDS', '').split(',').map(&:strip).reject(&:blank?)
   end
 
   def self.capture!(message)

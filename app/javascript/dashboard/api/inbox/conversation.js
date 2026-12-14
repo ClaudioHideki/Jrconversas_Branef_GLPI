@@ -17,6 +17,7 @@ class ConversationApi extends ApiClient {
     sortBy,
     updatedWithin,
     includeParticipating,
+    handling,
   }) {
     return axios.get(this.url, {
       params: {
@@ -30,6 +31,7 @@ class ConversationApi extends ApiClient {
         sort_by: sortBy,
         updated_within: updatedWithin,
         include_participating: includeParticipating,
+        handling,
       },
     });
   }

@@ -52,6 +52,8 @@ import VoiceCallSummary from './VoiceCallSummary.vue';
 const props = defineProps({
   accountId: { type: Number, required: true },
   calls: { type: Array, default: () => [] },
+  canFilterHandling: { type: Boolean, default: false },
+  handlingFilter: { type: String, default: 'all' },
   conversations: { type: Array, default: () => [] },
   channels: { type: Array, default: () => [] },
   assignees: { type: Array, default: () => [] },
@@ -76,6 +78,7 @@ const emit = defineEmits([
   'channelChange',
   'assigneeChange',
   'statusChange',
+  'handlingChange',
   'loadMore',
   'refresh',
   'retryConversations',
@@ -170,10 +173,19 @@ const listTitle = computed(() => {
   };
   return titles[props.statusFilter] || titles.open;
 });
+const handlingConversations = computed(() =>
+  props.canFilterHandling &&
+  props.channelFilter !== 'voice' &&
+  props.handlingFilter !== 'all'
+    ? props.conversations.filter(
+        chat => branefHandling(chat) === props.handlingFilter
+      )
+    : props.conversations
+);
 const listCount = computed(() =>
   props.channelFilter === 'voice'
     ? listCalls.value.length
-    : props.conversations.length
+    : handlingConversations.value.length
 );
 const hasSelection = computed(
   () =>
@@ -948,11 +960,31 @@ onBeforeUnmount(() => {
               {{ option.label }}
             </option>
           </select>
+          <select
+            v-if="canFilterHandling && channelFilter !== 'voice'"
+            :value="handlingFilter"
+            :aria-label="t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.FILTER')"
+            class="mt-1.5 h-8 w-full rounded-md border border-n-weak bg-n-solid-1 px-2 text-xs"
+            @change="emit('handlingChange', $event.target.value)"
+          >
+            <option value="all">
+              {{ t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.ALL') }}
+            </option>
+            <option value="bot">
+              {{ t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.BOT') }}
+            </option>
+            <option value="human">
+              {{ t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.HUMAN') }}
+            </option>
+            <option value="waiting">
+              {{ t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.WAITING') }}
+            </option>
+          </select>
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto bg-n-slate-2 p-2.5">
           <InboxChannelGroups
             :calls="listCalls"
-            :conversations="conversations"
+            :conversations="handlingConversations"
             :channels="channels"
             :channel-filter="channelFilter"
             :inbox-for="inboxFor"

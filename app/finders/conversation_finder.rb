@@ -80,6 +80,10 @@ class ConversationFinder
     }.compact
   end
 
+  def branef_handling_filter_enabled?
+    @is_admin && JrcServiceDesk::BranefAttendance.enabled_for_account?(current_account.id)
+  end
+
   private
 
   def set_up
@@ -90,6 +94,7 @@ class ConversationFinder
     find_all_conversations
     filter_by_status unless params[:q]
     filter_by_team
+    filter_by_branef_handling
     filter_by_labels
     filter_by_query
     filter_by_source_id
@@ -173,6 +178,28 @@ class ConversationFinder
 
     status = params[:status] == 'active' ? %w[open pending] : params[:status] || DEFAULT_STATUS
     @conversations = @conversations.where(status: status)
+  end
+
+  def filter_by_branef_handling
+    return if params[:handling].blank?
+
+    unless branef_handling_filter_enabled?
+      @conversations = @conversations.none
+      return
+    end
+
+    active = @conversations.where(inbox_id: JrcServiceDesk::BranefAttendance.inbox_ids, status: %i[open pending])
+    without_bot = active.where(assignee_agent_bot_id: nil)
+    @conversations = case params[:handling]
+                     when 'bot'
+                       active.where.not(assignee_agent_bot_id: nil).or(without_bot.pending.where(assignee_id: nil))
+                     when 'human'
+                       without_bot.where.not(assignee_id: nil)
+                     when 'waiting'
+                       without_bot.open.where(assignee_id: nil)
+                     else
+                       active.none
+                     end
   end
 
   def filter_by_team

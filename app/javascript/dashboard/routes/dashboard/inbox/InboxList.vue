@@ -29,6 +29,13 @@ const store = useStore();
 const { t } = useI18n();
 
 const page = ref(1);
+const canFilterHandling = ref(false);
+const handlingFilter = computed(() =>
+  canFilterHandling.value &&
+  ['bot', 'human', 'waiting'].includes(route.query.handling)
+    ? route.query.handling
+    : 'all'
+);
 const resolveStatus = value =>
   ['open', 'pending', 'all'].includes(value)
     ? value
@@ -142,6 +149,7 @@ const conversationFilters = computed(() => ({
   status: statusFilter.value,
   sortBy: wootConstants.SORT_BY_TYPE.LAST_ACTIVITY_AT_DESC,
   page: page.value,
+  ...(handlingFilter.value !== 'all' ? { handling: handlingFilter.value } : {}),
 }));
 
 const acceptSharedScope = scope => {
@@ -389,6 +397,23 @@ const setAssigneeFilter = async key => {
   });
 };
 
+const setHandlingFilter = async key => {
+  if (!canFilterHandling.value || key === handlingFilter.value) return;
+
+  await replaceInboxRoute({
+    ...route.query,
+    handling: key === 'all' ? undefined : key,
+    assignee:
+      handlingFilter.value === 'all' && key !== 'all'
+        ? 'all'
+        : route.query.assignee,
+    status:
+      handlingFilter.value === 'all' && key !== 'all'
+        ? 'all'
+        : route.query.status,
+  });
+};
+
 const setStatusFilter = async key => {
   const resolved = resolveStatus(key);
   if (resolved === statusFilter.value) return;
@@ -476,6 +501,7 @@ watch(
     accountId,
     () => route.query.assignee,
     () => route.query.status,
+    () => route.query.handling,
     canManageAssignments,
     () => store.getters.getCurrentCustomRoleId,
     () => accountPermissions.value.join(','),
@@ -496,6 +522,7 @@ watch(
     voiceCalls.value = [];
     contactCenterContext.value = null;
     voiceError.value = false;
+    canFilterHandling.value = false;
     sharedScope.value = { enabled: false, inbox_ids: [] };
     store.dispatch('clearSelectedState');
     store.dispatch('emptyAllConversations');
@@ -506,6 +533,8 @@ watch(
     try {
       const response = await ConversationAPI.sharedContext(accountId.value);
       if (version !== accountGeneration) return;
+      canFilterHandling.value =
+        response.data?.meta?.branef_handling_filter === true;
       acceptSharedScope(response.data?.meta?.shared_scope);
     } catch {
       // Keep the individual scope when a fresh routing snapshot is unavailable.
@@ -548,6 +577,8 @@ onBeforeUnmount(() => {
     :conversations="conversations"
     :channels="channelFilterOptions"
     :assignees="assigneeFilterOptions"
+    :can-filter-handling="canFilterHandling"
+    :handling-filter="handlingFilter"
     :assignee-filter="assigneeFilter"
     :statuses="statusFilterOptions"
     :status-filter="statusFilter"
@@ -567,6 +598,7 @@ onBeforeUnmount(() => {
     @channel-change="setChannelFilter"
     @assignee-change="setAssigneeFilter"
     @status-change="setStatusFilter"
+    @handling-change="setHandlingFilter"
     @load-more="loadMore"
     @refresh="fetchVoiceCalls"
     @retry-conversations="fetchConversations({ reset: true })"

@@ -16,6 +16,7 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
   end
 
   def meta
+    @branef_handling_filter = conversation_finder.branef_handling_filter_enabled?
     result = conversation_finder.perform_meta_only
     @conversations_count = result[:count]
     @shared_scope = result[:shared_scope]
