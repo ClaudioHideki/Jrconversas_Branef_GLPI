@@ -158,7 +158,8 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
   end
 
   def review(command, access, attendance, ids: [601, 602, 603], protocol: attendance.protocol)
-    JrcServiceDesk::BranefResolution::SlaReview.new(access: access, reviewer: access, command: command,
-                                                protocol: protocol, reference_ids: ids).call!
+    JrcServiceDesk::BranefResolution::SlaReview.new(
+      access: access, reviewer: access, command: command, protocol: protocol, reference_ids: ids
+    ).call!
   end
 end
