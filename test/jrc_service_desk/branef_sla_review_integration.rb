@@ -19,13 +19,9 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
       assert_equal 'indeterminate', command.reload.state
       assert_equal writes, @remote.writes.size
       JrcServiceDesk::BranefResolution::WrittenRecovery.new(attendance, @identity).call!
-      assert_equal 'succeeded', command.reload.state
       assert_original_audit(command, payload, fingerprint)
       2.times { JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id) }
-      assert_equal 'confirmed', attendance.reload.state
-      assert_equal 501, attendance.remote_id
-      assert_equal 31, @remote.rows.fetch('Ticket/501')['slas_id_ttr']
-      assert_equal 1, ticket_creations.size
+      assert_same_source_ticket(attendance)
     end
   end
 
@@ -37,9 +33,8 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
       incoming('Synthetic final confirmation')
       request.submit(params.merge(intent: 'resolve', solution: 'Synthetic issue resolved'))
       2.times { JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id) }
-      assert_equal 'confirmed', attendance.reload.state
+      assert_same_source_ticket(attendance)
       assert_equal 5, @remote.rows.fetch('Ticket/501')['status']
-      assert_equal 1, ticket_creations.size
     end
   end
 
@@ -136,10 +131,18 @@ class BranefSlaReviewIntegrationTest < BranefSlaReadbackIntegrationTest
   private
 
   def assert_original_audit(command, payload, fingerprint)
+    assert_equal 'succeeded', command.reload.state
     assert_equal payload, command.request_payload
     assert_equal fingerprint, command.fingerprint
     assert_equal [601, 602, 603], command.result.fetch('source_sla_review').fetch('reference_ids')
     assert_equal 'reviewed_source_selection', command.result.fetch('source_sla_review').fetch('basis')
+  end
+
+  def assert_same_source_ticket(attendance)
+    assert_equal 'confirmed', attendance.reload.state
+    assert_equal 501, attendance.remote_id
+    assert_equal 31, @remote.rows.fetch('Ticket/501')['slas_id_ttr']
+    assert_equal 1, ticket_creations.size
   end
 
   def with_reviewable_ticket
