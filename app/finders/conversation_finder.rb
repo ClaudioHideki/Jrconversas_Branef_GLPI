@@ -74,6 +74,7 @@ class ConversationFinder
         assigned_count: assigned_count,
         unassigned_count: unassigned_count,
         all_count: all_count,
+        branef_handling_filter: branef_handling_filter_enabled? || nil,
         mine_or_shared_count: shared&.perform&.count
       }.compact,
       shared_scope: shared&.metadata
