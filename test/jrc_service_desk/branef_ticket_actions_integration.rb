@@ -21,7 +21,7 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
       ticket = @remote.rows.fetch("Ticket/#{attendance.remote_id}")
       assert_equal 20, ticket.fetch('_groups_id_assign').to_i
       groups = @remote.collection("Ticket/#{attendance.remote_id}/Group_Ticket/")
-      assert_equal [20, 21], groups.select { |row| row['type'].to_i == 2 }.map { |row| row['groups_id'].to_i }
+      assert_equal([20, 21], groups.select { |row| row['type'].to_i == 2 }.map { |row| row['groups_id'].to_i })
       assert_equal 3, ticket.fetch('status').to_i
       assert_raises(JrcServiceDesk::BranefResolution::Invalid) { request.submit(params.merge(intent: 'resolve')) }
       verify_read_only_recovery(attendance, ticket)
