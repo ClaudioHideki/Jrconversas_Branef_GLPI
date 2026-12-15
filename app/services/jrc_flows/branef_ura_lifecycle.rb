@@ -75,7 +75,7 @@ class JrcFlows::BranefUraLifecycle
                                                                             current: true, enabled: true)
       return unless config
 
-      input = %w[system profile location reason subject severity impact urgency].index_with { |key| run.variables["branef_#{key}"].presence }
+      input = %w[system profile location reason subject severity impact urgency email].index_with { |key| run.variables["branef_#{key}"].presence }
       JrcServiceDesk::BranefResolution::HandoffContext.new(conversation, config, input).capture
     end
   end

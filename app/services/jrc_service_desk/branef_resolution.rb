@@ -28,7 +28,7 @@ module JrcServiceDesk::BranefResolution
       routes = choices(config, link)
       index = selected_index(config, selection, routes)
       { **requester_preview(attendance),
-        enabled: true, protocol: attendance&.protocol, configuration_id: config.id, linked: classified, category_context: selection,
+        enabled: true, configuration_id: config.id, linked: classified, category_context: selection,
         subject: classified ? demand.normalized_input['subject_label'] : (selection['subject_label'] if index),
         route_index: index, routes: classified ? routes.select { |row| row[:index] == index } : routes }
     end

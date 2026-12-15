@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
 module JrcServiceDesk::BranefResolution::RequesterSelection
+  def submit_form(params)
+    attributes = params.permit(:configuration_id, :route_index, :subject, :solution, :intent, :protocol, :requester_email)
+    submit(attributes.reverse_merge(intent: 'resolve'))
+  end
+
   private
 
   def escalation_enabled?
@@ -14,7 +19,7 @@ module JrcServiceDesk::BranefResolution::RequesterSelection
   end
 
   def requester_preview(attendance)
-    { requires_requester: escalation_enabled?, requester_locked: attendance&.remote_id.present?,
+    { protocol: attendance&.protocol, requires_requester: escalation_enabled?, requester_locked: attendance&.remote_id.present?,
         requester_email: attendance&.resolution&.fetch('requester_email', nil) || @conversation.contact.email }
   end
 

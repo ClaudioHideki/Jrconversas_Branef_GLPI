@@ -59,6 +59,13 @@ class JrcFlows::Actions
 
   def assign(data)
     JrcFlows::BranefUraLifecycle.handoff!(@run) if JrcFlows::BranefUraLifecycle.profile?(@run.settings)
+    support = JrcServiceDesk::BranefAttendance.support_team_ids(@conversation)
+    if support.any? && JrcFlows::BranefUraLifecycle.profile?(@run.settings)
+      id = data['team_id'].to_i
+      team = @account.teams.find(support.include?(id) ? id : support.first)
+      return @conversation.update!(team: team, assignee_id: nil, assignee_agent_bot_id: nil,
+                                   auto_assignment_requested_at: Time.current, status: :open)
+    end
     @conversation.update!(team: @account.teams.find(data['team_id'])) if data['team_id'].present?
     if data['agent_id'].present?
       user = @account.users.find(data['agent_id'])

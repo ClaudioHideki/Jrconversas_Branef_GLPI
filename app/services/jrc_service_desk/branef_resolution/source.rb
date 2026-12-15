@@ -58,9 +58,9 @@ class JrcServiceDesk::BranefResolution::Source
   def verify_delivery!(attributes, ticket)
     category = attributes.fetch('itilcategories_id') { ticket.fetch('itilcategories_id') }
     current = confirm_status
-    unless current['status'].to_i == expected_status && category.to_i.positive? && current['itilcategories_id'].to_i == category.to_i
-      raise JrcServiceDesk::Glpi::Error.new('ticket_status_unconfirmed', 409)
-    end
+    return if current['status'].to_i == expected_status && category.to_i.positive? && current['itilcategories_id'].to_i == category.to_i
+
+    raise JrcServiceDesk::Glpi::Error.new('ticket_status_unconfirmed', 409)
   end
 
   def expected_status
@@ -87,24 +87,26 @@ class JrcServiceDesk::BranefResolution::Source
   end
 
   def existing_ticket
-    if (id = @selection['demand_id'])
-      @demand = JrcServiceDesk::IntakeDemand.where(account_id: @conversation.account_id, conversation_id: @conversation.id).find(id)
-      raise JrcServiceDesk::BranefResolution::IntakePending if %w[queued sending].include?(@demand.state)
-
-      return inactivity_ticket if @demand.source_context['ura_inactivity']
-
-      raise JrcServiceDesk::Glpi::Error.new('intake_requires_reconciliation', 409) unless @demand.remote_id
-
-      mapping = JrcServiceDesk::Intake::Mapping.new(@demand)
-      reference(@demand.remote_id, mapping.route.fetch('entity_id'))
-      link_ticket!
-      return read_ticket
-    end
+    return intake_ticket(@selection['demand_id']) if @selection['demand_id']
     return linked_ticket! if @attendance.remote_id
     return unless (id = @selection['reference_id'])
 
     row = JrcServiceDesk::GlpiReference.where(account_id: @conversation.account_id, glpi_connection: @access.connection).find(id)
     reference(row.remote_id, row.entity_id)
+    read_ticket
+  end
+
+  def intake_ticket(id)
+    @demand = JrcServiceDesk::IntakeDemand.where(account_id: @conversation.account_id, conversation_id: @conversation.id).find(id)
+    raise JrcServiceDesk::BranefResolution::IntakePending if %w[queued sending].include?(@demand.state)
+
+    return inactivity_ticket if @demand.source_context['ura_inactivity']
+
+    raise JrcServiceDesk::Glpi::Error.new('intake_requires_reconciliation', 409) unless @demand.remote_id
+
+    mapping = JrcServiceDesk::Intake::Mapping.new(@demand)
+    reference(@demand.remote_id, mapping.route.fetch('entity_id'))
+    link_ticket!
     read_ticket
   end
 
