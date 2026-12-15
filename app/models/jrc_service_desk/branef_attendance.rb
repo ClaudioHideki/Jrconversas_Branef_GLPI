@@ -63,8 +63,10 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
   end
 
   def new_menu_deadline?
-    closed_at.nil? && saved_change_to_resolution? && resolution.dig('ura_wait', 'state') == 'armed' &&
-      resolution_before_last_save&.dig('ura_wait', 'state') != 'armed'
+    wait = resolution['ura_wait']
+    previous = resolution_before_last_save&.dig('ura_wait')
+    closed_at.nil? && saved_change_to_resolution? && wait&.fetch('state') == 'armed' &&
+      wait.slice('state', 'menu_id', 'deadline') != previous&.slice('state', 'menu_id', 'deadline')
   end
 
   def schedule_menu_deadline

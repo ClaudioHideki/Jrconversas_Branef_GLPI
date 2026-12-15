@@ -286,13 +286,20 @@ const isCurrentListLoading = computed(() =>
     : isLoading.value || (channelFilter.value === 'all' && voiceLoading.value)
 );
 
+const workspaceHasGap = computed(
+  () =>
+    workspacePage.value?.workspace_has_more === false &&
+    conversations.value.length < workspacePage.value.workspace_total
+);
+
 const canLoadMore = computed(
   () =>
     channelFilter.value !== 'voice' &&
     !isLoading.value &&
     !conversationError.value &&
     (branefWorkspace.value
-      ? workspacePage.value?.workspace_has_more === true
+      ? workspacePage.value?.workspace_has_more === true ||
+        workspaceHasGap.value
       : !hasEndReached.value(assigneeFilter.value))
 );
 
@@ -349,7 +356,9 @@ const fetchConversations = async ({ reset = false } = {}) => {
         assigneeFilter.value === ASSIGNEE_FILTERS.MINE_OR_SHARED
       )
         acceptSharedScope(data?.meta?.shared_scope);
+      return true;
     }
+    return false;
   } finally {
     listRequests -= 1;
     if (!listRequests && sharingDirty) refreshSharedScope();
@@ -468,8 +477,22 @@ const openVoiceCall = call => {
 
 const loadMore = async () => {
   if (!canLoadMore.value) return;
-  page.value += 1;
-  await fetchConversations();
+  const lastRequestedPage = workspaceHasGap.value ? page.value : page.value + 1;
+  if (!workspaceHasGap.value) {
+    page.value = lastRequestedPage;
+    if (!(await fetchConversations()) || !workspaceHasGap.value) return;
+  }
+
+  // Activity can move a row across the page boundary between requests.
+  // Restart this filter once and keep the retry available if it moves again.
+  if (!(await fetchConversations({ reset: true }))) return;
+  while (
+    page.value < lastRequestedPage &&
+    workspacePage.value?.workspace_has_more
+  ) {
+    page.value += 1;
+    if (!(await fetchConversations())) return;
+  }
 };
 
 const inboxFor = conversation => inboxById.value(conversation.inbox_id) || {};

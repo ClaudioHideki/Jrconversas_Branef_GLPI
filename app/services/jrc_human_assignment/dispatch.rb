@@ -82,7 +82,17 @@ class JrcHumanAssignment::Dispatch
 
   def inbox_closed?
     policy = JrcHumanAssignment::Policy.connection_for(@account, @conversation.inbox_id)
-    policy && policy['schedule'] == 'inbox' && (!@conversation.inbox.working_hours_enabled? || @conversation.inbox.out_of_office?)
+    return false unless policy && policy['schedule'] == 'inbox'
+
+    inbox = @conversation.inbox
+    !inbox.working_hours_enabled? || inbox.out_of_office? || branef_holiday?(inbox)
+  end
+
+  def branef_holiday?(inbox)
+    return false unless JrcServiceDesk::BranefAttendance.enabled?(@conversation)
+
+    local_date = Time.current.in_time_zone(inbox.timezone).to_date.iso8601
+    ENV.fetch('BRANEF_SUPPORT_GLPI_HOLIDAYS', '').split(',').map(&:strip).include?(local_date)
   end
 
   def agent_in_shift?(id)

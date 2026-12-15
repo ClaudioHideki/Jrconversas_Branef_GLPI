@@ -4,6 +4,8 @@ class JrcServiceDesk::Intake::UraInactivity
   CAUSE = 'ura_inactivity'
   DESCRIPTION = 'Atendimento do robô. O cliente ficou dez minutos sem interagir enquanto a URA aguardava uma resposta.'
   REASON = "Solucionado por inatividade. #{DESCRIPTION}".freeze
+  FAQ_DESCRIPTION = 'Atendimento do robô. O cliente recebeu a orientação e escolheu encerrar o atendimento na URA.'
+  FAQ_CAUSE = 'ura_faq_resolved'
 
   def self.enabled?(configuration, conversation)
     !configuration.current? && configuration.enabled? && configuration.remote_writes_enabled? &&
@@ -172,7 +174,8 @@ class JrcServiceDesk::Intake::UraInactivity
     title = "Atendimento pela URA - #{@demand.episode_key}"
     title = "[#{protocol}] #{title}" if protocol
     attendance = @demand.conversation.branef_attendances.find_by(id: @demand.source_context['attendance_id'])
-    content = ["Protocolo #{protocol || @demand.episode_key}. #{DESCRIPTION}", attendance&.transcript.presence].compact.join("\n\n")
+    content = ["Protocolo #{protocol || @demand.episode_key}. #{faq? ? FAQ_DESCRIPTION : DESCRIPTION}", attendance&.transcript.presence]
+              .compact.join("\n\n")
     ticket_fields.merge('name' => title, 'content' => content)
   end
 
@@ -187,7 +190,8 @@ class JrcServiceDesk::Intake::UraInactivity
 
     record_link!(reference)
     result = @command.call(
-      user_context: access!.context.to_h, reference: reference.values, operation: 'ticket.solve', attributes: { 'content' => REASON },
+      user_context: access!.context.to_h, reference: reference.values, operation: 'ticket.solve',
+      attributes: { 'content' => faq? ? FAQ_DESCRIPTION : REASON },
       expected_version: before.fetch('date_mod'), idempotency_key: "intake/#{@demand.episode_key}/ura_solution"
     )
     record_stage('solution', result)
@@ -205,7 +209,7 @@ class JrcServiceDesk::Intake::UraInactivity
     @demand.conversation.with_lock do
       identity = access!.context.to_h
       attendance = completed_attendance
-      @demand.update!(state: 'confirmed', completion_cause: CAUSE, completed_at: Time.current, error_code: nil)
+      @demand.update!(state: 'confirmed', completion_cause: faq? ? FAQ_CAUSE : CAUSE, completed_at: Time.current, error_code: nil)
       JrcServiceDesk::NativeExecutionContext.with(identity) do
         if attendance && @demand.source_context.key?('native_run_id')
           @demand.conversation.resolve_branef_attendance!(attendance)
@@ -223,12 +227,15 @@ class JrcServiceDesk::Intake::UraInactivity
     return unless id
 
     attendance = @demand.conversation.branef_attendances.open.find(id)
+    resolution = attendance.resolution.merge('ura_completion_cause' => faq? ? FAQ_CAUSE : CAUSE)
     attendance.assign_attributes(state: 'confirmed', closed_at: Time.current, remote_id: @demand.remote_id,
-                                 last_message_id: @demand.source_context.fetch('last_incoming_id'))
+                                 last_message_id: @demand.source_context.fetch('last_incoming_id'), resolution: resolution)
     attendance
   end
 
   def finish_failure(code) = finish(@demand.remote_id ? 'partial' : 'rejected', code)
+
+  def faq? = @demand.source_context['ura_disposition'] == 'faq'
 
   def ticket_fields
     { 'type' => @route.fetch('type'), 'priority' => @route.fetch('priority'), 'requesttypes_id' => @route.fetch('request_type_id'),

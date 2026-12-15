@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
-# One clock per new, explicitly selected Branef attendance. Only the authenticated
-# live message endpoint can bind the principal and identify the first menu.
+# One episode per attendance, with a new deadline for each authenticated prompt.
 class JrcServiceDesk::Intake::UraMenuClock
   WAIT = 'ura_wait'
 
@@ -65,6 +64,8 @@ class JrcServiceDesk::Intake::UraMenuClock
     @wait = @attendance.resolution[WAIT]
     if first_incoming?(message) && eligible_entry?(message)
       capture_entry(user, token)
+    elsif subsequent_input?(message, user, token)
+      update('cancelled', 'revision' => @conversation.jrc_effect_control_revision, 'last_incoming_id' => message.id)
     elsif awaiting_prompt?(message, user)
       capture_prompt(message, user, token)
     end
@@ -106,7 +107,14 @@ class JrcServiceDesk::Intake::UraMenuClock
   end
 
   def awaiting_prompt?(message, user)
-    @wait && @wait['state'] == 'entry' && message.outgoing? && message.sender == user
+    @wait && %w[entry cancelled armed].include?(@wait['state']) && message.outgoing? && message.sender == user
+  end
+
+  def subsequent_input?(message, user, token)
+    @wait && %w[armed cancelled].include?(@wait['state']) && @wait['menu_id'] &&
+      selected_menu? && original_actor?(user, token) && same_prompt_owner? && @conversation.pending? &&
+      message.incoming? && message.sender == @conversation.contact && !self.class.survey_or_non_live?(message) &&
+      message.id > last_incoming_id && @conversation.jrc_effect_control_revision == @wait.fetch('revision') + 1
   end
 
   def due?
@@ -145,7 +153,8 @@ class JrcServiceDesk::Intake::UraMenuClock
     origin = JrcServiceDesk::Intake::Origin.capture(authority: authority, context: context, conversation: @conversation, configuration: config)
     origin = reopen_for_ura(origin) if @conversation.resolved?
     @wait = { 'episode_key' => SecureRandom.uuid, 'configuration_id' => config.id.to_s, 'member_id' => member.id,
-              'origin' => origin, 'revision' => @conversation.jrc_effect_control_revision, 'menu_sha256' => ENV.fetch('BRANEF_URA_MENU_SHA256') }
+              'origin' => origin, 'revision' => @conversation.jrc_effect_control_revision, 'menu_sha256' => ENV.fetch('BRANEF_URA_MENU_SHA256'),
+              'last_incoming_id' => @attendance.first_message_id }
     update('entry')
   end
 
@@ -158,16 +167,39 @@ class JrcServiceDesk::Intake::UraMenuClock
   def capture_prompt(message, user, token)
     return unless original_actor?(user, token)
 
-    menu = Digest::SHA256.hexdigest(message.content.to_s) == @wait.fetch('menu_sha256')
+    text = message.content.to_s.strip
+    menu = menu_prompt?(text)
     reason = prompt_blocker(menu)
     return record_blocked_menu(message, reason) if menu && reason
     return if reason
 
     @wait = @wait.merge('revision' => @conversation.jrc_effect_control_revision,
                         'origin' => @wait.fetch('origin').merge('conversation_status' => @conversation.status))
-    return update('entry') unless menu
+    return admit_faq if faq_closure?(text)
+    return update(@wait.fetch('state')) unless menu
 
     update('armed', 'menu_id' => message.id, 'deadline' => 10.minutes.from_now.iso8601(6))
+  end
+
+  def menu_prompt?(text)
+    return Digest::SHA256.hexdigest(text) == @wait.fetch('menu_sha256') unless @wait['menu_id']
+
+    JrcServiceDesk::Intake::UraPrompt.followup?(text)
+  end
+
+  def faq_closure?(text)
+    return false unless @wait['state'] == 'cancelled' && JrcServiceDesk::Intake::UraPrompt::FAQ_CLOSURES.key?(text)
+
+    prompt = @conversation.messages.outgoing.find_by(id: @wait['menu_id'])
+    input = @conversation.messages.incoming.find_by(id: last_incoming_id)
+    JrcServiceDesk::Intake::UraPrompt.faq_closure?(text, prompt&.content.to_s, input&.content.to_s)
+  end
+
+  def admit_faq
+    config = configuration
+    return update('faq_category_pending') unless classification_ready?(config)
+
+    create_demand(config, disposition: 'faq')
   end
 
   def original_actor?(user, token)
@@ -177,12 +209,12 @@ class JrcServiceDesk::Intake::UraMenuClock
   def record_blocked_menu(message, reason)
     check = { 'message_id' => message.id, 'reason' => reason, 'observed_revision' => @conversation.jrc_effect_control_revision,
               'expected_revision' => expected_prompt_revision }
-    update('entry', 'menu_check' => check)
+    update(@wait.fetch('state'), 'menu_check' => check)
   end
 
   def prompt_blocker(menu)
     return 'scope_changed' unless selected_menu? && @wait['configuration_id'] == @config_id
-    return 'customer_replied' unless awaiting_first_reply?
+    return 'customer_replied' unless current_input?
 
     return 'ownership_changed' unless same_prompt_owner?
     return 'status_changed' unless valid_prompt_status?(menu)
@@ -199,9 +231,9 @@ class JrcServiceDesk::Intake::UraMenuClock
     @conversation.pending? || (!menu && @conversation.status == @wait.fetch('origin').fetch('conversation_status'))
   end
 
-  def awaiting_first_reply?
-    @conversation.messages.incoming.maximum(:id) == @attendance.first_message_id
-  end
+  def last_incoming_id = @wait.fetch('last_incoming_id', @attendance.first_message_id)
+
+  def current_input? = @conversation.messages.incoming.maximum(:id) == last_incoming_id
 
   def expected_prompt_revision
     # The service user's outgoing insert and an optional transition to pending
@@ -213,14 +245,15 @@ class JrcServiceDesk::Intake::UraMenuClock
   def unchanged?
     JrcServiceDesk::Intake::UraInactivity.waiting_for_customer?(@conversation) &&
       @conversation.jrc_effect_control_revision == @wait.fetch('revision') &&
-      awaiting_first_reply?
+      current_input?
   end
 
-  def create_demand(config)
+  def create_demand(config, disposition: nil)
     JrcServiceDesk::BranefResolution::Transcript.capture_bot!(@conversation)
-    origin = @wait.fetch('origin').merge('ura_inactivity' => true, 'last_incoming_id' => @attendance.first_message_id,
+    origin = @wait.fetch('origin').merge('ura_inactivity' => true, 'last_incoming_id' => last_incoming_id,
                                          'control_revision' => @wait.fetch('revision'), 'attendance_id' => @attendance.id,
                                          'branef_protocol' => @attendance.protocol)
+    origin['ura_disposition'] = disposition if disposition
     demand = JrcServiceDesk::IntakeDemand.create!(
       account: @conversation.account, inbox: @conversation.inbox, contact: @conversation.contact, conversation: @conversation,
       account_user_id: @wait.fetch('member_id'), intake_configuration: config, episode_key: @wait.fetch('episode_key'),

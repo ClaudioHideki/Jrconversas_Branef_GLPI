@@ -62,6 +62,20 @@ RSpec.describe JrcHumanAssignment::Dispatch do
     expect(waiting.auto_assignment_requested_at).to be_present
   end
 
+  it 'keeps a Branef team waiting on the configured GLPI holiday in the inbox time zone' do
+    JrcHumanAssignment::Policy.update_connection!(account, inbox: inbox, actor: admin, **options)
+    waiting = create(:conversation, account: account, inbox: inbox, team: team)
+    with_modified_env('BRANEF_GLPI_RESOLUTION_ACCOUNT_ID' => account.id.to_s,
+                      'BRANEF_GLPI_RESOLUTION_INBOX_IDS' => inbox.id.to_s,
+                      'BRANEF_SUPPORT_GLPI_HOLIDAYS' => '2026-11-09') do
+      expect(described_class.new(waiting).perform).to be(false)
+      expect(waiting.reload).to have_attributes(assignee_id: nil, team_id: team.id)
+      travel_to(Time.iso8601('2026-11-10T14:00:00Z')) do
+        expect(described_class.new(waiting).perform).to be(true)
+      end
+    end
+  end
+
   it 'rechecks working hours when the clock crosses closing time before the assignment write' do
     JrcHumanAssignment::Policy.update_connection!(account, inbox: inbox, actor: admin, **options)
     waiting = create(:conversation, account: account, inbox: inbox, team: team)

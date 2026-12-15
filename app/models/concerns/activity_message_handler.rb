@@ -86,6 +86,17 @@ module ActivityMessageHandler
     elsif Current.contact.present? && resolved?
       I18n.t('conversations.activity.status.contact_resolved', contact_name: Current.contact.name.capitalize)
     elsif resolved?
+      if JrcServiceDesk::BranefAttendance.enabled?(self)
+        attendance = branef_attendances.order(:id).last
+        cause = attendance&.resolution&.dig('ura_completion_cause')
+        if cause == JrcServiceDesk::Intake::UraInactivity::FAQ_CAUSE
+          return I18n.t('conversations.activity.status.resolved', user_name: I18n.t('automation.system_name'))
+        end
+        if cause == JrcServiceDesk::Intake::UraInactivity::CAUSE
+          return I18n.t('conversations.activity.status.auto_resolved_minutes', count: 10)
+        end
+      end
+
       message_data = auto_resolve_message_key(auto_resolve_after || 0)
       I18n.t("conversations.activity.status.#{message_data[:key]}", count: message_data[:count])
     end

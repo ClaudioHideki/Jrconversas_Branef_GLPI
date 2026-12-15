@@ -131,6 +131,42 @@ describe('omnichannel inbox', () => {
     }
   );
 
+  it('reconciles the Branef list when a conversation moves between pages', async () => {
+    store.state.currentUser.accounts[0].role = 'administrator';
+    store.state.currentUser.accounts[0].permissions = ['administrator'];
+    ConversationAPI.sharedContext.mockResolvedValue({
+      data: { meta: { branef_workspace: true, branef_handling_filter: true } },
+    });
+    mocks.route.query = { assignee: 'all', status: 'all', handling: 'human' };
+    const rows = Array.from({ length: 26 }, (_, index) => ({
+      id: index + 1,
+      inbox_id: 11,
+      status: 'open',
+      branef_resolution_enabled: true,
+      meta: { assignee: { id: 5 } },
+    }));
+    store.state.workspaceTotal = 26;
+    store.state.workspacePages = [rows.slice(0, 25), rows.slice(25)];
+    const wrapper = mountInbox();
+    await flushPromises();
+    store.state.workspacePages = [
+      [rows[25], ...rows.slice(0, 24)],
+      [rows[24]],
+    ];
+    await wrapper
+      .findAll('button')
+      .find(button => button.text() === 'JRC_CONTACT_CENTER.INBOX.LOAD_MORE')
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toContain('26/26');
+    expect(wrapper.findAll('[data-testid="conversation"]')).toHaveLength(26);
+    expect(store.state.filters).toMatchObject({
+      handling: 'human',
+      assigneeType: 'all',
+      status: 'all',
+    });
+  });
+
   it('keeps responsibility, channel and status when switching Bot and Human', async () => {
     store.state.currentUser.accounts[0].role = 'administrator';
     store.state.currentUser.accounts[0].permissions = ['administrator'];
@@ -643,7 +679,13 @@ describe('omnichannel inbox', () => {
             const page = state.filters.page;
             const rows = state.workspacePages[page - 1] || [];
             state.conversations =
-              page === 1 ? rows : [...state.conversations, ...rows];
+              page === 1
+                ? rows
+                : Array.from(
+                    new Map(
+                      [...state.conversations, ...rows].map(row => [row.id, row])
+                    ).values()
+                  );
             return {
               meta: {
                 workspace_total: state.workspaceTotal,
