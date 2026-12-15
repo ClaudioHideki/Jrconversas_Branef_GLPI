@@ -11,11 +11,7 @@ class JrcServiceDesk::Intake::Handoff
 
     target = authorized_target!
     JrcServiceDesk::BranefResolution::Transcript.handoff!(conversation)
-    partial = JrcServiceDesk::BranefResolution::HandoffContext.capture(conversation, arguments)
-    if JrcServiceDesk::BranefAttendance.enabled?(conversation) && ENV['BRANEF_GLPI_N3_GROUP_ID'].present?
-      partial = true
-    end
-    intake, error = partial ? [nil, nil] : admit
+    intake, error = capture_intake
     conversation.update!(target.merge(status: :open, assignee_agent_bot_id: nil, waiting_since: conversation.waiting_since || Time.current))
     note(intake, error)
     { 'command' => 'service_desk_handoff', 'resource_type' => 'Conversation', 'resource_id' => conversation.id,
@@ -40,18 +36,30 @@ class JrcServiceDesk::Intake::Handoff
 
   private
 
+  def capture_intake
+    partial = JrcServiceDesk::BranefResolution::HandoffContext.capture(@conversation, @arguments)
+    return [nil, nil] if partial || (JrcServiceDesk::BranefAttendance.enabled?(@conversation) && ENV['BRANEF_GLPI_N3_GROUP_ID'].present?)
+
+    admit
+  end
+
   def authorized_target!
     values = @arguments.fetch('target')
+    team_id = support_team_id(values['team_id'])
+    return authorized_agent!(values) unless team_id
+
+    team = @authority.account.teams.lock('FOR SHARE').find(team_id)
+    { team_id: team.id, assignee_id: nil }
+  end
+
+  def support_team_id(requested)
     teams = JrcServiceDesk::BranefAttendance.support_team_ids(@conversation)
-    if teams.any?
-      id = values['team_id'].to_i
-      team = @authority.account.teams.lock('FOR SHARE').find(teams.include?(id) ? id : teams.first)
-      return { team_id: team.id, assignee_id: nil }
-    end
-    if values['team_id']
-      team = @authority.account.teams.lock('FOR SHARE').find(values['team_id'])
-      return { team_id: team.id, assignee_id: nil }
-    end
+    return requested if teams.empty?
+
+    teams.include?(requested.to_i) ? requested.to_i : teams.first
+  end
+
+  def authorized_agent!(values)
     member = @authority.account.account_users.lock('FOR SHARE').find_by!(user_id: values.fetch('agent_id'))
     @conversation.inbox.inbox_members.lock('FOR SHARE').find_by!(user_id: member.user_id)
     raise Pundit::NotAuthorizedError unless member.user.active_for_authentication? && member.user.confirmed?

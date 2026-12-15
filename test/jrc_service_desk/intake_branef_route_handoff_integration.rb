@@ -2,7 +2,7 @@
 
 require_relative 'intake_delivery_test_helper'
 
-class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
+module BranefRouteFixtures
   BAHIA_SELECTION = {
     'system' => 'sisvisa', 'profile' => 'regulado', 'location' => 'bahia', 'reason' => 'question', 'subject' => 'acesso_e_cadastro'
   }.freeze
@@ -15,6 +15,64 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
     %w[sivisa_plus regulado alagoinhas regulado-sivisa-plus-alagoinhas #FFF000],
     ['pgcp', nil, 'sesab', 'pgcp', '#0693E3']
   ].freeze
+
+  private
+
+  def configure_glpi_source
+    @remote.rows['ITILCategory/58'] = @remote.rows.fetch('ITILCategory/10').merge('id' => 58)
+    @remote.rows['RequestType/8'] = { 'id' => 8, 'name' => 'WhatsApp' }
+    @remote.rows.fetch('SLA/30').merge!('number_time' => 24, 'definition_time' => 'hour')
+  end
+
+  def bahia_catalogue
+    catalogue = @catalogue.deep_dup
+    system = catalogue.fetch('systems').first
+    system['code'] = 'sisvisa'
+    system.fetch('locations') << { 'code' => 'bahia', 'label' => 'Bahia' }
+    system.fetch('profiles').first['code'] = 'regulado'
+    system.fetch('reasons').first.fetch('subjects').first.merge!('code' => 'acesso_e_cadastro', 'label' => 'Acesso e Cadastro')
+    catalogue
+  end
+
+  def bahia_route
+    @delivery_configuration.mappings.fetch('routes').first.merge(
+      BAHIA_SELECTION,
+      'category_id' => 58, 'requester_policy' => 'email_or_anonymous',
+      'requester_approved' => true, 'creation_attributes' => true, 'request_type_id' => 8
+    )
+  end
+
+  def create_configuration(catalogue, routes, revision)
+    JrcServiceDesk::IntakeConfiguration.create!(
+      account: @account, inbox: @inbox, created_by_account_user: @member, revision: revision, current: true,
+      enabled: true, remote_writes_enabled: true, mode: 'on_handoff', catalogue: catalogue, mappings: { 'routes' => routes }
+    )
+  end
+
+  def publish_profile_matrix
+    @config.update!(current: false)
+    catalogue = @config.catalogue.deep_dup
+    example = catalogue.fetch('systems').first
+    catalogue['systems'] = PROFILE_LABELS.group_by(&:first).map { |system, rows| profile_system(example, system, rows) }
+    routes = PROFILE_LABELS.map do |system, profile, location, *|
+      @config.mappings.fetch('routes').first.merge('system' => system, 'profile' => profile, 'location' => location)
+    end
+    @config = create_configuration(catalogue, routes, 4)
+  end
+
+  def profile_system(example, system, rows)
+    profiles = rows.filter_map { |row| row[1] }.uniq
+    locations = rows.pluck(2).uniq
+    example.merge(
+      'code' => system, 'profiles' => named_codes(profiles), 'locations' => named_codes(locations), 'reasons' => [example.fetch('reasons').first]
+    )
+  end
+
+  def named_codes(codes) = codes.map { |code| { 'code' => code, 'label' => code } }
+end
+
+class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
+  include BranefRouteFixtures
 
   def setup
     super
@@ -55,7 +113,7 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
     ENV['BRANEF_JRC_SUPPORT_TEAM_IDS'] = support.id.to_s
     transfer
     assert_equal support.id, @conversation.reload.team_id
-    refute @conversation.update(team: @team)
+    assert_not @conversation.update(team: @team)
     @conversation.reload
     assert_nil @conversation.assignee_id
     assert_empty @remote.writes
@@ -130,11 +188,8 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
     transfer
     first = @conversation.reload.branef_attendances.open.sole
     assert_includes @conversation.label_list, 'regulado-sisvisa'
-    first.update!(state: 'closed', closed_at: Time.current)
-    @conversation.update!(status: :pending, team_id: nil)
-    @conversation.messages.create!(account: @account, inbox: @inbox, sender: @conversation.contact, message_type: :incoming, content: 'New cycle')
-    @conversation.reload.update!(status: :pending)
-    refute_equal first.protocol, @conversation.branef_attendances.open.sole.protocol
+    restart_attendance(first)
+    assert_not_equal first.protocol, @conversation.branef_attendances.open.sole.protocol
     transfer(@input.merge('system' => 'pgcp', 'profile' => nil, 'location' => 'sesab', 'reason' => '', 'subject' => '').compact)
     assert_equal %w[anterior pgcp], @conversation.reload.label_list.sort
   end
@@ -153,35 +208,11 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
 
   private
 
-  def configure_glpi_source
-    @remote.rows['ITILCategory/58'] = @remote.rows.fetch('ITILCategory/10').merge('id' => 58)
-    @remote.rows['RequestType/8'] = { 'id' => 8, 'name' => 'WhatsApp' }
-    @remote.rows.fetch('SLA/30').merge!('number_time' => 24, 'definition_time' => 'hour')
-  end
-
-  def bahia_catalogue
-    catalogue = @catalogue.deep_dup
-    system = catalogue.fetch('systems').first
-    system['code'] = 'sisvisa'
-    system.fetch('locations') << { 'code' => 'bahia', 'label' => 'Bahia' }
-    system.fetch('profiles').first['code'] = 'regulado'
-    system.fetch('reasons').first.fetch('subjects').first.merge!('code' => 'acesso_e_cadastro', 'label' => 'Acesso e Cadastro')
-    catalogue
-  end
-
-  def bahia_route
-    @delivery_configuration.mappings.fetch('routes').first.merge(
-      BAHIA_SELECTION,
-      'category_id' => 58, 'requester_policy' => 'email_or_anonymous',
-      'requester_approved' => true, 'creation_attributes' => true, 'request_type_id' => 8
-    )
-  end
-
-  def create_configuration(catalogue, routes, revision)
-    JrcServiceDesk::IntakeConfiguration.create!(
-      account: @account, inbox: @inbox, created_by_account_user: @member, revision: revision, current: true,
-      enabled: true, remote_writes_enabled: true, mode: 'on_handoff', catalogue: catalogue, mappings: { 'routes' => routes }
-    )
+  def restart_attendance(first)
+    first.update!(state: 'closed', closed_at: Time.current)
+    @conversation.update!(status: :pending, team_id: nil)
+    @conversation.messages.create!(account: @account, inbox: @inbox, sender: @conversation.contact, message_type: :incoming, content: 'New cycle')
+    @conversation.reload.update!(status: :pending)
   end
 
   def assert_prefilled_category(draft)
@@ -208,25 +239,4 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
     assert_equal "[#{result.protocol}] Assunto editado", ticket['name']
     assert_equal(1, @remote.writes.count { |verb, type, *| verb == :post && type == 'Ticket' })
   end
-
-  def publish_profile_matrix
-    @config.update!(current: false)
-    catalogue = @config.catalogue.deep_dup
-    example = catalogue.fetch('systems').first
-    catalogue['systems'] = PROFILE_LABELS.group_by(&:first).map { |system, rows| profile_system(example, system, rows) }
-    routes = PROFILE_LABELS.map do |system, profile, location, *|
-      @config.mappings.fetch('routes').first.merge('system' => system, 'profile' => profile, 'location' => location)
-    end
-    @config = create_configuration(catalogue, routes, 4)
-  end
-
-  def profile_system(example, system, rows)
-    profiles = rows.filter_map { |row| row[1] }.uniq
-    locations = rows.pluck(2).uniq
-    example.merge(
-      'code' => system, 'profiles' => named_codes(profiles), 'locations' => named_codes(locations), 'reasons' => [example.fetch('reasons').first]
-    )
-  end
-
-  def named_codes(codes) = codes.map { |code| { 'code' => code, 'label' => code } }
 end
