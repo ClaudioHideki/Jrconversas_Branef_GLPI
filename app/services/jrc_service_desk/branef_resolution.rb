@@ -101,7 +101,7 @@ module JrcServiceDesk::BranefResolution
       demand, link = existing(attendance)
       selection = select_route(params, configuration!, demand, link)
       requester_selection!(selection, attendance, params) if escalation_enabled?
-      attendance.resolution.slice('ura_wait', 'native_menu_wait', 'recovery', 'human_handoff', 'reconciliation', 'n3_return')
+      attendance.resolution.slice('ura_wait', 'native_menu_wait', 'recovery', 'human_handoff', 'reconciliation', 'n3_return', 'automatic_labels')
                 .merge(selection)
     end
 

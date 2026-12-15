@@ -124,6 +124,21 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
     assert_equal [0, 1], preview[:routes].pluck(:index)
   end
 
+  def test_new_protocol_preserves_manual_labels_and_replaces_previous_automatic_label
+    publish_profile_matrix
+    @account.labels.create!(title: 'pgcp', color: '#0693E3')
+    transfer
+    first = @conversation.reload.branef_attendances.open.sole
+    assert_includes @conversation.label_list, 'regulado-sisvisa'
+    first.update!(state: 'closed', closed_at: Time.current)
+    @conversation.update!(status: :pending, team_id: nil)
+    @conversation.messages.create!(account: @account, inbox: @inbox, sender: @conversation.contact, message_type: :incoming, content: 'New cycle')
+    @conversation.reload.update!(status: :pending)
+    refute_equal first.protocol, @conversation.branef_attendances.open.sole.protocol
+    transfer(@input.merge('system' => 'pgcp', 'profile' => nil, 'location' => 'sesab', 'reason' => '', 'subject' => '').compact)
+    assert_equal %w[anterior pgcp], @conversation.reload.label_list.sort
+  end
+
   def test_each_approved_profile_adds_its_own_native_label
     publish_profile_matrix
     expected = ['anterior']

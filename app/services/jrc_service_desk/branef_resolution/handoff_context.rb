@@ -35,11 +35,12 @@ class JrcServiceDesk::BranefResolution::HandoffContext
     routes = @configuration.mappings.fetch('routes', [])
     return unless routes.any? { |route| route.values_at('system', 'profile', 'location') == profile }
 
-    apply_label(profile)
     attendance = @conversation.branef_attendances.open.first
+    labels = apply_label(profile, attendance)
     if attendance
       selectors = selected_route
       context = attendance.resolution.dup
+      context['automatic_labels'] = labels if labels
       email = @input['email'].to_s.strip
       context['requester_email'] = email if email.size <= 254 && URI::MailTo::EMAIL_REGEXP.match?(email)
       attendance.update!(resolution: context.merge('ura_route' => {
@@ -60,14 +61,23 @@ class JrcServiceDesk::BranefResolution::HandoffContext
     nil
   end
 
-  def apply_label(profile)
+  def apply_label(profile, attendance)
     title, color = LABELS[profile] || LABELS[profile.first(2)]
     return unless title
 
     definition = @conversation.account.labels.lock('FOR SHARE').find_by(title: title)
-    return unless definition && definition.color.casecmp?(color) && !@conversation.label_list.include?(title)
+    return unless definition && definition.color.casecmp?(color)
 
-    retained = @conversation.label_list - LABELS.values.map(&:first)
-    @conversation.update!(label_list: retained + [title])
+    tracked = attendance&.resolution&.fetch('automatic_labels', nil)
+    retained = @conversation.label_list.to_a
+    if attendance && tracked.nil?
+      previous = @conversation.branef_attendances.where('id < ?', attendance.id).order(id: :desc).first
+      retained -= Array(previous&.resolution&.fetch('automatic_labels', nil)) & LABELS.values.map(&:first)
+    end
+    assigned = Array(tracked)
+    assigned |= [title] unless retained.include?(title)
+    updated = retained | [title]
+    @conversation.update!(label_list: updated) unless @conversation.label_list.sort == updated.sort
+    assigned
   end
 end
