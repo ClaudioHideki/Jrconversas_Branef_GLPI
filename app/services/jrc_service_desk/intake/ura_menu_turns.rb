@@ -21,8 +21,10 @@ module JrcServiceDesk::Intake::UraMenuTurns
   end
 
   def continuing_episode?
+    # Local control revisions advance on operator output or ownership changes.
+    # Customer input advances the incoming message watermark instead.
     selected_menu? && same_prompt_owner? && @conversation.pending? &&
-      @conversation.jrc_effect_control_revision == @wait.fetch('revision') + 1
+      @conversation.jrc_effect_control_revision == @wait.fetch('revision')
   end
 
   def capture_prompt(message)
