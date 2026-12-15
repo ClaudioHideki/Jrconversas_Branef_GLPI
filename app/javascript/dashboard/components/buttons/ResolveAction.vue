@@ -450,6 +450,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         isOpen &&
         selectionInAccount &&
         resolutionEnabled &&
+        !currentChat.branef_resolution?.escalated &&
         !currentChat.branef_resolution?.remote_id
       "
       class="ms-2"

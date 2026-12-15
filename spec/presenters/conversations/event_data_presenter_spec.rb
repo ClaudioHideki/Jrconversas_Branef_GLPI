@@ -47,6 +47,19 @@ RSpec.describe Conversations::EventDataPresenter do
   end
 
   describe 'Branef attendance protocol' do
+    it 'preserves the escalation state without exposing the requester or remote identifiers in events' do
+      with_modified_env(BRANEF_GLPI_RESOLUTION_ACCOUNT_ID: conversation.account_id.to_s,
+                        BRANEF_GLPI_RESOLUTION_INBOX_IDS: conversation.inbox_id.to_s) do
+        create(:message, conversation: conversation, account: conversation.account, message_type: :incoming)
+        attendance = conversation.branef_attendances.open.sole
+        attendance.update!(state: 'confirmed', resolution: { 'n3_group_id' => 3, 'requester_email' => 'synthetic@example.org' })
+        expect(presenter.push_data[:branef_resolution]).to include(n3_waiting: true, escalated: true)
+        expect(presenter.push_data[:branef_resolution].keys).not_to include(:requester_email, :remote_id)
+        attendance.update!(resolution: attendance.resolution.merge('n3_return' => { 'status' => 5 }))
+        expect(presenter.push_data[:branef_resolution]).to include(n3_waiting: false, escalated: true)
+      end
+    end
+
     it 'publishes the current cycle protocol after a new incoming message' do
       with_modified_env(BRANEF_GLPI_RESOLUTION_ACCOUNT_ID: conversation.account_id.to_s,
                         BRANEF_GLPI_RESOLUTION_INBOX_IDS: conversation.inbox_id.to_s) do

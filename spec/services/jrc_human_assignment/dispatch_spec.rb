@@ -22,6 +22,24 @@ RSpec.describe JrcHumanAssignment::Dispatch do
     conversation.update_columns(team_id: team.id, assignee_id: nil)
   end
 
+  it 'rotates the same support team and defers assignment while everyone is away' do
+    with_modified_env(BRANEF_GLPI_RESOLUTION_ACCOUNT_ID: account.id.to_s, BRANEF_GLPI_RESOLUTION_INBOX_IDS: inbox.id.to_s,
+                      BRANEF_JRC_SUPPORT_TEAM_IDS: team.id.to_s) do
+      allow(OnlineStatusTracker).to receive(:effective_available_users).with(account.id).and_return({})
+      expect(described_class.new(conversation).perform).to be(false)
+      expect(conversation.reload.assignee_id).to be_nil
+      allow(OnlineStatusTracker).to receive(:effective_available_users).with(account.id).and_return(other_agent.id.to_s => 'online')
+      expect(described_class.new(conversation).perform).to be(true)
+      expect(conversation.reload.assignee_id).to eq(other_agent.id)
+      allow(OnlineStatusTracker).to receive(:effective_available_users).with(account.id)
+                                                                      .and_return(agent.id.to_s => 'online', other_agent.id.to_s => 'online')
+      another = create(:conversation, account: account, inbox: inbox, status: :open)
+      another.update_columns(team_id: team.id, assignee_id: nil)
+      expect(described_class.new(another).perform).to be(true)
+      expect(another.reload.assignee_id).to eq(agent.id)
+    end
+  end
+
   it 'counts the workload in other inboxes and preserves the original reply channel' do
     create(:conversation, account: account, inbox: second_inbox, assignee: agent, status: :open)
     expect(described_class.new(conversation).perform).to be(true)

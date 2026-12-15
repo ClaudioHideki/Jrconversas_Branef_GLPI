@@ -7,7 +7,7 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
   belongs_to :account_user, optional: true
   encrypts :transcript
 
-  after_commit :publish_protocol, if: -> { self.class.enabled?(conversation) && (saved_change_to_id? || saved_change_to_state?) }
+  after_commit :publish_protocol, if: -> { self.class.enabled?(conversation) && protocol_changed? }
 
   after_commit :schedule_resolution, if: -> { state == 'queued' && (saved_change_to_closed_at? || saved_change_to_state?) }
 
@@ -63,6 +63,11 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
     attendance ? { branef_protocol: attendance.protocol, branef_attendance_id: attendance.id } : {}
   end
   private
+
+  def protocol_changed?
+    saved_change_to_id? || saved_change_to_state? ||
+      (saved_change_to_resolution? && resolution_before_last_save&.dig('n3_return') != resolution['n3_return'])
+  end
 
   def publish_protocol
     conversation.dispatch_conversation_updated_event

@@ -128,6 +128,8 @@ jobs:
         run: bundle exec rspec spec/services/jrc_human_assignment/dispatch_spec.rb spec/services/jrc_human_assignment/connection_rules_spec.rb spec/services/jrc_human_assignment/dispatch_shifts_spec.rb spec/services/auto_assignment/safety_contract_spec.rb spec/finders/conversation_finder_spec.rb
       - name: Technician creation through the actual command service
         run: bundle exec ruby test/jrc_service_desk/glpi_technician_creation_integration.rb
+      - name: Support handoffs and labels across Branef routes
+        run: bundle exec ruby test/jrc_service_desk/intake_branef_route_handoff_integration.rb
       - name: Separate planned ticket from solved attendance
         run: bundle exec ruby test/jrc_service_desk/branef_ticket_actions_integration.rb
       - name: Recover only a forbidden request that never attempted a GLPI command
