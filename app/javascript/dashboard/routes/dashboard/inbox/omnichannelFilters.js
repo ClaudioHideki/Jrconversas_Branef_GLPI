@@ -9,13 +9,15 @@ export const matchesAssigneeFilter = (
   conversation,
   filter,
   currentUserId,
-  sharedInboxIds = []
+  sharedInboxIds = [],
+  sharedBotInboxIds = []
 ) => {
   const { assignee, assignee_type: assigneeType } = conversation.meta || {};
   if (filter === ASSIGNEE_FILTERS.MINE_OR_SHARED) {
     return (
       matchesAssigneeFilter(conversation, ASSIGNEE_FILTERS.ME, currentUserId) ||
-      (assigneeType !== 'AgentBot' &&
+      ((assigneeType !== 'AgentBot' ||
+        sharedBotInboxIds.includes(Number(conversation.inbox_id))) &&
         sharedInboxIds.some(id => Number(id) === Number(conversation.inbox_id)))
     );
   }

@@ -41,12 +41,12 @@ const branefDraft = ref(null);
 const branefDialog = ref(null);
 const branefRoute = ref('');
 const requesterEmail = ref('');
+const branefIntent = ref('resolve');
 const needsEmail = computed(
   () => branefIntent.value === 'plan' && branefDraft.value?.requires_requester
 );
 const branefSubject = ref('');
 const branefSolution = ref('');
-const branefIntent = ref('resolve');
 const branefTitle = computed(() =>
   branefIntent.value === 'plan'
     ? t('CONVERSATION.BRANEF_RESOLUTION.TITLE_PLAN')
@@ -405,7 +405,9 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         :color="prominent ? 'teal' : 'slate'"
         no-animation
         class="ltr:rounded-r-none rtl:rounded-l-none !outline-0"
-        :disabled="!selectionInAccount || currentChat.branef_resolution?.n3_waiting"
+        :disabled="
+          !selectionInAccount || currentChat.branef_resolution?.n3_waiting
+        "
         :is-loading="isLoading"
         @click="onCmdResolveConversation"
       />
@@ -510,7 +512,10 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         <p v-if="branefDraft.protocol" class="font-medium">
           {{ branefDraft.protocol }}
         </p>
-        <label v-if="branefDraft.requires_requester" class="flex flex-col gap-1">
+        <label
+          v-if="branefDraft.requires_requester"
+          class="flex flex-col gap-1"
+        >
           {{ t('CONVERSATION.BRANEF_RESOLUTION.REQUESTER_EMAIL') }}
           <input
             v-model.trim="requesterEmail"

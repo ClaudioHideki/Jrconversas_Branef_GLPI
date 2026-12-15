@@ -50,6 +50,19 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
 
   def preview = JrcServiceDesk::BranefResolution::Request.new(@conversation.reload, @member).preview
 
+  def test_external_team_is_redirected_to_local_support_without_a_ticket
+    support = Team.create!(account: @account, name: 'Synthetic support', allow_auto_assign: true)
+    ENV['BRANEF_JRC_SUPPORT_TEAM_IDS'] = support.id.to_s
+    transfer
+    assert_equal support.id, @conversation.reload.team_id
+    refute @conversation.update(team: @team)
+    @conversation.reload
+    assert_nil @conversation.assignee_id
+    assert_empty @remote.writes
+  ensure
+    ENV.delete('BRANEF_JRC_SUPPORT_TEAM_IDS')
+  end
+
   def test_structured_handoff_prefills_category_without_queuing_a_ticket_and_preserves_other_labels
     demands = JrcServiceDesk::IntakeDemand.where(account: @account, conversation: @conversation)
     initial = demands.count

@@ -187,10 +187,7 @@ describe('omnichannel inbox', () => {
     store.state.workspacePages = [rows.slice(0, 25), rows.slice(25)];
     const wrapper = mountInbox();
     await flushPromises();
-    store.state.workspacePages = [
-      [rows[25], ...rows.slice(0, 24)],
-      [rows[24]],
-    ];
+    store.state.workspacePages = [[rows[25], ...rows.slice(0, 24)], [rows[24]]];
     await wrapper
       .findAll('button')
       .find(button => button.text() === 'JRC_CONTACT_CENTER.INBOX.LOAD_MORE')
@@ -727,7 +724,10 @@ describe('omnichannel inbox', () => {
                 ? rows
                 : Array.from(
                     new Map(
-                      [...state.conversations, ...rows].map(row => [row.id, row])
+                      [...state.conversations, ...rows].map(row => [
+                        row.id,
+                        row,
+                      ])
                     ).values()
                   );
             return {

@@ -129,6 +129,8 @@ class Conversation < ApplicationRecord
   has_many :jrc_crm_deal_conversations, class_name: 'JrcCrm::DealConversation', dependent: :destroy_async
   has_many :jrc_crm_deals, through: :jrc_crm_deal_conversations, source: :deal
 
+  validate :branef_support_assignment, if: -> { will_save_change_to_team_id? || will_save_change_to_assignee_id? }
+
   before_save :ensure_snooze_until_reset
   before_create :determine_conversation_status
   before_create :ensure_waiting_since
@@ -273,6 +275,19 @@ class Conversation < ApplicationRecord
     create_activity
     invalidate_filtered_unread_count_conversation
     notify_conversation_updation
+  end
+
+  def branef_support_assignment
+    ids = JrcServiceDesk::BranefAttendance.support_team_ids(self)
+    return if ids.empty?
+
+    teams = account.teams.where(id: ids)
+    errors.add(:team_id, :invalid) if team_id && !teams.exists?(id: team_id)
+    return unless assignee_id && will_save_change_to_assignee_id?
+    return if TeamMember.exists?(team_id: teams.select(:id), user_id: assignee_id)
+    return if account.account_users.exists?(user_id: assignee_id, role: :administrator)
+
+    errors.add(:assignee_id, :invalid)
   end
 
   def end_branef_attendance

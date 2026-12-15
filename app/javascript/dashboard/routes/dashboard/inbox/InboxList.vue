@@ -265,7 +265,8 @@ const conversations = computed(() => {
         conversation,
         assigneeFilter.value,
         currentUser.value?.id,
-        sharedScope.value.inbox_ids
+        sharedScope.value.inbox_ids,
+        sharedScope.value.bot_inbox_ids
       )
     );
 
@@ -494,6 +495,8 @@ const loadMore = async () => {
     workspacePage.value?.workspace_has_more
   ) {
     page.value += 1;
+    // Each page depends on the preceding response and its cursor.
+    // eslint-disable-next-line no-await-in-loop
     if (!(await fetchConversations())) return;
   }
 };

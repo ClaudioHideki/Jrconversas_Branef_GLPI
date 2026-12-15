@@ -5,6 +5,8 @@ module JrcServiceDesk::BranefResolution
   class IntakePending < StandardError; end
 
   class Request
+    include RequesterSelection
+
     def initialize(conversation, member)
       @conversation = conversation
       @member = member
@@ -25,8 +27,7 @@ module JrcServiceDesk::BranefResolution
                   end
       routes = choices(config, link)
       index = selected_index(config, selection, routes)
-      { requires_requester: escalation_enabled?, requester_locked: attendance&.remote_id.present?,
-        requester_email: attendance&.resolution&.fetch('requester_email', nil) || @conversation.contact.email,
+      { **requester_preview(attendance),
         enabled: true, protocol: attendance&.protocol, configuration_id: config.id, linked: classified, category_context: selection,
         subject: classified ? demand.normalized_input['subject_label'] : (selection['subject_label'] if index),
         route_index: index, routes: classified ? routes.select { |row| row[:index] == index } : routes }
@@ -75,16 +76,6 @@ module JrcServiceDesk::BranefResolution
 
     private
 
-    def escalation_enabled?
-      ENV['BRANEF_GLPI_N3_GROUP_ID'].to_s.match?(/\A[1-9]\d*\z/)
-    end
-
-    def verify_protocol!(attendance, params)
-      return unless escalation_enabled? || params[:protocol].present?
-
-      raise Invalid, 'conversation_changed' unless attendance.protocol == params[:protocol]
-    end
-
     def delivery_ready!(attendance)
       raise Invalid, 'ticket_delivery_pending' if %w[queued needs_attention].include?(attendance.state)
     end
@@ -109,15 +100,7 @@ module JrcServiceDesk::BranefResolution
     def resolution_selection(attendance, params)
       demand, link = existing(attendance)
       selection = select_route(params, configuration!, demand, link)
-      if escalation_enabled?
-        email = params[:requester_email].to_s.strip.presence
-        email = attendance.resolution['requester_email'] if attendance.remote_id
-        raise Invalid, 'requester_required' if !email && params[:intent] == 'plan'
-        raise Invalid, 'invalid_requester' if email && (email.size > 254 || !URI::MailTo::EMAIL_REGEXP.match?(email))
-
-        selection['requester_email'] = email
-        selection['n3_group_id'] = Integer(ENV.fetch('BRANEF_GLPI_N3_GROUP_ID')) if params[:intent] == 'plan'
-      end
+      requester_selection!(selection, attendance, params) if escalation_enabled?
       attendance.resolution.slice('ura_wait', 'native_menu_wait', 'recovery', 'human_handoff', 'reconciliation', 'n3_return')
                 .merge(selection)
     end

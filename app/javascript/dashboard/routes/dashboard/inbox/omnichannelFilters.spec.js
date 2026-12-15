@@ -20,6 +20,18 @@ describe('omnichannel inbox assignee filters', () => {
     );
     expect(matchesAssigneeFilter(conversation, 'all', 42)).toBe(true);
   });
+  it('includes bot work only for a shared inbox explicitly returned by Branef', () => {
+    const bot = { inbox_id: 8, meta: { assignee_type: 'AgentBot' } };
+    expect(matchesAssigneeFilter(bot, 'mine_or_shared', 42, [8], [8])).toBe(
+      true
+    );
+    expect(matchesAssigneeFilter(bot, 'mine_or_shared', 42, [], [8])).toBe(
+      false
+    );
+    expect(matchesAssigneeFilter(bot, 'mine_or_shared', 42, [8], [9])).toBe(
+      false
+    );
+  });
   it('offers an additive shared filter only with a server capability', () => {
     expect(
       assigneeFilterOptions(false, true).map(option => option.key)
