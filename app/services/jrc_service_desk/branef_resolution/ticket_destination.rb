@@ -15,7 +15,8 @@ module JrcServiceDesk::BranefResolution::TicketDestination
     group = @selection.fetch('n3_group_id')
     return if assigned_group?(group)
 
-    apply('ticket.assign', { '_groups_id_assign' => group }, "branef-resolution/#{@attendance.protocol}/escalate")
+    # Preserve the initial support group. GLPI can ignore a Ticket PATCH for assigned groups.
+    apply('group.create', { 'groups_id' => group, 'type' => 2 }, "branef-resolution/#{@attendance.protocol}/escalate")
     raise JrcServiceDesk::Glpi::Error.new('n3_group_unconfirmed', 409) unless assigned_group?(group)
   end
 
