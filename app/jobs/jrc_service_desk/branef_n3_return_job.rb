@@ -9,6 +9,7 @@ class JrcServiceDesk::BranefN3ReturnJob < ApplicationJob
 
     attendance = pending.find_by(id: id)
     return unless attendance
+    return JrcServiceDesk::BranefResolution::Source.new(attendance).reconcile_n3 if attendance.state == 'needs_attention'
 
     JrcServiceDesk::BranefResolution::N3Return.new(attendance).call
   end
@@ -16,7 +17,9 @@ class JrcServiceDesk::BranefN3ReturnJob < ApplicationJob
   private
 
   def pending
-    JrcServiceDesk::BranefAttendance.open.joins(:conversation).where(state: 'confirmed')
+    JrcServiceDesk::BranefAttendance.open.joins(:conversation).where(
+      "jrc_sd_branef_attendances.state = 'confirmed' OR (jrc_sd_branef_attendances.state = 'needs_attention' AND error_code = 'n3_group_unconfirmed')"
+    )
       .where(conversations: { account_id: ENV.fetch('BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'),
                               inbox_id: JrcServiceDesk::BranefAttendance.inbox_ids })
       .where.not(remote_id: nil)

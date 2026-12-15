@@ -48,7 +48,10 @@ class GlpiCommandSource
       row = rows["#{type}/#{id}"] || {}
       key = relation.include?('Group') ? 'groups_id' : 'users_id'
       value = row[key == 'groups_id' ? '_groups_id_assign' : '_users_id_assign']
-      return value ? [{ 'id' => 1, "#{type.downcase}s_id" => id.to_i, key => value, 'type' => 2 }] : []
+      linked = rows.select { |path_key, item| path_key.start_with?("#{relation}/") && item["#{type.downcase}s_id"].to_s == id }.values
+      return linked unless value
+
+      return [{ 'id' => 1, "#{type.downcase}s_id" => id.to_i, key => value, 'type' => 2 }] + linked
     end
 
     []

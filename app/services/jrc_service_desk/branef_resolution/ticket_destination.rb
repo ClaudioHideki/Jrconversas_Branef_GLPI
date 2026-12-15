@@ -1,7 +1,42 @@
 # frozen_string_literal: true
 
 module JrcServiceDesk::BranefResolution::TicketDestination
+  def reconcile_n3
+    stamp = @attendance.updated_at
+    return unless recoverable_n3? && verified_creation? && destination_matches?
+
+    @attendance.with_lock do
+      next unless @attendance.updated_at == stamp && recoverable_n3?
+
+      authorize!
+      @attendance.update!(state: 'confirmed', error_code: nil)
+    end
+  end
+
   private
+
+  def recoverable_n3?
+    @attendance.state == 'needs_attention' && @attendance.error_code == 'n3_group_unconfirmed' &&
+      @attendance.closed_at.nil? && @attendance.resolution['intent'] == 'plan' &&
+      @attendance.resolution['n3_group_id'].to_s == ENV.fetch('BRANEF_GLPI_N3_GROUP_ID')
+  end
+
+  def verified_creation?
+    receipt = prior_receipt("branef-resolution/#{@attendance.protocol}/plan/create")
+    receipt && receipt[:state] == 'succeeded' && receipt[:remote_id].to_s == @attendance.remote_id.to_s
+  end
+
+  def destination_matches?
+    target = linked_reference!
+    return false unless target.entity_id.to_s == route.fetch('entity_id').to_s
+
+    @reference = JrcServiceDesk::Glpi::Reference.new('account_id' => @conversation.account_id, 'connection_id' => @access.connection.id,
+      'itemtype' => 'Ticket', 'remote_id' => target.remote_id, 'entity_id' => target.entity_id)
+    ticket = read_ticket
+    ticket['id'].to_s == target.remote_id.to_s && ticket['status'].to_i == 3 &&
+      ticket['name'].to_s.start_with?("[#{@attendance.protocol}] ") &&
+      ticket['itilcategories_id'].to_s == route.fetch('category_id').to_s && assigned_group?(@selection.fetch('n3_group_id'))
+  end
 
   def confirm_completed_ticket(ticket)
     unless [5, 6].include?(ticket['status'].to_i) && ticket.fetch('id').to_s == @attendance.remote_id.to_s
@@ -28,11 +63,16 @@ module JrcServiceDesk::BranefResolution::TicketDestination
     end
   end
 
-  def linked_ticket!
+  def linked_reference!
     row = @conversation.account.id
     target = JrcServiceDesk::GlpiReference.find_by!(account_id: row, glpi_connection: @access.connection,
       itemtype: 'Ticket', remote_id: @attendance.remote_id)
     JrcServiceDesk::GlpiReferenceLink.find_by!(conversation: @conversation, glpi_reference: target)
+    target
+  end
+
+  def linked_ticket!
+    target = linked_reference!
     reference(target.remote_id, target.entity_id)
     read_ticket
   end

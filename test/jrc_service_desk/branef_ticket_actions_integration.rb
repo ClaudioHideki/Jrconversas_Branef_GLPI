@@ -19,9 +19,12 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
       JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id)
       assert_equal 'confirmed', attendance.reload.state, attendance.error_code
       ticket = @remote.rows.fetch("Ticket/#{attendance.remote_id}")
-      assert_equal 21, ticket.fetch('_groups_id_assign').to_i
+      assert_equal 20, ticket.fetch('_groups_id_assign').to_i
+      groups = @remote.collection("Ticket/#{attendance.remote_id}/Group_Ticket/")
+      assert_equal [20, 21], groups.select { |row| row['type'].to_i == 2 }.map { |row| row['groups_id'].to_i }
       assert_equal 3, ticket.fetch('status').to_i
       assert_raises(JrcServiceDesk::BranefResolution::Invalid) { request.submit(params.merge(intent: 'resolve')) }
+      verify_read_only_recovery(attendance, ticket)
       ticket['status'] = 6
       simulate_solution(attendance)
       assert_equal @user.id, @conversation.reload.assignee_id
@@ -34,6 +37,20 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
     end
   ensure
     ENV.delete('BRANEF_GLPI_N3_GROUP_ID')
+  end
+
+  def verify_read_only_recovery(attendance, ticket)
+    attendance.update!(state: 'needs_attention', error_code: 'n3_group_unconfirmed')
+    original_name = ticket.fetch('name')
+    writes = @remote.writes.size
+    ticket['name'] = '[OTHER] Unrelated'
+    JrcServiceDesk::BranefN3ReturnJob.perform_now(attendance.id)
+    assert_equal 'needs_attention', attendance.reload.state
+    ticket['name'] = original_name
+    JrcServiceDesk::BranefN3ReturnJob.perform_now(attendance.id)
+    assert_equal 'confirmed', attendance.reload.state
+    assert_nil attendance.error_code
+    assert_equal writes, @remote.writes.size
   end
 
   def simulate_solution(attendance)
