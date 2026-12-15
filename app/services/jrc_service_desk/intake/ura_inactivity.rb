@@ -170,13 +170,7 @@ class JrcServiceDesk::Intake::UraInactivity
   end
 
   def creation_attributes
-    protocol = @demand.source_context['branef_protocol']
-    title = "Atendimento pela URA - #{@demand.episode_key}"
-    title = "[#{protocol}] #{title}" if protocol
-    attendance = @demand.conversation.branef_attendances.find_by(id: @demand.source_context['attendance_id'])
-    content = ["Protocolo #{protocol || @demand.episode_key}. #{faq? ? FAQ_DESCRIPTION : DESCRIPTION}", attendance&.transcript.presence]
-              .compact.join("\n\n")
-    ticket_fields.merge('name' => title, 'content' => content)
+    ticket_fields.merge(JrcServiceDesk::Intake::UraPrompt.ticket_text(@demand, faq? ? FAQ_DESCRIPTION : DESCRIPTION))
   end
 
   def ticket_reference

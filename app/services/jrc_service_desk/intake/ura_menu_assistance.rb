@@ -9,7 +9,10 @@ class JrcServiceDesk::Intake::UraMenuAssistance
     return false unless JrcServiceDesk::Intake::UraInactivity.waiting_for_customer?(conversation)
     return false unless current_input?(message)
 
-    attendance = conversation.branef_attendances.open.first
+    tracked_menu?(message, conversation.branef_attendances.open.first)
+  end
+
+  def self.tracked_menu?(message, attendance)
     wait = attendance&.resolution&.dig('ura_wait')
     return false unless wait && wait.fetch('last_incoming_id', attendance.first_message_id) == message.id
 

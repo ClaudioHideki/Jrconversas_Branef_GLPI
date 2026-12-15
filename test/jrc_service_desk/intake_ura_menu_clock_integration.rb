@@ -4,6 +4,7 @@ require_relative 'intake_ura_inactivity_integration'
 require_relative 'intake_ura_menu_reentry_cases'
 require_relative 'intake_ura_menu_assistance_cases'
 require_relative 'intake_ura_menu_recovery_cases'
+require_relative 'intake_ura_menu_followup_cases'
 require 'active_support/testing/time_helpers'
 
 class IntakeUraMenuClockIntegrationTest < IntakeUraInactivityIntegrationTest
@@ -11,6 +12,7 @@ class IntakeUraMenuClockIntegrationTest < IntakeUraInactivityIntegrationTest
   include IntakeUraMenuReentryCases
   include IntakeUraMenuAssistanceCases
   include IntakeUraMenuRecoveryCases
+  include IntakeUraMenuFollowupCases
   MENU = 'Escolha uma opção sintética.'
 
   def setup
@@ -126,40 +128,6 @@ class IntakeUraMenuClockIntegrationTest < IntakeUraInactivityIntegrationTest
       assert_raises(Pundit::NotAuthorizedError) { admit }
       assert_empty inactivity_demands
     end
-  end
-
-  def test_next_menu_rearms_same_attendance_and_old_deadline_cannot_expire_it
-    attendance = begin_menu
-    original = attendance.resolution.fetch('ura_wait')
-    travel 5.minutes do
-      mirror('incoming', '2')
-      mirror('outgoing', "Em qual município deseja atendimento?\n1 - Maringá\nDigite 0 ou voltar para retornar ao menu anterior.")
-      current = attendance.reload.resolution.fetch('ura_wait')
-      assert_equal 'armed', current['state']
-      assert_equal original['episode_key'], current['episode_key']
-      assert_operator Time.iso8601(current['deadline']), :>, Time.iso8601(original['deadline'])
-    end
-    travel_to(Time.iso8601(original['deadline']), with_usec: true) do
-      JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id)
-      assert_empty inactivity_demands
-    end
-    travel_to(Time.iso8601(attendance.reload.resolution.fetch('ura_wait').fetch('deadline')), with_usec: true) do
-      2.times { JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id) }
-      assert_confirmed_delivery(attendance, inactivity_demands.sole)
-    end
-  end
-
-  def test_faq_closure_records_one_ticket_immediately_using_the_same_protocol
-    attendance = begin_menu
-    mirror('incoming', '2')
-    mirror('outgoing', "Podemos ajudar em algo mais?\n1 - Voltar às dúvidas de Maringá\n2 - Falar com um atendente\n" \
-                       "3 - Encerrar atendimento\nDigite 0 ou voltar para retornar ao menu anterior.")
-    mirror('incoming', '3')
-    mirror('outgoing', 'Suporte SIVISA+ agradece o seu contato e qualquer dúvida é só mandar um oi 😁.')
-    demand = inactivity_demands.sole
-    assert_equal 'faq', demand.source_context['ura_disposition']
-    assert_confirmed_delivery(attendance, demand)
-    assert_equal 'ura_faq_resolved', demand.reload.completion_cause
   end
 
   def test_human_takeover_even_if_returned_to_pending_cancels_the_wait

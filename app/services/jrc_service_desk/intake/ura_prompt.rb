@@ -26,4 +26,13 @@ class JrcServiceDesk::Intake::UraPrompt
     choice = FAQ_CLOSURES[text]
     choice && input.strip == choice && prompt.match?(/^#{choice} - (?:Não, pode encerrar o atendimento\.|Encerrar atendimento)\s*$/)
   end
+
+  def self.ticket_text(demand, description)
+    protocol = demand.source_context['branef_protocol']
+    title = "Atendimento pela URA - #{demand.episode_key}"
+    title = "[#{protocol}] #{title}" if protocol
+    attendance = demand.conversation.branef_attendances.find_by(id: demand.source_context['attendance_id'])
+    body = ["Protocolo #{protocol || demand.episode_key}. #{description}", attendance&.transcript.presence].compact.join("\n\n")
+    { 'name' => title, 'content' => body }
+  end
 end

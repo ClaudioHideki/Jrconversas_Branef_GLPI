@@ -2,6 +2,7 @@
 
 # One episode per attendance, with a new deadline for each authenticated prompt.
 class JrcServiceDesk::Intake::UraMenuClock
+  include JrcServiceDesk::Intake::UraMenuTurns
   WAIT = 'ura_wait'
 
   def self.configuration_id(conversation)
@@ -64,10 +65,8 @@ class JrcServiceDesk::Intake::UraMenuClock
     @wait = @attendance.resolution[WAIT]
     if first_incoming?(message) && eligible_entry?(message)
       capture_entry(user, token)
-    elsif subsequent_input?(message, user, token)
-      update('cancelled', 'revision' => @conversation.jrc_effect_control_revision, 'last_incoming_id' => message.id)
-    elsif awaiting_prompt?(message, user)
-      capture_prompt(message, user, token)
+    else
+      observe_turn(message, user, token)
     end
   rescue Pundit::NotAuthorizedError, ActiveRecord::RecordNotFound
     # A mirror without an authorized intake principal can still be displayed.
@@ -104,17 +103,6 @@ class JrcServiceDesk::Intake::UraMenuClock
 
   def first_incoming?(message)
     message.incoming? && @attendance.first_message_id == message.id && @wait.nil? && message.sender == @conversation.contact
-  end
-
-  def awaiting_prompt?(message, user)
-    @wait && %w[entry cancelled armed].include?(@wait['state']) && message.outgoing? && message.sender == user
-  end
-
-  def subsequent_input?(message, user, token)
-    @wait && %w[armed cancelled].include?(@wait['state']) && @wait['menu_id'] &&
-      selected_menu? && original_actor?(user, token) && same_prompt_owner? && @conversation.pending? &&
-      message.incoming? && message.sender == @conversation.contact && !self.class.survey_or_non_live?(message) &&
-      message.id > last_incoming_id && @conversation.jrc_effect_control_revision == @wait.fetch('revision') + 1
   end
 
   def due?
@@ -162,44 +150,6 @@ class JrcServiceDesk::Intake::UraMenuClock
     @conversation.update!(status: :pending, team: nil, assignee: nil)
     @conversation = Conversation.find(@conversation.id)
     origin.merge('conversation_status' => @conversation.status, 'team_id' => @conversation.team_id, 'assignee_id' => @conversation.assignee_id)
-  end
-
-  def capture_prompt(message, user, token)
-    return unless original_actor?(user, token)
-
-    text = message.content.to_s.strip
-    menu = menu_prompt?(text)
-    reason = prompt_blocker(menu)
-    return record_blocked_menu(message, reason) if menu && reason
-    return if reason
-
-    @wait = @wait.merge('revision' => @conversation.jrc_effect_control_revision,
-                        'origin' => @wait.fetch('origin').merge('conversation_status' => @conversation.status))
-    return admit_faq if faq_closure?(text)
-    return update(@wait.fetch('state')) unless menu
-
-    update('armed', 'menu_id' => message.id, 'deadline' => 10.minutes.from_now.iso8601(6))
-  end
-
-  def menu_prompt?(text)
-    return Digest::SHA256.hexdigest(text) == @wait.fetch('menu_sha256') unless @wait['menu_id']
-
-    JrcServiceDesk::Intake::UraPrompt.followup?(text)
-  end
-
-  def faq_closure?(text)
-    return false unless @wait['state'] == 'cancelled' && JrcServiceDesk::Intake::UraPrompt::FAQ_CLOSURES.key?(text)
-
-    prompt = @conversation.messages.outgoing.find_by(id: @wait['menu_id'])
-    input = @conversation.messages.incoming.find_by(id: last_incoming_id)
-    JrcServiceDesk::Intake::UraPrompt.faq_closure?(text, prompt&.content.to_s, input&.content.to_s)
-  end
-
-  def admit_faq
-    config = configuration
-    return update('faq_category_pending') unless classification_ready?(config)
-
-    create_demand(config, disposition: 'faq')
   end
 
   def original_actor?(user, token)

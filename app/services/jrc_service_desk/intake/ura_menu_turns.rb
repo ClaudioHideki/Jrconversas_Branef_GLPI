@@ -1,0 +1,63 @@
+# frozen_string_literal: true
+
+module JrcServiceDesk::Intake::UraMenuTurns
+  private
+
+  def observe_turn(message, user, token)
+    return unless @wait && original_actor?(user, token)
+
+    if subsequent_input?(message)
+      update('cancelled', 'revision' => @conversation.jrc_effect_control_revision, 'last_incoming_id' => message.id)
+    elsif %w[entry cancelled armed].include?(@wait['state']) && message.outgoing? && message.sender == user
+      capture_prompt(message)
+    end
+  end
+
+  def subsequent_input?(message)
+    return false unless %w[armed cancelled].include?(@wait['state']) && @wait['menu_id'] && continuing_episode?
+
+    message.incoming? && message.sender == @conversation.contact &&
+      message.id > last_incoming_id && !self.class.survey_or_non_live?(message)
+  end
+
+  def continuing_episode?
+    selected_menu? && same_prompt_owner? && @conversation.pending? &&
+      @conversation.jrc_effect_control_revision == @wait.fetch('revision') + 1
+  end
+
+  def capture_prompt(message)
+    text = message.content.to_s
+    menu = menu_prompt?(text)
+    reason = prompt_blocker(menu)
+    return record_blocked_menu(message, reason) if menu && reason
+    return if reason
+
+    @wait = @wait.merge('revision' => @conversation.jrc_effect_control_revision,
+                        'origin' => @wait.fetch('origin').merge('conversation_status' => @conversation.status))
+    return admit_faq if faq_closure?(text.strip)
+    return update(@wait.fetch('state')) unless menu
+
+    update('armed', 'menu_id' => message.id, 'deadline' => 10.minutes.from_now.iso8601(6))
+  end
+
+  def menu_prompt?(text)
+    return Digest::SHA256.hexdigest(text) == @wait.fetch('menu_sha256') unless @wait['menu_id']
+
+    JrcServiceDesk::Intake::UraPrompt.followup?(text.strip)
+  end
+
+  def faq_closure?(text)
+    return false unless @wait['state'] == 'cancelled' && JrcServiceDesk::Intake::UraPrompt::FAQ_CLOSURES.key?(text)
+
+    prompt = @conversation.messages.outgoing.find_by(id: @wait['menu_id'])
+    input = @conversation.messages.incoming.find_by(id: last_incoming_id)
+    JrcServiceDesk::Intake::UraPrompt.faq_closure?(text, prompt&.content.to_s, input&.content.to_s)
+  end
+
+  def admit_faq
+    config = configuration
+    return update('faq_category_pending') unless classification_ready?(config)
+
+    create_demand(config, disposition: 'faq')
+  end
+end
