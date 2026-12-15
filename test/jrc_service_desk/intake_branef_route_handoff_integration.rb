@@ -113,7 +113,7 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
     ENV['BRANEF_JRC_SUPPORT_TEAM_IDS'] = support.id.to_s
     transfer
     assert_equal support.id, @conversation.reload.team_id
-    assert_not @conversation.update(team: @team)
+    assert_equal false, @conversation.update(team: @team)
     @conversation.reload
     assert_nil @conversation.assignee_id
     assert_empty @remote.writes
@@ -189,7 +189,7 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
     first = @conversation.reload.branef_attendances.open.sole
     assert_includes @conversation.label_list, 'regulado-sisvisa'
     restart_attendance(first)
-    assert_not_equal first.protocol, @conversation.branef_attendances.open.sole.protocol
+    assert_operator first.protocol, :!=, @conversation.branef_attendances.open.sole.protocol
     transfer(@input.merge('system' => 'pgcp', 'profile' => nil, 'location' => 'sesab', 'reason' => '', 'subject' => '').compact)
     assert_equal %w[anterior pgcp], @conversation.reload.label_list.sort
   end
