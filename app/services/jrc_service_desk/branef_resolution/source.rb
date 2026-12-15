@@ -17,10 +17,13 @@ class JrcServiceDesk::BranefResolution::Source
 
   def deliver!
     ticket = existing_ticket
+    return confirm_completed_ticket(ticket) if ticket && @selection['n3_return'] && expected_status == 5
+
     attributes = ticket ? existing_ticket_attributes(ticket) : creation_attributes
     protocol = @selection['intent'] ? "#{@attendance.protocol}/#{@selection['intent']}" : @attendance.protocol
     outcome = JrcServiceDesk::BranefResolution::Workflow.new(self).call(protocol: protocol, ticket: ticket,
       attributes: attributes, history: @attendance.transcript, solution: @selection['solution'])
+    confirm_escalation! if @selection['n3_group_id']
     category = attributes.fetch('itilcategories_id') { ticket.fetch('itilcategories_id') }
     current = confirm_status
     unless current['status'].to_i == expected_status && category.to_i.positive? && current['itilcategories_id'].to_i == category.to_i
@@ -50,6 +53,30 @@ class JrcServiceDesk::BranefResolution::Source
   end
 
   private
+
+  def confirm_completed_ticket(ticket)
+    unless [5, 6].include?(ticket['status'].to_i) && ticket.fetch('id').to_s == @attendance.remote_id.to_s
+      raise JrcServiceDesk::Glpi::Error.new('n3_status_changed', 409)
+    end
+
+    @attendance.update!(state: 'confirmed', error_code: nil)
+  end
+
+  def confirm_escalation!
+    group = @selection.fetch('n3_group_id')
+    return if assigned_group?(group)
+
+    apply('ticket.assign', { '_groups_id_assign' => group }, "branef-resolution/#{@attendance.protocol}/escalate")
+    raise JrcServiceDesk::Glpi::Error.new('n3_group_unconfirmed', 409) unless assigned_group?(group)
+  end
+
+  def assigned_group?(group)
+    ticket_id = @reference.values.fetch('remote_id')
+    with_client do |client|
+      rows = client.collection("Ticket/#{ticket_id}/Group_Ticket/")
+      rows.any? { |row| row['tickets_id'].to_s == ticket_id.to_s && row['type'].to_s == '2' && row['groups_id'].to_s == group.to_s }
+    end
+  end
 
   def expected_status
     @selection['intent'] == 'resolve' ? 5 : 3
@@ -88,6 +115,10 @@ class JrcServiceDesk::BranefResolution::Source
       link_ticket!
       return read_ticket
     end
+    if @attendance.remote_id && !@selection['reference_id']
+      reference(@attendance.remote_id, route.fetch('entity_id'))
+      return read_ticket
+    end
     return unless (id = @selection['reference_id'])
 
     row = JrcServiceDesk::GlpiReference.where(account_id: @conversation.account_id, glpi_connection: @access.connection).find(id)
@@ -123,21 +154,23 @@ class JrcServiceDesk::BranefResolution::Source
     config = JrcServiceDesk::IntakeConfiguration.find(@selection.fetch('configuration_id'))
     symbols = selected.slice(*JrcServiceDesk::Intake::Mapping::SELECTORS).symbolize_keys
     classified = JrcServiceDesk::Intake::Catalogue.new(config.catalogue).classify(**symbols)
-    email = @conversation.contact.email
+    email = @selection.fetch('requester_email') { @conversation.contact.email }
     source = Struct.new(:normalized_input, :source_context, :intake_configuration, :contact_id).new(
       classified.merge('email' => email), @selection, config, @conversation.contact_id
     )
     mapping = JrcServiceDesk::Intake::Mapping.new(source)
     requester = requester_attributes(mapping, email)
+
     attributes = { 'name' => title(@selection.fetch('subject')), 'itilcategories_id' => selected.fetch('category_id'),
       'type' => selected['reason'] == 'bug' ? 1 : 2, 'urgency' => 3, 'impact' => 3 }.merge(mapping.creation_values, requester, 'status' => 3)
     technician = @access.glpi_user_id
-    attributes['_users_id_assign'] = technician if technician
+    attributes['_users_id_assign'] = technician if technician && !@selection['n3_group_id']
     attributes
   end
 
   def requester_attributes(mapping, email)
     with_client do |client|
+      mapping.validate_group!(@access, client, @selection['n3_group_id']) if @selection['n3_group_id']
       policy = mapping.route.fetch('requester_policy')
       mapping.preflight!(access: @access, client: client, resolve_requester: false)
       break { '_users_id_requester' => mapping.requester_id } if policy == 'mapped_contact'

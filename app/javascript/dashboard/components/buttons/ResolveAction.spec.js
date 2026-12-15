@@ -52,19 +52,29 @@ it('opens a planned ticket without asking the generic conversation closer', asyn
       linked: false,
       configuration_id: 7,
       subject: 'Synthetic',
+      requires_requester: true,
+      protocol: 'JRC-11-101',
       route_index: 1,
       routes: [{ index: 1, label: 'Synthetic route' }],
     },
   });
   const wrapper = shallowMount(ResolveAction);
   await wrapper.vm.$.setupState.onCmdOpenBranefTicket();
+  await wrapper.get('form').trigger('submit');
+  expect(ConversationApi.branefResolution).toHaveBeenCalledTimes(1);
+  await wrapper.get('input[type=email]').setValue('client@example.org');
   ConversationApi.branefResolution.mockResolvedValueOnce({
     data: { current_status: 'snoozed' },
   });
   await wrapper.get('form').trigger('submit');
   expect(ConversationApi.branefResolution).toHaveBeenLastCalledWith(
     11,
-    expect.objectContaining({ intent: 'plan', route_index: 1 })
+    expect.objectContaining({
+      intent: 'plan',
+      route_index: 1,
+      protocol: 'JRC-11-101',
+      requester_email: 'client@example.org',
+    })
   );
   expect(dispatch).not.toHaveBeenCalledWith('toggleStatus', expect.anything());
 });

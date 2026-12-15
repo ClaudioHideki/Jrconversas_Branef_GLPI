@@ -2,6 +2,12 @@ class ConversationBuilder
   pattr_initialize [:params!, :contact_inbox!]
 
   def perform
+    inbox = @contact_inbox.inbox
+    if inbox.lock_to_single_conversation? && JrcServiceDesk::BranefAttendance.enabled_for_account?(inbox.account_id) &&
+       JrcServiceDesk::BranefAttendance.inbox_ids.include?(inbox.id.to_s)
+      return @contact_inbox.with_lock { @contact_inbox.conversations.reload.last || create_new_conversation }
+    end
+
     look_up_exising_conversation || create_new_conversation
   end
 

@@ -12,6 +12,9 @@ class JrcServiceDesk::Intake::Handoff
     target = authorized_target!
     JrcServiceDesk::BranefResolution::Transcript.handoff!(conversation)
     partial = JrcServiceDesk::BranefResolution::HandoffContext.capture(conversation, arguments)
+    if JrcServiceDesk::BranefAttendance.enabled?(conversation) && ENV['BRANEF_GLPI_N3_GROUP_ID'].present?
+      partial = true
+    end
     intake, error = partial ? [nil, nil] : admit
     conversation.update!(target.merge(status: :open, assignee_agent_bot_id: nil, waiting_since: conversation.waiting_since || Time.current))
     note(intake, error)
@@ -39,6 +42,12 @@ class JrcServiceDesk::Intake::Handoff
 
   def authorized_target!
     values = @arguments.fetch('target')
+    teams = JrcServiceDesk::BranefAttendance.support_team_ids(@conversation)
+    if teams.any?
+      id = values['team_id'].to_i
+      team = @authority.account.teams.lock('FOR SHARE').find(teams.include?(id) ? id : teams.first)
+      return { team_id: team.id, assignee_id: nil }
+    end
     if values['team_id']
       team = @authority.account.teams.lock('FOR SHARE').find(values['team_id'])
       return { team_id: team.id, assignee_id: nil }

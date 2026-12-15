@@ -40,6 +40,10 @@ const resolveAttributesModalRef = ref(null);
 const branefDraft = ref(null);
 const branefDialog = ref(null);
 const branefRoute = ref('');
+const requesterEmail = ref('');
+const needsEmail = computed(
+  () => branefIntent.value === 'plan' && branefDraft.value?.requires_requester
+);
 const branefSubject = ref('');
 const branefSolution = ref('');
 const branefIntent = ref('resolve');
@@ -194,6 +198,7 @@ const submitBranefResolution = async draft => {
   if (isLoading.value || selectionKey.value !== draft.selectionKey) return;
   if (
     (!draft.linked && branefRoute.value === '') ||
+    (needsEmail.value && !requesterEmail.value) ||
     !branefSubject.value.trim()
   )
     return;
@@ -203,6 +208,8 @@ const submitBranefResolution = async draft => {
       draft.conversationId,
       {
         configuration_id: draft.configuration_id,
+        protocol: draft.protocol,
+        requester_email: requesterEmail.value,
         route_index: branefRoute.value,
         subject: branefSubject.value,
         solution: branefSolution.value,
@@ -223,8 +230,14 @@ const submitBranefResolution = async draft => {
         ? t('CONVERSATION.BRANEF_RESOLUTION.OPEN_REGISTERED', args)
         : t('CONVERSATION.BRANEF_RESOLUTION.REGISTERED', args)
     );
-  } catch {
-    useAlert(t('CONVERSATION.BRANEF_RESOLUTION.ERROR'));
+  } catch (error) {
+    const stale = error.response?.data?.error === 'conversation_changed';
+    if (stale) branefDialog.value?.close();
+    useAlert(
+      stale
+        ? t('CONVERSATION.BRANEF_RESOLUTION.STALE')
+        : t('CONVERSATION.BRANEF_RESOLUTION.ERROR')
+    );
   } finally {
     isLoading.value = false;
   }
@@ -241,6 +254,7 @@ const onCmdResolveBranef = async (intent = 'resolve') => {
     if (data.enabled) {
       const draft = { ...data, conversationId, selectionKey: key };
       branefRoute.value = data.route_index ?? '';
+      requesterEmail.value = data.requester_email || '';
       branefSubject.value = data.subject || '';
       branefSolution.value = '';
       branefIntent.value = intent;
@@ -361,6 +375,12 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
       </strong>
       <template v-if="currentChat.branef_resolution.state === 'confirmed'">
         · {{ t('CONVERSATION.BRANEF_RESOLUTION.TICKET') }}
+        <span v-if="currentChat.branef_resolution.remote_id">
+          #{{ currentChat.branef_resolution.remote_id }}
+        </span>
+        <span v-if="currentChat.branef_resolution.n3_waiting">
+          {{ t('CONVERSATION.BRANEF_RESOLUTION.N3_WAIT') }}
+        </span>
       </template>
       <template
         v-else-if="currentChat.branef_resolution.state === 'needs_attention'"
@@ -385,7 +405,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         :color="prominent ? 'teal' : 'slate'"
         no-animation
         class="ltr:rounded-r-none rtl:rounded-l-none !outline-0"
-        :disabled="!selectionInAccount"
+        :disabled="!selectionInAccount || currentChat.branef_resolution?.n3_waiting"
         :is-loading="isLoading"
         @click="onCmdResolveConversation"
       />
@@ -424,7 +444,12 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
       />
     </ButtonGroup>
     <Button
-      v-if="isOpen && selectionInAccount && resolutionEnabled"
+      v-if="
+        isOpen &&
+        selectionInAccount &&
+        resolutionEnabled &&
+        !currentChat.branef_resolution?.remote_id
+      "
       class="ms-2"
       size="sm"
       color="blue"
@@ -485,6 +510,19 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         <p v-if="branefDraft.protocol" class="font-medium">
           {{ branefDraft.protocol }}
         </p>
+        <label v-if="branefDraft.requires_requester" class="flex flex-col gap-1">
+          {{ t('CONVERSATION.BRANEF_RESOLUTION.REQUESTER_EMAIL') }}
+          <input
+            v-model.trim="requesterEmail"
+            type="email"
+            maxlength="254"
+            :required="needsEmail"
+            :readonly="branefDraft.requester_locked"
+          />
+        </label>
+        <p v-if="needsEmail" class="font-semibold text-n-blue-11">
+          {{ t('CONVERSATION.BRANEF_RESOLUTION.ESCALATE') }}
+        </p>
         <div
           v-if="!branefDraft.linked || branefDraft.routes.length"
           role="group"
@@ -521,6 +559,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
             :label="branefActionLabel"
             :disabled="
               (!branefDraft.linked && branefRoute === '') ||
+              (needsEmail && !requesterEmail) ||
               !branefSubject ||
               isLoading
             "

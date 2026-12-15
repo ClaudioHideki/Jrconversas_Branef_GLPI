@@ -7,6 +7,10 @@ if Current.user.is_a?(User) && Current.account_user
       json.enabled true
       json.protocol attendance&.protocol
       json.state attendance&.state
+      if attendance&.resolution&.key?('n3_group_id') && attendance.state == 'confirmed'
+        json.n3_waiting !attendance.resolution.key?('n3_return')
+        json.remote_id attendance.remote_id
+      end
     end
   end
   json.glpi_references JrcServiceDesk::Glpi::LinkedReferences.new.call(

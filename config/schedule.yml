@@ -1,4 +1,9 @@
 # https://github.com/ondrejbartas/sidekiq-cron
+branef_n3_return_job:
+  cron: '*/5 * * * *'
+  class: 'JrcServiceDesk::BranefN3ReturnJob'
+  queue: scheduled_jobs
+
 jrc_broker_inbox_sync_job:
   cron: '* * * * *'
   class: 'JrcBroker::InboxSyncSchedulerJob'

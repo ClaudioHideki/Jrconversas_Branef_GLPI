@@ -25,7 +25,9 @@ module JrcServiceDesk::BranefResolution
                   end
       routes = choices(config, link)
       index = selected_index(config, selection, routes)
-      { enabled: true, protocol: attendance&.protocol, configuration_id: config.id, linked: classified, category_context: selection,
+      { requires_requester: escalation_enabled?, requester_locked: attendance&.remote_id.present?,
+        requester_email: attendance&.resolution&.fetch('requester_email', nil) || @conversation.contact.email,
+        enabled: true, protocol: attendance&.protocol, configuration_id: config.id, linked: classified, category_context: selection,
         subject: classified ? demand.normalized_input['subject_label'] : (selection['subject_label'] if index),
         route_index: index, routes: classified ? routes.select { |row| row[:index] == index } : routes }
     end
@@ -33,6 +35,7 @@ module JrcServiceDesk::BranefResolution
     def close(params)
       @conversation.with_lock('FOR NO KEY UPDATE') do
         attendance = @conversation.branef_attendances.open.first
+        verify_protocol!(attendance, params) if attendance
         if @conversation.resolved?
           next @conversation.branef_attendances.where.not(closed_at: nil).order(id: :desc).first! unless attendance
 
@@ -41,6 +44,8 @@ module JrcServiceDesk::BranefResolution
 
         attendance ||= start_legacy_attendance
         delivery_ready!(attendance)
+        raise Invalid, 'n3_pending' if attendance.resolution['n3_group_id'] && !attendance.resolution['n3_return']
+
         stage_attendance(attendance, params, closing: true)
         @conversation.resolve_branef_attendance!(attendance)
         attendance
@@ -56,6 +61,7 @@ module JrcServiceDesk::BranefResolution
         raise Invalid, 'conversation_changed' if @conversation.resolved?
 
         attendance = @conversation.branef_attendances.open.first || start_legacy_attendance
+        verify_protocol!(attendance, params)
         JrcServiceDesk::BranefResolution::Recovery.new(attendance, @identity).prepare!
         next attendance if planned_receipt?(attendance)
 
@@ -68,6 +74,16 @@ module JrcServiceDesk::BranefResolution
     end
 
     private
+
+    def escalation_enabled?
+      ENV['BRANEF_GLPI_N3_GROUP_ID'].to_s.match?(/\A[1-9]\d*\z/)
+    end
+
+    def verify_protocol!(attendance, params)
+      return unless escalation_enabled? || params[:protocol].present?
+
+      raise Invalid, 'conversation_changed' unless attendance.protocol == params[:protocol]
+    end
 
     def delivery_ready!(attendance)
       raise Invalid, 'ticket_delivery_pending' if %w[queued needs_attention].include?(attendance.state)
@@ -92,8 +108,18 @@ module JrcServiceDesk::BranefResolution
 
     def resolution_selection(attendance, params)
       demand, link = existing(attendance)
-      attendance.resolution.slice('ura_wait', 'native_menu_wait', 'recovery', 'human_handoff', 'reconciliation')
-                .merge(select_route(params, configuration!, demand, link))
+      selection = select_route(params, configuration!, demand, link)
+      if escalation_enabled?
+        email = params[:requester_email].to_s.strip.presence
+        email = attendance.resolution['requester_email'] if attendance.remote_id
+        raise Invalid, 'requester_required' if !email && params[:intent] == 'plan'
+        raise Invalid, 'invalid_requester' if email && (email.size > 254 || !URI::MailTo::EMAIL_REGEXP.match?(email))
+
+        selection['requester_email'] = email
+        selection['n3_group_id'] = Integer(ENV.fetch('BRANEF_GLPI_N3_GROUP_ID')) if params[:intent] == 'plan'
+      end
+      attendance.resolution.slice('ura_wait', 'native_menu_wait', 'recovery', 'human_handoff', 'reconciliation', 'n3_return')
+                .merge(selection)
     end
 
     def configuration!
@@ -103,6 +129,8 @@ module JrcServiceDesk::BranefResolution
     end
 
     def start_legacy_attendance
+      raise Invalid, 'conversation_changed' if @conversation.branef_attendances.exists? || escalation_enabled?
+
       message = @conversation.messages.incoming.where(private: false).order(:id).first
       raise Invalid, 'no_incoming_message' unless message
 

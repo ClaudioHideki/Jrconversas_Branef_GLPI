@@ -22,10 +22,16 @@ class JrcHumanAssignment::Dispatch
       return apply_fallback!(policy, 'awaiting_triage')
     end
 
+    if branef_rotation? && !support_team_ids.include?(@conversation.team_id)
+      team = @account.teams.where(allow_auto_assign: true).find_by(id: support_team_ids.first)
+      return apply_fallback!(policy, 'awaiting_triage') unless team
+
+      @conversation.update!(team: team)
+    end
     return apply_fallback!(policy, 'outside_hours') if inbox_closed?
 
     route_team!
-    return true if policy && policy['mode'] == 'direct' && eligible_destination?
+    return true if !branef_rotation? && policy && policy['mode'] == 'direct' && eligible_destination?
     return apply_fallback!(policy, 'no_eligible_agent') unless eligible?
 
     assign_selected_agent || apply_fallback!(policy, 'no_eligible_agent')
@@ -51,6 +57,12 @@ class JrcHumanAssignment::Dispatch
     member = @account.account_users.find_by(user_id: selected)
     return false unless member && assign_member!(member, selected)
 
+    if branef_rotation?
+      rotations = @account.custom_attributes.fetch('branef_rotation', {}).deep_dup
+      teams = rotations[@conversation.inbox_id.to_s] ||= {}
+      teams[@conversation.team_id.to_s] = selected
+      @account.custom_attributes = @account.custom_attributes.merge('branef_rotation' => rotations)
+    end
     record_decision!(selected, preferred, requested_at)
     JrcHumanAssignment::Policy.record_cursor!(@account, @conversation.inbox_id, agent_id: selected, team_id: @conversation.team_id)
     true
@@ -141,8 +153,21 @@ class JrcHumanAssignment::Dispatch
                                      policy: JrcHumanAssignment::Policy.effective(@account, @conversation.inbox_id))
   end
 
+  def support_team_ids
+    JrcServiceDesk::BranefAttendance.support_team_ids(@conversation)
+  end
+
+  def branef_rotation?
+    JrcServiceDesk::BranefAttendance.enabled?(@conversation) && support_team_ids.any?
+  end
+
   def select_agent
     candidates = workload.available(eligible_agent_ids)
+    if branef_rotation?
+      cursor = @account.custom_attributes.dig('branef_rotation', @conversation.inbox_id.to_s, @conversation.team_id.to_s).to_i
+      return candidates.sort.find { |id| id > cursor } || candidates.min
+    end
+
     previous = @conversation.custom_attributes['jrc_preferred_agent_id']
     return previous if previous && candidates.include?(previous)
 
@@ -182,13 +207,16 @@ class JrcHumanAssignment::Dispatch
   end
 
   def eligible_agent_ids
-    available_agent_ids & @conversation.team.members.ids
+    candidates = available_agent_ids & @conversation.team.members.ids
+    return candidates unless branef_rotation?
+
+    candidates & OnlineStatusTracker.effective_available_users(@account.id).select { |_id, state| state == 'online' }.keys.map(&:to_i)
   end
 
   def apply_fallback!(policy, reason)
     return false unless policy
 
-    fallback = reason == 'awaiting_triage' ? 'waiting' : policy.fetch('fallback', 'waiting')
+    fallback = (branef_rotation? || reason == 'awaiting_triage') ? 'waiting' : policy.fetch('fallback', 'waiting')
     team = if reason == 'awaiting_triage'
              nil
            elsif fallback == 'default_team'

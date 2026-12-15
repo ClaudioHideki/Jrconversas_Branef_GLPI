@@ -82,6 +82,44 @@ const mountInbox = () =>
   });
 
 describe('omnichannel inbox', () => {
+  it('restores only the authorized Branef history after the live connection resets access', async () => {
+    const account = store.state.currentUser.accounts[0];
+    account.role = 'administrator';
+    account.permissions = ['administrator'];
+    ConversationAPI.sharedContext.mockResolvedValue({
+      data: { meta: { branef_workspace: true, branef_handling_filter: true } },
+    });
+    mocks.route.query = { assignee: 'all', status: 'all', channel: 'whatsapp' };
+    const rows = Array.from({ length: 26 }, (_, index) => ({
+      id: index + 1,
+      inbox_id: 11,
+      status: 'resolved',
+      meta: { assignee: { id: 5 } },
+    }));
+    store.state.workspaceTotal = 26;
+    store.state.workspacePages = [rows.slice(0, 25), rows.slice(25)];
+    const wrapper = mountInbox();
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toContain('25/26');
+
+    const remaining = rows.slice(1);
+    store.state.workspaceTotal = remaining.length;
+    store.state.workspacePages = [remaining];
+    store.commit(mutationTypes.INVALIDATE_CONVERSATION_ACCESS);
+    await store.dispatch('emptyAllConversations');
+    await flushPromises();
+
+    expect(wrapper.get('h1').text()).toContain('25/25');
+    expect(
+      wrapper.findAll('[data-testid="conversation"]').map(row => row.text())
+    ).not.toContain('1');
+    expect(store.state.filters).toMatchObject({
+      assigneeType: 'all',
+      status: 'all',
+      workspaceInboxIds: [11],
+    });
+  });
+
   it.each([
     ['administrator', 26, 'all'],
     ['agent', 2, 'me'],
@@ -660,7 +698,13 @@ describe('omnichannel inbox', () => {
             rootGetters
           ),
         getChatListLoadingStatus: () => false,
+        getConversationListAccessVersion: state =>
+          state.conversationListAccessVersion || 0,
         getChatListErrorStatus: state => state.conversationError,
+      },
+      mutations: {
+        [mutationTypes.INVALIDATE_CONVERSATION_ACCESS]:
+          conversationMutations[mutationTypes.INVALIDATE_CONVERSATION_ACCESS],
       },
       actions: {
         'inboxes/get': vi.fn(),

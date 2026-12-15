@@ -6,6 +6,64 @@
 require_relative 'branef_resolution_integration'
 
 class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
+  def test_escalation_keeps_support_owner_and_imports_solution_once
+    incoming('Synthetic escalation')
+    @conversation.update!(status: :open, assignee: @user)
+    ENV['BRANEF_GLPI_N3_GROUP_ID'] = '21'
+    @remote.rows['Group/21'] = @remote.rows.fetch('Group/20').merge('id' => 21)
+    request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
+    params = { configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Synthetic request',
+               protocol: request.preview.fetch(:protocol), requester_email: 'client@example.org', intent: 'plan' }
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      attendance = request.submit(params)
+      JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id)
+      assert_equal 'confirmed', attendance.reload.state, attendance.error_code
+      ticket = @remote.rows.fetch("Ticket/#{attendance.remote_id}")
+      assert_equal 21, ticket.fetch('_groups_id_assign').to_i
+      assert_equal 3, ticket.fetch('status').to_i
+      assert_raises(JrcServiceDesk::BranefResolution::Invalid) { request.submit(params.merge(intent: 'resolve')) }
+      ticket['status'] = 6
+      simulate_solution(attendance)
+      assert_equal @user.id, @conversation.reload.assignee_id
+      assert_equal 1, @conversation.messages.where(private: true).where('content LIKE ?', '%Synthetic N3 solution%').count
+      request.submit(params.merge(intent: 'resolve', solution: 'Confirmed'))
+      JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id)
+      assert_equal 'confirmed', attendance.reload.state, attendance.error_code
+      assert_equal 6, ticket.fetch('status')
+      assert_equal 1, ticket_creations.size
+    end
+  ensure
+    ENV.delete('BRANEF_GLPI_N3_GROUP_ID')
+  end
+
+  def simulate_solution(attendance)
+    original = @remote.method(:collection)
+    solution = { 'id' => 15, 'itemtype' => 'Ticket', 'items_id' => attendance.remote_id, 'content' => 'Synthetic N3 solution' }
+    query = lambda do |path, *args|
+      path == "Ticket/#{attendance.remote_id}/ITILSolution/" ? [solution] : original.call(path, *args)
+    end
+    @remote.stub(:collection, query) do
+      2.times { JrcServiceDesk::BranefN3ReturnJob.perform_now(attendance.id) }
+    end
+  end
+
+  def test_escalation_requires_current_protocol_and_email
+    incoming('Synthetic support request')
+    @conversation.update!(status: :open, assignee: @user)
+    ENV['BRANEF_GLPI_N3_GROUP_ID'] = '21'
+    request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
+    params = { configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Synthetic request', intent: 'plan' }
+    error = JrcServiceDesk::BranefResolution::Invalid
+    assert_equal 'conversation_changed', assert_raises(error) { request.submit(params.merge(protocol: 'stale')) }.message
+    params[:protocol] = request.preview.fetch(:protocol)
+    assert_equal 'requester_required', assert_raises(error) { request.submit(params) }.message
+    assert_equal 'invalid_requester', assert_raises(error) { request.submit(params.merge(requester_email: 'invalid')) }.message
+    assert_empty @remote.writes
+    assert @conversation.reload.open?
+  ensure
+    ENV.delete('BRANEF_GLPI_N3_GROUP_ID')
+  end
+
   def test_open_ticket_keeps_attendance_waiting_and_resolver_solves_the_same_ticket
     incoming('Synthetic support request')
     @conversation.update!(status: :open, assignee: @user)

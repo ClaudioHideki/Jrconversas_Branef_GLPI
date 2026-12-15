@@ -39,7 +39,10 @@ class JrcServiceDesk::BranefResolution::HandoffContext
     attendance = @conversation.branef_attendances.open.first
     if attendance
       selectors = selected_route
-      attendance.update!(resolution: attendance.resolution.merge('ura_route' => {
+      context = attendance.resolution.dup
+      email = @input['email'].to_s.strip
+      context['requester_email'] = email if email.size <= 254 && URI::MailTo::EMAIL_REGEXP.match?(email)
+      attendance.update!(resolution: context.merge('ura_route' => {
         'configuration_id' => @configuration.id, 'selectors' => selectors
       }))
     end
@@ -64,6 +67,7 @@ class JrcServiceDesk::BranefResolution::HandoffContext
     definition = @conversation.account.labels.lock('FOR SHARE').find_by(title: title)
     return unless definition && definition.color.casecmp?(color) && !@conversation.label_list.include?(title)
 
-    @conversation.update!(label_list: @conversation.label_list + [title])
+    retained = @conversation.label_list - LABELS.values.map(&:first)
+    @conversation.update!(label_list: retained + [title])
   end
 end

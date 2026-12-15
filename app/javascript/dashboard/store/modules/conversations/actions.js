@@ -470,7 +470,7 @@ const actions = {
 
   revokeConversationAccess({ commit, state, dispatch }, conversationId) {
     activeListRequests.delete(state);
-    commit(types.INVALIDATE_CONVERSATION_ACCESS);
+    commit(types.INVALIDATE_CONVERSATION_ACCESS, conversationId);
     if (conversationId) commit(types.DELETE_CONVERSATION, conversationId);
     else commit(types.EMPTY_ALL_CONVERSATION);
     dispatch('notifications/clear', null, { root: true });

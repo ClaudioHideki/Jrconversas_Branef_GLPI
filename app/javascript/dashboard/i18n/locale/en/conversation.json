@@ -112,6 +112,10 @@
       "TRANSCRIPT_SHOW_LESS": "Show less"
     },
     "BRANEF_RESOLUTION": {
+      "REQUESTER_EMAIL": "E-mail do requerente",
+      "ESCALATE": "Escalar ao Suporte N3 no GLPI",
+      "STALE": "O protocolo mudou. Reabra o atendimento para conferir os dados.",
+      "N3_WAIT": "Aguardando retorno do N3 no GLPI",
       "OPEN_TICKET": "Abrir chamado",
       "TITLE_PLAN": "Abrir chamado no GLPI · Planejado",
       "TITLE_SOLVE": "Resolver atendimento · Solucionado no GLPI",

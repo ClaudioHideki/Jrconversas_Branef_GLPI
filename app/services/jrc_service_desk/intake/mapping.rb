@@ -122,9 +122,9 @@ class JrcServiceDesk::Intake::Mapping
     @requester_id = @requester_attributes.fetch('_users_id_requester')
   end
 
-  def validate_group!(access, client)
-    group = client.get("Group/#{route.fetch('group_id')}")
-    raise JrcServiceDesk::Glpi::Error, 'invalid_response' unless group['id'].to_s == route['group_id'].to_s
+  def validate_group!(access, client, group_id = route.fetch('group_id'))
+    group = client.get("Group/#{group_id}")
+    raise JrcServiceDesk::Glpi::Error, 'invalid_response' unless group['id'].to_s == group_id.to_s
 
     JrcServiceDesk::Glpi::MetadataScope.new(access: access, client: client, entity_id: route.fetch('entity_id')).authorize!('Group', group)
     return if [1, '1', true].include?(group['is_assign']) && [1, '1', true].exclude?(group['is_deleted'])

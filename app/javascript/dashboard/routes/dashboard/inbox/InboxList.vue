@@ -65,6 +65,9 @@ let sharingTimer;
 
 const accountId = computed(() => Number(route.params.accountId));
 const currentUser = useMapGetter('getCurrentUser');
+const conversationListAccessVersion = useMapGetter(
+  'getConversationListAccessVersion'
+);
 const inboxes = useMapGetter('inboxes/getAllInboxes');
 const inboxById = useMapGetter('inboxes/getInboxById');
 const allStatusConversations = useMapGetter('getAllStatusChats');
@@ -540,6 +543,7 @@ onMounted(() => {
 watch(
   [
     accountId,
+    conversationListAccessVersion,
     () => route.query.assignee,
     () => route.query.status,
     () => route.query.handling,

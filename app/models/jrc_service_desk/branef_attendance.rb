@@ -27,6 +27,12 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
     ENV.fetch('BRANEF_GLPI_RESOLUTION_INBOX_IDS', '').split(',').map(&:strip).reject(&:blank?)
   end
 
+  def self.support_team_ids(conversation)
+    return [] unless enabled?(conversation)
+
+    ENV.fetch('BRANEF_JRC_SUPPORT_TEAM_IDS', '').split(',').map(&:strip).grep(/\A[1-9]\d*\z/).map(&:to_i).uniq
+  end
+
   def self.capture!(message)
     Conversation.where(id: message.conversation_id).lock('FOR NO KEY UPDATE').take!
     open.find_or_create_by!(conversation_id: message.conversation_id) { |record| record.first_message_id = message.id }

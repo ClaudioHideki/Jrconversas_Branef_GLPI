@@ -10,6 +10,7 @@ import { CONTENT_TYPES } from 'dashboard/components-next/message/constants.js';
 
 const state = {
   accessVersion: 0,
+  conversationListAccessVersion: 0,
   allConversations: [],
   attachments: {},
   listLoadingStatus: true,
@@ -33,8 +34,12 @@ const getConversationById = _state => conversationId => {
 
 // mutations
 export const mutations = {
-  [types.INVALIDATE_CONVERSATION_ACCESS](_state) {
+  [types.INVALIDATE_CONVERSATION_ACCESS](_state, conversationId) {
     _state.accessVersion = (_state.accessVersion || 0) + 1;
+    if (!conversationId) {
+      _state.conversationListAccessVersion =
+        (_state.conversationListAccessVersion || 0) + 1;
+    }
   },
   [types.SET_ALL_CONVERSATION](_state, conversationList) {
     const newAllConversations = [..._state.allConversations];
