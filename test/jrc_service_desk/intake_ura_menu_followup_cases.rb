@@ -1,6 +1,29 @@
 # frozen_string_literal: true
 
 module IntakeUraMenuFollowupCases
+  def test_invalid_option_before_initial_menu_still_starts_the_clock
+    mirror('incoming', 'oi')
+    mirror('outgoing', "Opção inválida. Responda com o número de uma das opções.\n#{self.class::MENU}")
+    attendance = @conversation.branef_attendances.open.sole
+    wait = attendance.resolution.fetch('ura_wait')
+    assert_equal 'armed', wait.fetch('state')
+    travel_to(Time.iso8601(wait.fetch('deadline')), with_usec: true) { confirm_menu_delivery(attendance) }
+    assert attendance.reload.resolution['closed_control']
+    jobs = ActiveJob::Base.queue_adapter.enqueued_jobs
+    assert_equal 1, jobs.count { |job| job[:job] == JrcServiceDesk::BranefBotClosureJob && job[:args] == [attendance.id] }
+    mirror('incoming', 'oi')
+    current = @conversation.branef_attendances.open.sole
+    refute_equal attendance.protocol, current.protocol
+    assert @conversation.reload.pending?
+    assert_nil JrcServiceDesk::BranefBotClosureJob.perform_now(attendance.id)
+  end
+
+  def test_arbitrary_text_does_not_arm_initial_menu
+    mirror('incoming', 'oi')
+    mirror('outgoing', "Mensagem diferente\n#{self.class::MENU}")
+    assert_equal 'entry', @conversation.branef_attendances.open.sole.resolution.dig('ura_wait', 'state')
+  end
+
   def test_direct_email_rearms_and_expires_once
     attendance = begin_menu
     mirror('incoming', '2')
