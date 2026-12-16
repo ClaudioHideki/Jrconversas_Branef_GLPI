@@ -10,12 +10,16 @@ class JrcServiceDesk::Glpi::SourceReadback
   end
 
   def match?(field, expected, actual)
-    if field == 'status' && expected.to_s == '1' && actual.to_s == '2' && @command.template_policy&.fetch('branef_new', false)
+    if promoted_assignment?(field, expected, actual)
       @assignment_transition = { 'requested_status' => 1, 'applied_status' => 2 }
       return true
     end
 
     @slas.match?(field, expected, actual) || @reviewed.match?(field, expected, actual) || @ura.match?(field, expected, @row)
+  end
+
+  private def promoted_assignment?(field, expected, actual)
+    field == 'status' && expected.to_s == '1' && actual.to_s == '2' && @command.template_policy&.fetch('branef_new', false)
   end
 
   def confirmations
