@@ -131,6 +131,34 @@ class GlpiLaboratoryTest < GlpiIntegrationTest
     GlpiLabEvidence::CHECKS << 'actual root0, 205 followups, 205 tasks, private visibility and entity scope'
   end
 
+  def test_new_incident_keeps_the_assigned_support_group_and_status_on_replay
+    previous = ENV['BRANEF_GLPI_N3_GROUP_ID']
+    group = @fixtures.fetch('catalogues').fetch('group')
+    ENV['BRANEF_GLPI_N3_GROUP_ID'] = group.to_s
+    fields = operation_attributes('ticket.create').merge('status' => 1, '_groups_id_assign' => group)
+    executor = JrcServiceDesk::Glpi::AutomationCommand::NewEscalation.new
+    key = SecureRandom.uuid
+    before = GlpiLabTransport::ITEM_MUTATIONS[:post]
+    ids = 2.times.map do
+      receipt = executor.call(access: access, operation: 'ticket.create', target_id: nil, entity_id: 0,
+                              attributes: fields, idempotency_key: key)
+      assert_equal 'succeeded', receipt.fetch(:state), receipt[:error_code]
+      receipt.fetch(:remote_id)
+    end
+    assert_equal before + 1, GlpiLabTransport::ITEM_MUTATIONS[:post]
+    assert_equal 1, ids.uniq.size
+    source do |client|
+      ticket = client.get("Ticket/#{ids.first}")
+      assert_equal 1, ticket.fetch('type').to_i
+      assert_equal 1, ticket.fetch('status').to_i
+      assignments = client.collection("Ticket/#{ids.first}/Group_Ticket/").select { |row| row['type'].to_i == 2 }
+      assert_equal [group.to_i], assignments.map { |row| row.fetch('groups_id').to_i }
+    end
+    GlpiLabEvidence::CHECKS << 'new incident with one assigned group and one POST on replay'
+  ensure
+    ENV['BRANEF_GLPI_N3_GROUP_ID'] = previous
+  end
+
   def test_real_limited_profile_and_foreign_unit_denials
     @connection.update!(user_token: @fixtures.fetch('limited_token'))
     source do |client|
