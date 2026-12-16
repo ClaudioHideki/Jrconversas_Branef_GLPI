@@ -18,7 +18,7 @@ class JrcServiceDesk::Glpi::TicketCreationPolicy
       input[field] = defaults[field] if defaults.key?(field)
     end
     final = defaults.merge(input)
-    if final['_groups_id_assign'].to_i.positive? && final['status'] == 1
+    if final['_groups_id_assign'].to_i.positive? && final['status'] == 1 && !command.template_policy['branef_new']
       raise JrcServiceDesk::Glpi::Error.new('hidden_field_override', 422) if form.fetch(:hidden).include?('status')
 
       final['status'] = 2

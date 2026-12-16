@@ -1367,6 +1367,8 @@
       "COLLAPSE_LIST": "Recolher lista",
       "SEARCH": "Buscar conversas ou contatos...",
       "ASSIGNEE_FILTER_LABEL": "Filtrar atendimentos por responsável",
+      "MY_OPEN": "Abertos",
+      "ALL_OPEN": "Todos os abertos",
       "CHANNEL_FILTER_LABEL": "Filtrar atendimentos por canal",
       "STATUS_FILTER_LABEL": "Status das conversas",
       "STATUSES": {

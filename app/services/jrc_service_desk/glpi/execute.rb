@@ -16,7 +16,7 @@ class JrcServiceDesk::Glpi::Execute
   end
 
   def call(access:, operation:, target_id:, entity_id:, attributes:, idempotency_key:, expected_version: nil, reason: nil,
-           legacy_fingerprint: nil, prepared: false, template_version: nil, planned_intake_status: false, branef_plan: false)
+           legacy_fingerprint: nil, prepared: false, template_version: nil, planned_intake_status: false, branef_plan: false, branef_new: false)
     raise Pundit::NotAuthorizedError if operation == 'ticket.plan' && !branef_plan
     if JrcServiceDesk::Glpi::OperationCatalogue.fetch(operation)[:multipart]
       raise JrcServiceDesk::Glpi::Error.new('multipart_required', 422)
@@ -42,6 +42,7 @@ class JrcServiceDesk::Glpi::Execute
     fingerprint = legacy_fingerprint || contract.fingerprint(access.connection.lock_version)
     fingerprint = JrcServiceDesk::CanonicalJson.digest(intent: fingerprint, template_version: template_version) if template_version
     fingerprint = JrcServiceDesk::CanonicalJson.digest(intent: fingerprint, planned_intake_status: true) if planned_intake_status
+    fingerprint = JrcServiceDesk::CanonicalJson.digest(intent: fingerprint, branef_new: true) if branef_new
     scope = JrcServiceDesk::GlpiCommand.where(account_id: access.context.account.id, glpi_connection: access.connection,
       account_user: access.context.account_user)
     if (existing = scope.find_by(idempotency_key: key))
@@ -55,18 +56,19 @@ class JrcServiceDesk::Glpi::Execute
       parent_type: contract.descriptor[:parent], connection_version: access.connection.lock_version,
       expected_version: expected_version, reason: reason, content_format: contract.content_format,
       request_payload: contract.input, correlation_id: SecureRandom.uuid,
-      template_policy: primary_creation ? creation_policy(contract, template_version, planned_intake_status) : nil)
+      template_policy: primary_creation ? creation_policy(contract, template_version, planned_intake_status, branef_new) : nil)
     with_object_lock(command) { perform(command, access, contract.descriptor) }
     command.reload.receipt
   rescue ActiveRecord::RecordNotUnique
     existing_receipt(scope.find_by!(idempotency_key: key), fingerprint, fresh_access(access))
   end
 
-  private def creation_policy(contract, template_version, planned_intake_status)
+  private def creation_policy(contract, template_version, planned_intake_status, branef_new)
     selection = { 'entity_id' => contract.entity_id, 'type' => contract.input['type'],
                   'category_id' => contract.input.fetch('itilcategories_id', 0), 'template_id' => contract.template_id }.compact
     policy = { 'requested_version' => template_version, 'selection' => selection }
     policy['planned_intake_status'] = true if planned_intake_status
+    policy['branef_new'] = true if branef_new
     policy
   end
 

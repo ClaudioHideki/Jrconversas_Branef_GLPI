@@ -234,6 +234,21 @@ describe('omnichannel inbox', () => {
       workspaceInboxIds: [11],
       page: 1,
     });
+    const chooseOpen = async (key, assignee) => {
+      await wrapper
+        .findAll('button')
+        .find(button => button.text().endsWith(key))
+        .trigger('click');
+      await flushPromises();
+      expect(mocks.route.query).toMatchObject({
+        assignee,
+        status: 'open',
+        channel: 'whatsapp',
+      });
+      expect(mocks.route.query.handling).toBeUndefined();
+    };
+    await chooseOpen('MY_OPEN', 'me');
+    await chooseOpen('ALL_OPEN', 'all');
   });
   it('loads authorized pending conversations from a status deep link', async () => {
     mocks.route.query.status = 'pending';

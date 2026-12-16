@@ -33,7 +33,7 @@ module JrcServiceDesk::BranefResolution::TicketDestination
     @reference = JrcServiceDesk::Glpi::Reference.new('account_id' => @conversation.account_id, 'connection_id' => @access.connection.id,
       'itemtype' => 'Ticket', 'remote_id' => target.remote_id, 'entity_id' => target.entity_id)
     ticket = read_ticket
-    ticket['id'].to_s == target.remote_id.to_s && ticket['status'].to_i == 3 &&
+    ticket['id'].to_s == target.remote_id.to_s && ticket['status'].to_i == expected_status &&
       ticket['name'].to_s.start_with?("[#{@attendance.protocol}] ") &&
       ticket['itilcategories_id'].to_s == route.fetch('category_id').to_s && assigned_group?(@selection.fetch('n3_group_id'))
   end
@@ -91,6 +91,9 @@ module JrcServiceDesk::BranefResolution::TicketDestination
 
     attributes = { 'name' => title(@selection.fetch('subject')), 'itilcategories_id' => selected.fetch('category_id'),
       'type' => selected['reason'] == 'bug' ? 1 : 2, 'urgency' => 3, 'impact' => 3 }.merge(mapping.creation_values, requester, 'status' => 3)
+    if @selection['opening_status'] == 1
+      attributes.merge!('_groups_id_assign' => @selection.fetch('n3_group_id'), 'status' => 1)
+    end
     technician = @access.glpi_user_id
     attributes['_users_id_assign'] = technician if technician && !@selection['n3_group_id']
     attributes

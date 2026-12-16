@@ -9,7 +9,11 @@ module JrcServiceDesk
 
       def call(protocol:, ticket:, attributes:, history:, solution:)
         key = "branef-resolution/#{protocol}"
-        history = "#{history}\n\nRegistro de encerramento do atendente: #{solution}" if solution
+        if solution
+          label = protocol.end_with?('/plan') ? 'Descrição do chamado' : 'Registro de encerramento do atendente'
+          history = "#{label}: #{solution}\n\n#{history}" if protocol.end_with?('/plan')
+          history = "#{history}\n\n#{label}: #{solution}" unless protocol.end_with?('/plan')
+        end
         if ticket
           ticket = @source.update(ticket, attributes, "#{key}/title")
           append_history(ticket, history, key)

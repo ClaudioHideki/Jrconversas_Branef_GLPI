@@ -53,6 +53,7 @@ const props = defineProps({
   accountId: { type: Number, required: true },
   calls: { type: Array, default: () => [] },
   canFilterHandling: { type: Boolean, default: false },
+  sharedOpenKey: { type: String, default: '' },
   handlingFilter: { type: String, default: 'all' },
   conversationTotal: { type: Number, default: undefined },
   conversations: { type: Array, default: () => [] },
@@ -78,6 +79,7 @@ const emit = defineEmits([
   'selectConversation',
   'channelChange',
   'assigneeChange',
+  'openScope',
   'statusChange',
   'handlingChange',
   'loadMore',
@@ -917,6 +919,28 @@ onBeforeUnmount(() => {
               })
             }}
           </p>
+          <div v-if="sharedOpenKey" class="mt-2 flex gap-1.5">
+            <button
+              v-for="key in ['me', sharedOpenKey]"
+              :key="key"
+              type="button"
+              :aria-pressed="
+                assigneeFilter === key &&
+                statusFilter === 'open' &&
+                handlingFilter === 'all'
+              "
+              class="flex-1 rounded-md border border-n-weak px-1 py-2 text-xs font-semibold text-n-slate-12 aria-pressed:bg-n-brand aria-pressed:text-white"
+              @click="emit('openScope', key === 'me')"
+            >
+              {{
+                t(
+                  key === 'me'
+                    ? 'JRC_CONTACT_CENTER.INBOX.MY_OPEN'
+                    : 'JRC_CONTACT_CENTER.INBOX.ALL_OPEN'
+                )
+              }}
+            </button>
+          </div>
           <div class="mt-2 flex gap-1.5">
             <select
               :value="assigneeFilter"

@@ -19,10 +19,10 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
       JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id)
       assert_equal 'confirmed', attendance.reload.state, attendance.error_code
       ticket = @remote.rows.fetch("Ticket/#{attendance.remote_id}")
-      assert_equal 20, ticket.fetch('_groups_id_assign').to_i
+      assert_equal 21, ticket.fetch('_groups_id_assign').to_i
       groups = @remote.collection("Ticket/#{attendance.remote_id}/Group_Ticket/")
-      assert_equal([20, 21], groups.select { |row| row['type'].to_i == 2 }.map { |row| row['groups_id'].to_i })
-      assert_equal 3, ticket.fetch('status').to_i
+      assert_equal [21], groups.select { |row| row['type'].to_i == 2 }.map { |row| row['groups_id'].to_i }
+      assert_equal 1, ticket.fetch('status').to_i
       assert_raises(JrcServiceDesk::BranefResolution::Invalid) { request.submit(params.merge(intent: 'resolve')) }
       verify_read_only_recovery(attendance, ticket)
       ticket['status'] = 6
@@ -75,6 +75,8 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
     params[:protocol] = request.preview.fetch(:protocol)
     assert_equal 'requester_required', assert_raises(error) { request.submit(params) }.message
     assert_equal 'invalid_requester', assert_raises(error) { request.submit(params.merge(requester_email: 'invalid')) }.message
+    invalid = params.merge(requester_email: 'client@example.org', escalation_group_id: 999)
+    assert_equal 'invalid_escalation_group', assert_raises(error) { request.submit(invalid) }.message
     assert_empty @remote.writes
     assert @conversation.reload.open?
   ensure

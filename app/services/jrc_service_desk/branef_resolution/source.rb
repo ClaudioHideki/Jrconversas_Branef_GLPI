@@ -37,7 +37,7 @@ class JrcServiceDesk::BranefResolution::Source
   def create(attributes, key)
     destination = @selection.slice('connection_id', 'connection_version').merge('entity_id' => route.fetch('entity_id'))
     receipt = prior_receipt(key) || @command.create(user_context: @identity, destination: destination, attributes: attributes,
-      idempotency_key: key, planned_intake_status: attributes['status'] == 3)
+      idempotency_key: key, branef_new: @selection['opening_status'] == 1, planned_intake_status: attributes['status'] == 3)
     verify_receipt!(receipt)
     reference(receipt.fetch(:remote_id), destination.fetch('entity_id'))
     link_ticket!
@@ -64,12 +64,12 @@ class JrcServiceDesk::BranefResolution::Source
   end
 
   def expected_status
-    @selection['intent'] == 'resolve' ? 5 : 3
+    @selection['intent'] == 'resolve' ? 5 : @selection.fetch('opening_status', 3)
   end
 
   def confirm_status
     current = read_ticket
-    return current if current['status'].to_i == expected_status
+    return current if expected_status == 1 || current['status'].to_i == expected_status
 
     operation = expected_status == 5 ? 'ticket.solve' : 'ticket.plan'
     content = @selection['solution'].presence || "Atendimento solucionado pelo atendente. #{@selection['subject']}"

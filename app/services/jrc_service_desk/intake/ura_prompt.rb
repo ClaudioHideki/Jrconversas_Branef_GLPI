@@ -5,7 +5,9 @@ class JrcServiceDesk::Intake::UraPrompt
   DESCRIPTION_PROMPT = 'Descreva o que precisa e o que já tentou (de preferência até 1.500 caracteres). ' \
                        'Se for erro, informe a tela, a mensagem exibida e o impacto. Não envie senhas ou códigos de acesso.'
   FORM_PROMPTS = [
+    'Não consegui validar a informação. Confira e tente novamente.',
     'Informe o CPF relacionado ao atendimento:',
+    'Qual é o seu e-mail para retorno sobre o atendimento?',
     'Informe o CNPJ relacionado ao atendimento:',
     'Informe um e-mail para retorno sobre o pedido:',
     'Informe seu nome completo para registrar junto ao pedido:',

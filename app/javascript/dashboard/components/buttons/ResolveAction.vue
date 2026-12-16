@@ -43,10 +43,37 @@ const branefRoute = ref('');
 const requesterEmail = ref('');
 const branefIntent = ref('resolve');
 const needsEmail = computed(
-  () => branefIntent.value === 'plan' && branefDraft.value?.requires_requester
+  () =>
+    branefDraft.value?.requires_requester &&
+    !branefDraft.value?.requester_locked
 );
 const branefSubject = ref('');
 const branefSolution = ref('');
+const escalationGroup = ref(null);
+const showQueue = computed(
+  () =>
+    branefIntent.value === 'plan' &&
+    branefDraft.value?.escalation_groups?.length
+);
+const bugTemplate = computed(() => {
+  if (branefIntent.value !== 'plan' || branefRoute.value === '') return '';
+  const route = branefDraft.value?.routes?.find(
+    item => item.index === Number(branefRoute.value)
+  )?.selectors;
+  if (route?.reason !== 'bug') return '';
+  const key = route.system === 'pgcp' ? 'BUG_PGCP' : 'BUG_VISA';
+  return [
+    t('CONVERSATION.BRANEF_RESOLUTION.' + key),
+    ...t('CONVERSATION.BRANEF_RESOLUTION.BUG_FIELDS').split('\n'),
+  ]
+    .map(field => field + ' — ')
+    .join('\n');
+});
+watch(bugTemplate, (next, previous) => {
+  if (!branefSolution.value || branefSolution.value === previous) {
+    branefSolution.value = next;
+  }
+});
 const branefTitle = computed(() =>
   branefIntent.value === 'plan'
     ? t('CONVERSATION.BRANEF_RESOLUTION.TITLE_PLAN')
@@ -199,6 +226,10 @@ const submitBranefResolution = async draft => {
   if (
     (!draft.linked && branefRoute.value === '') ||
     (needsEmail.value && !requesterEmail.value) ||
+    (showQueue.value && !escalationGroup.value) ||
+    (bugTemplate.value &&
+      (!branefSolution.value ||
+        branefSolution.value.trim() === bugTemplate.value.trim())) ||
     !branefSubject.value.trim()
   )
     return;
@@ -210,6 +241,9 @@ const submitBranefResolution = async draft => {
         configuration_id: draft.configuration_id,
         protocol: draft.protocol,
         requester_email: requesterEmail.value,
+        ...(showQueue.value
+          ? { escalation_group_id: escalationGroup.value }
+          : {}),
         route_index: branefRoute.value,
         subject: branefSubject.value,
         solution: branefSolution.value,
@@ -257,8 +291,10 @@ const onCmdResolveBranef = async (intent = 'resolve') => {
       requesterEmail.value = data.requester_email || '';
       branefSubject.value = data.subject || '';
       branefSolution.value = '';
+      escalationGroup.value = data.escalation_groups?.[0]?.id ?? null;
       branefIntent.value = intent;
       branefDraft.value = draft;
+      branefSolution.value = bugTemplate.value;
       await nextTick();
       if (selectionKey.value === key) branefDialog.value?.showModal();
       return false;
@@ -386,6 +422,9 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         v-else-if="currentChat.branef_resolution.state === 'needs_attention'"
       >
         · {{ t('CONVERSATION.BRANEF_RESOLUTION.PENDING_REVIEW') }}
+        <span v-if="currentChat.branef_resolution.remote_id">
+          #{{ currentChat.branef_resolution.remote_id }}
+        </span>
       </template>
     </span>
     <span
@@ -526,9 +565,18 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
             :readonly="branefDraft.requester_locked"
           />
         </label>
-        <p v-if="needsEmail" class="font-semibold text-n-blue-11">
-          {{ t('CONVERSATION.BRANEF_RESOLUTION.ESCALATE') }}
-        </p>
+        <label v-if="showQueue" class="flex flex-col gap-1">
+          {{ t('CONVERSATION.BRANEF_RESOLUTION.ASSIGNED_QUEUE') }}
+          <select v-model="escalationGroup" required>
+            <option
+              v-for="group in branefDraft.escalation_groups"
+              :key="group.id"
+              :value="group.id"
+            >
+              {{ group.name }}
+            </option>
+          </select>
+        </label>
         <div
           v-if="!branefDraft.linked || branefDraft.routes.length"
           role="group"
@@ -550,8 +598,22 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
           <input v-model.trim="branefSubject" maxlength="200" required />
         </label>
         <label class="flex flex-col gap-1">
-          {{ t('CONVERSATION.BRANEF_RESOLUTION.SOLUTION') }}
-          <textarea v-model.trim="branefSolution" maxlength="2000" rows="2" />
+          {{
+            t(
+              branefIntent === 'plan'
+                ? 'CONVERSATION.BRANEF_RESOLUTION.DESCRIPTION'
+                : 'CONVERSATION.BRANEF_RESOLUTION.SOLUTION'
+            )
+          }}
+          <small v-if="bugTemplate">{{
+            t('CONVERSATION.BRANEF_RESOLUTION.BUG_HINT')
+          }}</small>
+          <textarea
+            v-model="branefSolution"
+            maxlength="2000"
+            :rows="bugTemplate ? 7 : 2"
+            :required="!!bugTemplate"
+          />
         </label>
         <div class="flex justify-end gap-2">
           <Button

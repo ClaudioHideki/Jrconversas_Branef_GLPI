@@ -422,6 +422,22 @@ const setChannelFilter = async key => {
   });
 };
 
+const sharedOpenKey = computed(() => {
+  if (!branefWorkspace.value) return '';
+  if (canManageAssignments.value) return ASSIGNEE_FILTERS.ALL;
+  return sharedScope.value.enabled ? ASSIGNEE_FILTERS.MINE_OR_SHARED : '';
+});
+
+const openScope = async mine => {
+  if (!sharedOpenKey.value) return;
+  await replaceInboxRoute({
+    ...route.query,
+    assignee: mine ? ASSIGNEE_FILTERS.ME : sharedOpenKey.value,
+    status: 'open',
+    handling: undefined,
+  });
+};
+
 const setAssigneeFilter = async key => {
   const resolved = resolveAssigneeFilter(key);
   if (resolved === assigneeFilter.value) return;
@@ -630,6 +646,7 @@ onBeforeUnmount(() => {
     :conversation-total="workspacePage?.workspace_total"
     :channels="channelFilterOptions"
     :assignees="assigneeFilterOptions"
+    :shared-open-key="sharedOpenKey"
     :can-filter-handling="canFilterHandling"
     :handling-filter="handlingFilter"
     :assignee-filter="assigneeFilter"
@@ -646,6 +663,7 @@ onBeforeUnmount(() => {
     :voice-error="voiceError"
     :conversation-error="channelFilter !== 'voice' && conversationError"
     :can-load-more="canLoadMore"
+    @open-scope="openScope"
     @select-call="openVoiceCall"
     @select-conversation="openConversation"
     @channel-change="setChannelFilter"

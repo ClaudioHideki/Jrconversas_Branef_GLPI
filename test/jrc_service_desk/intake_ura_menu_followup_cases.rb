@@ -1,6 +1,15 @@
 # frozen_string_literal: true
 
 module IntakeUraMenuFollowupCases
+  def test_direct_email_rearms_and_expires_once
+    attendance = begin_menu
+    mirror('incoming', '2')
+    mirror('outgoing', 'Qual é o seu e-mail para retorno sobre o atendimento?')
+    wait = attendance.reload.resolution.fetch('ura_wait')
+    assert_equal 'armed', wait.fetch('state')
+    travel_to(Time.iso8601(wait.fetch('deadline')), with_usec: true) { confirm_menu_delivery(attendance) }
+  end
+
   def test_next_menu_rearms_same_attendance
     attendance = begin_menu
     original = attendance.resolution.fetch('ura_wait')

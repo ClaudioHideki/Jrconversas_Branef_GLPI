@@ -45,7 +45,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = vi.fn();
 });
 
-it('opens a planned ticket without asking the generic conversation closer', async () => {
+it('opens a new ticket without asking the generic conversation closer', async () => {
   ConversationApi.branefResolution.mockResolvedValueOnce({
     data: {
       enabled: true,
@@ -55,14 +55,24 @@ it('opens a planned ticket without asking the generic conversation closer', asyn
       requires_requester: true,
       protocol: 'JRC-11-101',
       route_index: 1,
-      routes: [{ index: 1, label: 'Synthetic route' }],
+      escalation_groups: [{ id: 3, name: 'Suporte N3' }],
+      routes: [
+        {
+          index: 1,
+          label: 'Synthetic route',
+          selectors: { reason: 'bug', system: 'pgcp' },
+        },
+      ],
     },
   });
   const wrapper = shallowMount(ResolveAction);
   await wrapper.vm.$.setupState.onCmdOpenBranefTicket();
+  expect(wrapper.get('select').element.value).toBe('3');
+  expect(wrapper.get('textarea').element.value).toContain('PGCP');
   await wrapper.get('form').trigger('submit');
   expect(ConversationApi.branefResolution).toHaveBeenCalledTimes(1);
   await wrapper.get('input[type=email]').setValue('client@example.org');
+  await wrapper.get('textarea').setValue('Synthetic bug report');
   ConversationApi.branefResolution.mockResolvedValueOnce({
     data: { current_status: 'snoozed' },
   });
@@ -74,6 +84,7 @@ it('opens a planned ticket without asking the generic conversation closer', asyn
       route_index: 1,
       protocol: 'JRC-11-101',
       requester_email: 'client@example.org',
+      escalation_group_id: 3,
     })
   );
   expect(dispatch).not.toHaveBeenCalledWith('toggleStatus', expect.anything());
