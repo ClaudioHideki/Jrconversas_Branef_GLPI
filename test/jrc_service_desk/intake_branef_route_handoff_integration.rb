@@ -108,6 +108,15 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
 
   def preview = JrcServiceDesk::BranefResolution::Request.new(@conversation.reload, @member).preview
 
+  def test_triage_passes_only_valid_email_to_the_current_attendance
+    input = %w[system location reason subject identifier description].index_with { '' }
+    transfer(input.merge('email' => 'triage@example.org'))
+    assert_equal 'triage@example.org', preview.fetch(:requester_email)
+    assert_nil preview[:route_index]
+    assert_equal ['anterior'], @conversation.reload.label_list
+    assert_empty @remote.writes
+  end
+
   def test_external_team_is_redirected_to_local_support_without_a_ticket
     support = Team.create!(account: @account, name: 'Synthetic support', allow_auto_assign: true)
     ENV['BRANEF_JRC_SUPPORT_TEAM_IDS'] = support.id.to_s

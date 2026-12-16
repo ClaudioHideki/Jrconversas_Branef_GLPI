@@ -31,6 +31,8 @@ class JrcServiceDesk::BranefResolution::HandoffContext
   end
 
   def capture
+    return capture_triage if @input.except('email').values.all?(&:blank?)
+
     profile = @input.values_at('system', 'profile', 'location')
     routes = @configuration.mappings.fetch('routes', [])
     return unless routes.any? { |route| route.values_at('system', 'profile', 'location') == profile }
@@ -52,6 +54,17 @@ class JrcServiceDesk::BranefResolution::HandoffContext
   end
 
   private
+
+  def capture_triage
+    email = @input['email'].to_s.strip
+    return unless email.size <= 254 && URI::MailTo::EMAIL_REGEXP.match?(email)
+
+    attendance = @conversation.branef_attendances.open.first
+    return unless attendance
+
+    attendance.update!(resolution: attendance.resolution.merge('requester_email' => email))
+    true
+  end
 
   def selected_route
     catalogue = JrcServiceDesk::Intake::Catalogue.new(@configuration.catalogue)
