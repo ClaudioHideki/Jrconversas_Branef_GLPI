@@ -48,9 +48,13 @@ class JrcServiceDesk::BranefResolution::SlaReadback
 
   def eligible?
     ENV['BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'] == @command.account_id.to_s && @access.connection.primary_source? &&
-      @command.operation == 'ticket.create' && (@command.template_policy&.fetch('planned_intake_status', false) ||
-        @command.template_policy&.fetch('branef_new', false)) &&
+      @command.operation == 'ticket.create' && branef_intake? &&
       @command.idempotency_key.match?(%r{\Abranef-resolution/JRC-\d+-\d+/(?:plan|resolve)/create\z})
+  end
+
+  def branef_intake?
+    policy = @command.template_policy
+    policy && (policy.fetch('planned_intake_status', false) || policy.fetch('branef_new', false))
   end
 
   def read_sla(id)
