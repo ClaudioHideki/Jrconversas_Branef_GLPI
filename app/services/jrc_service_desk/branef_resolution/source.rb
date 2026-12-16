@@ -24,6 +24,7 @@ class JrcServiceDesk::BranefResolution::Source
     attributes = ticket ? existing_ticket_attributes(ticket) : creation_attributes
     outcome = deliver_history(ticket, attributes)
     confirm_escalation! if @selection['n3_group_id']
+    finalize_new_escalation if ticket.nil? && @selection['n3_group_id'] && expected_status == 1
     verify_delivery!(attributes, ticket)
     @attendance.update!(state: 'confirmed', remote_id: outcome.fetch('id'), error_code: nil)
   end

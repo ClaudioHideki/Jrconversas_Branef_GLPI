@@ -2,6 +2,7 @@
 
 module IntakeUraMenuFollowupCases
   def test_invalid_option_before_initial_menu_still_starts_the_clock
+    @inbox.channel.update!(webhook_url: 'https://broker.example.test/callback')
     mirror('incoming', 'oi')
     mirror('outgoing', "Opção inválida. Responda com o número de uma das opções.\n#{self.class::MENU}")
     attendance = @conversation.branef_attendances.open.sole
@@ -11,6 +12,17 @@ module IntakeUraMenuFollowupCases
     assert attendance.reload.resolution['closed_control']
     jobs = ActiveJob::Base.queue_adapter.enqueued_jobs
     assert_equal 1, jobs.count { |job| job[:job] == JrcServiceDesk::BranefBotClosureJob && job[:args] == [attendance.id] }
+    calls = []
+    callback = lambda { |_url, body, kind, **opts| calls << [body, kind, opts[:delivery_id]] }
+    Webhooks::Trigger.stub(:execute, callback) do
+      JrcServiceDesk::BranefBotClosureJob.perform_now(attendance.id)
+    end
+    body, kind, delivery = calls.sole
+    assert_equal 'conversation_status_changed', body.fetch(:event)
+    assert_equal 'resolved', body.fetch(:status)
+    assert_equal @conversation.display_id, body.fetch(:id)
+    assert_equal :api_inbox_webhook, kind
+    assert_equal wait.fetch('episode_key'), delivery
     mirror('incoming', 'oi')
     current = @conversation.branef_attendances.open.sole
     refute_equal attendance.protocol, current.protocol
@@ -22,6 +34,24 @@ module IntakeUraMenuFollowupCases
     mirror('incoming', 'oi')
     mirror('outgoing', "Mensagem diferente\n#{self.class::MENU}")
     assert_equal 'entry', @conversation.branef_attendances.open.sole.resolution.dig('ura_wait', 'state')
+  end
+
+  def test_every_form_step_and_retry_replaces_the_deadline
+    attendance = begin_menu
+    JrcServiceDesk::Intake::UraPrompt::FORM_PROMPTS.each_with_index do |prompt, index|
+      previous = attendance.resolution.fetch('ura_wait')
+      travel((index + 1).minutes) do
+        mirror('incoming', 'Synthetic input')
+        mirror('outgoing', prompt)
+        current = attendance.reload.resolution.fetch('ura_wait')
+        assert_equal 'armed', current.fetch('state')
+        assert_operator Time.iso8601(current.fetch('deadline')), :>, Time.iso8601(previous.fetch('deadline'))
+        assert_equal previous.fetch('episode_key'), current.fetch('episode_key')
+        assert_empty inactivity_demands
+      end
+    end
+    deadline = Time.iso8601(attendance.resolution.dig('ura_wait', 'deadline'))
+    travel_to(deadline, with_usec: true) { confirm_menu_delivery(attendance) }
   end
 
   def test_direct_email_rearms_and_expires_once

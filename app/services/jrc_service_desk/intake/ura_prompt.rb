@@ -20,8 +20,20 @@ class JrcServiceDesk::Intake::UraPrompt
     'Suporte SIVISA+ agradece o seu contato e qualquer dúvida é só mandar um oi 😁.' => '3'
   }.freeze
 
+  # The Broker prepends one validation line when the previous menu was still waiting.
+  # Only the exact configured menu may start this clock.
+  def self.initial?(text, checksum)
+    return true if Digest::SHA256.hexdigest(text) == checksum
+
+    notice, menu = text.split(/\r?\n/, 2)
+    return false unless menu && notice.match?(/\AOpção inválida[.!][^\r\n]{0,180}\z/i)
+
+    Digest::SHA256.hexdigest(menu) == checksum
+  end
+
   def self.followup?(text)
-    FORM_PROMPTS.include?(text) || (text.end_with?(BACK_HINT) && text.match?(/^\d+ - /))
+    normalized = text.gsub("\r\n", "\n").strip
+    FORM_PROMPTS.include?(normalized) || (normalized.end_with?(BACK_HINT) && normalized.match?(/^\d+ - /))
   end
 
   def self.faq_closure?(text, prompt, input)

@@ -55,6 +55,32 @@ module JrcServiceDesk::BranefResolution::TicketDestination
     raise JrcServiceDesk::Glpi::Error.new('n3_group_unconfirmed', 409) unless assigned_group?(group)
   end
 
+  def finalize_new_escalation
+    ticket = read_ticket
+    if ticket['status'].to_i == 2
+      restore_new_status(ticket)
+    end
+    return if assigned_group?(@selection.fetch('n3_group_id'))
+
+    raise JrcServiceDesk::Glpi::Error.new('n3_group_unconfirmed', 409)
+  end
+
+  def restore_new_status(ticket)
+    prefix = "branef-resolution/#{@attendance.protocol}/plan"
+    creation = prior_receipt("#{prefix}/create")
+    safe = creation && creation[:state] == 'succeeded' && creation[:remote_id].to_s == ticket['id'].to_s &&
+           creation[:technical_user_id].to_s == ticket['users_id_lastupdater'].to_s &&
+           Time.iso8601(creation.fetch(:updated_at)) >= 2.minutes.ago && ticket['date_mod'].present? &&
+           ticket['itilcategories_id'].to_s == route.fetch('category_id').to_s &&
+           ticket['name'].to_s.start_with?("[#{@attendance.protocol}] ")
+    raise JrcServiceDesk::Glpi::Error.new('n3_status_changed', 409) unless safe
+
+    key = "#{prefix}/new"
+    receipt = prior_receipt(key) || @command.call(user_context: @identity, reference: @reference.values, operation: 'ticket.branef_new',
+      attributes: {}, idempotency_key: key, expected_version: ticket.fetch('date_mod'))
+    verify_receipt!(receipt)
+  end
+
   def assigned_group?(group)
     ticket_id = @reference.values.fetch('remote_id')
     with_client do |client|

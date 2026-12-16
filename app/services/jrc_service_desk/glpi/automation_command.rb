@@ -4,6 +4,32 @@ class JrcServiceDesk::Glpi::AutomationCommand
   class NewEscalation < JrcServiceDesk::Glpi::Execute
     private
 
+    # Never move a ticket back to New after a technician has started work.
+    def send_mutation(client, command, verb, payload)
+      return super unless command.operation == 'ticket.branef_new'
+
+      guard_new_status!(client, command)
+      super
+    end
+
+    def guard_new_status!(client, command)
+      id = command.target_id
+      path = "Ticket/#{id}"
+      group = ENV.fetch('BRANEF_GLPI_N3_GROUP_ID')
+      assigned = client.collection("#{path}/Group_Ticket/").any? do |actor|
+        actor['type'].to_s == '2' && actor['tickets_id'].to_s == id.to_s && actor['groups_id'].to_s == group
+      end
+      staffed = client.collection("#{path}/Ticket_User/").any? { |actor| actor['type'].to_s == '2' }
+      untouched = %w[ITILFollowup ITILSolution TicketTask].all? { |type| client.collection("#{path}/#{type}/").empty? }
+      row = client.get(path)
+      key = command.idempotency_key.match(%r{\Abranef-resolution/(JRC-\d+-\d+)/plan/new\z})
+      valid = key && assigned && !staffed && untouched && row['id'].to_s == id.to_s &&
+              row['entities_id'].to_s == command.entity_id.to_s && row['name'].to_s.start_with?("[#{key[1]}] ") &&
+              row['status'].to_s == '2' && row['users_id_lastupdater'].to_s == command.technical_user_id.to_s &&
+              row['date_mod'].to_s == command.expected_version && row['is_deleted'].to_i.zero?
+      raise JrcServiceDesk::Glpi::Error.new('n3_status_changed', 409) unless valid
+    end
+
     # GLPI 10 computes ASSIGNED when the first responsible group arrives.
     # Keep this transport option internal to the validated new N3 request.
     def creation_payload(payload)
@@ -54,7 +80,8 @@ class JrcServiceDesk::Glpi::AutomationCommand
       target = values['remote_id']
     end
     # Execute verifies the live target/parent after persisting intent, before any source write.
-    executor = JrcServiceDesk::Glpi::Execute.new(access_authorizer: lambda do |fresh|
+    executor_class = operation == 'ticket.branef_new' ? NewEscalation : JrcServiceDesk::Glpi::Execute
+    executor = executor_class.new(access_authorizer: lambda do |fresh|
       ref.authorize_local!(access: fresh, operational: true)
       @authorizer&.call
     end)

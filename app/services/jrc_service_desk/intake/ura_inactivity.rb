@@ -205,10 +205,9 @@ class JrcServiceDesk::Intake::UraInactivity
       attendance = completed_attendance
       @demand.update!(state: 'confirmed', completion_cause: faq? ? FAQ_CAUSE : CAUSE, completed_at: Time.current, error_code: nil)
       JrcServiceDesk::NativeExecutionContext.with(identity) do
-        if attendance && @demand.source_context.key?('native_run_id')
+        if attendance
           @demand.conversation.resolve_branef_attendance!(attendance)
         else
-          attendance&.save!
           @demand.conversation.resolved!
         end
       end

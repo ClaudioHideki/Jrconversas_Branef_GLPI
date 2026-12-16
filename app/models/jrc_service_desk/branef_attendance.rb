@@ -12,6 +12,7 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
   after_commit :schedule_resolution, if: -> { state == 'queued' && (saved_change_to_closed_at? || saved_change_to_state?) }
 
   after_commit :schedule_menu_deadline, if: :new_menu_deadline?
+  after_update_commit :notify_bot_closure, if: -> { saved_change_to_closed_at? && closed_at && state == 'confirmed' }
 
   scope :open, -> { where(closed_at: nil) }
 
@@ -78,6 +79,12 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
     previous = resolution_before_last_save&.dig('ura_wait')
     closed_at.nil? && saved_change_to_resolution? && wait&.fetch('state') == 'armed' &&
       wait.slice('state', 'menu_id', 'deadline') != previous&.slice('state', 'menu_id', 'deadline')
+  end
+
+  def notify_bot_closure
+    return unless resolution['ura_completion_cause'] && resolution.dig('ura_wait', 'state') == 'admitted'
+
+    JrcServiceDesk::BranefBotClosureJob.perform_later(id)
   end
 
   def schedule_menu_deadline

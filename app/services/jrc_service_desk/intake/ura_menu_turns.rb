@@ -43,7 +43,8 @@ module JrcServiceDesk::Intake::UraMenuTurns
   end
 
   def menu_prompt?(text)
-    return Digest::SHA256.hexdigest(text) == @wait.fetch('menu_sha256') unless @wait['menu_id']
+    return true if JrcServiceDesk::Intake::UraPrompt.initial?(text, @wait.fetch('menu_sha256'))
+    return false unless @wait['menu_id']
 
     JrcServiceDesk::Intake::UraPrompt.followup?(text.strip)
   end
