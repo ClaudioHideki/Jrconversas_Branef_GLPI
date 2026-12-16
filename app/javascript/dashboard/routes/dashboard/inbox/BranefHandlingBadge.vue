@@ -23,7 +23,7 @@ const colors = {
     v-if="phase"
     :data-branef-handling="phase"
     role="status"
-    class="inline-flex max-w-full shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-semibold"
+    class="inline-flex max-w-full flex-wrap items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold"
     :class="colors[phase]"
   >
     <span class="size-3.5 shrink-0" :class="icons[phase]" aria-hidden="true" />
@@ -37,7 +37,8 @@ const colors = {
     </span>
     <span
       v-if="phase === 'human' && chat.meta?.assignee?.name"
-      class="truncate"
+      :title="chat.meta.assignee.name"
+      class="min-w-0 max-w-full whitespace-normal break-words"
     >
       · {{ chat.meta.assignee.name }}
     </span>

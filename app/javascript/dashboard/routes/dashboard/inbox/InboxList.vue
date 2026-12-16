@@ -225,7 +225,8 @@ const conversationFilters = computed(() => ({
     branefWorkspace: true,
     workspaceInboxIds: workspaceInboxIds.value,
   }),
-  ...(handlingFilter.value !== 'all' ? { handling: handlingFilter.value } : {}),
+  // Vuex merges updates. Clear the previous type when returning to all.
+  handling: handlingFilter.value === 'all' ? undefined : handlingFilter.value,
 }));
 
 const acceptSharedScope = scope => {

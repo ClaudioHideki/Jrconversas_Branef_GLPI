@@ -234,6 +234,15 @@ describe('omnichannel inbox', () => {
       workspaceInboxIds: [11],
       page: 1,
     });
+    await selector.setValue('waiting');
+    await flushPromises();
+    expect(store.state.filters.handling).toBe('waiting');
+    await selector.setValue('all');
+    await flushPromises();
+    expect(store.state.filters.handling).toBeUndefined();
+    expect(store.state.filters.workspaceInboxIds).toEqual([11]);
+    await selector.setValue('human');
+    await flushPromises();
     const chooseOpen = async (key, assignee) => {
       await wrapper
         .findAll('button')
@@ -246,6 +255,7 @@ describe('omnichannel inbox', () => {
         channel: 'whatsapp',
       });
       expect(mocks.route.query.handling).toBeUndefined();
+      expect(store.state.filters.handling).toBeUndefined();
     };
     await chooseOpen('MY_OPEN', 'me');
     await chooseOpen('ALL_OPEN', 'all');
@@ -728,7 +738,7 @@ describe('omnichannel inbox', () => {
           state.conversations = [];
         },
         updateChatListFilters: ({ state }, filters) => {
-          state.filters = filters;
+          state.filters = { ...state.filters, ...filters };
         },
         fetchAllConversations: ({ state }) => {
           if (state.workspacePages) {

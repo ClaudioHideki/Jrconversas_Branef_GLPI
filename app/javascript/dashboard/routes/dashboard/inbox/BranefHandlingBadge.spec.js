@@ -32,6 +32,11 @@ describe('visible Branef handler', () => {
     );
     expect(wrapper.find('.i-lucide-user-round').exists()).toBe(true);
     expect(wrapper.text()).toContain('Agente de teste');
+    const badge = wrapper.get('[data-branef-handling="human"]');
+    expect(badge.classes()).toContain('flex-wrap');
+    const agent = badge.get('[title="Agente de teste"]');
+    expect(agent.classes()).toContain('break-words');
+    expect(agent.classes()).not.toContain('truncate');
     expect(wrapper.text()).toContain('HANDLING.ADD_LABEL');
     await wrapper.setProps({
       chat: { ...wrapper.props('chat'), labels: ['regulado'] },
