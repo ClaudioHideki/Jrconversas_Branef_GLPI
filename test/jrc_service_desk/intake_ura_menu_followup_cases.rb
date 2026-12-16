@@ -10,6 +10,15 @@ module IntakeUraMenuFollowupCases
     assert_equal 'armed', wait.fetch('state')
     travel_to(Time.iso8601(wait.fetch('deadline')), with_usec: true) { confirm_menu_delivery(attendance) }
     assert attendance.reload.resolution['closed_control']
+    assert_closure_delivery(attendance, wait)
+    mirror('incoming', 'oi')
+    current = @conversation.branef_attendances.open.sole
+    assert_operator attendance.protocol, :!=, current.protocol
+    assert @conversation.reload.pending?
+    assert_nil JrcServiceDesk::BranefBotClosureJob.perform_now(attendance.id)
+  end
+
+  def assert_closure_delivery(attendance, wait)
     jobs = ActiveJob::Base.queue_adapter.enqueued_jobs
     assert_equal 1, jobs.count { |job| job[:job] == JrcServiceDesk::BranefBotClosureJob && job[:args] == [attendance.id] }
     calls = []
@@ -23,11 +32,6 @@ module IntakeUraMenuFollowupCases
     assert_equal @conversation.display_id, body.fetch(:id)
     assert_equal :api_inbox_webhook, kind
     assert_equal wait.fetch('episode_key'), delivery
-    mirror('incoming', 'oi')
-    current = @conversation.branef_attendances.open.sole
-    refute_equal attendance.protocol, current.protocol
-    assert @conversation.reload.pending?
-    assert_nil JrcServiceDesk::BranefBotClosureJob.perform_now(attendance.id)
   end
 
   def test_arbitrary_text_does_not_arm_initial_menu

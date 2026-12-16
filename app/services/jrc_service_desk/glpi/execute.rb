@@ -21,10 +21,7 @@ class JrcServiceDesk::Glpi::Execute
 
   def call(access:, operation:, target_id:, entity_id:, attributes:, idempotency_key:, expected_version: nil, reason: nil,
            legacy_fingerprint: nil, prepared: false, template_version: nil, planned_intake_status: false, branef_plan: false)
-    raise Pundit::NotAuthorizedError if operation == 'ticket.plan' && !branef_plan
-    if operation == 'ticket.branef_new' && !is_a?(JrcServiceDesk::Glpi::AutomationCommand::NewEscalation)
-      raise Pundit::NotAuthorizedError
-    end
+    authorize_internal_operation!(operation, branef_plan)
     if JrcServiceDesk::Glpi::OperationCatalogue.fetch(operation)[:multipart]
       raise JrcServiceDesk::Glpi::Error.new('multipart_required', 422)
     end
@@ -283,6 +280,13 @@ class JrcServiceDesk::Glpi::Execute
   end
 
   private
+
+  def authorize_internal_operation!(operation, branef_plan)
+    raise Pundit::NotAuthorizedError if operation == 'ticket.plan' && !branef_plan
+    return unless operation == 'ticket.branef_new'
+
+    raise Pundit::NotAuthorizedError unless is_a?(JrcServiceDesk::Glpi::AutomationCommand::NewEscalation)
+  end
 
   def perform(command, access, descriptor)
     sent = false
