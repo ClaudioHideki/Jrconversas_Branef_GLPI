@@ -1,4 +1,4 @@
-FROM php:8.3-apache-bookworm
+FROM mirror.gcr.io/library/php:8.3-apache-bookworm@sha256:353569a793b80b5e7e90bd750f5939e21b9f2a96b22cf77d6fa86cb0fc23570f
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl libpng-dev libjpeg62-turbo-dev libfreetype6-dev libicu-dev libzip-dev libbz2-dev libonig-dev \

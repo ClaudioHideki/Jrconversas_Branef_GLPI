@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: mirror.gcr.io/pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
         env:
           POSTGRES_DB: branef_glpi_test
           POSTGRES_USER: postgres
@@ -19,7 +19,7 @@ jobs:
         ports: ['127.0.0.1:5432:5432']
         options: --health-cmd "pg_isready -U postgres -d branef_glpi_test" --health-interval 10s --health-timeout 5s --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports: ['127.0.0.1:6379:6379']
         options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 10
     env:
