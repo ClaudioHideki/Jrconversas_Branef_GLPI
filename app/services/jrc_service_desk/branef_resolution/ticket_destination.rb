@@ -46,6 +46,11 @@ module JrcServiceDesk::BranefResolution::TicketDestination
     @attendance.update!(state: 'confirmed', error_code: nil)
   end
 
+  def verify_escalation!(ticket)
+    confirm_escalation!
+    finalize_new_escalation if ticket.nil? && expected_status == 1
+  end
+
   def confirm_escalation!
     group = @selection.fetch('n3_group_id')
     return if assigned_group?(group)

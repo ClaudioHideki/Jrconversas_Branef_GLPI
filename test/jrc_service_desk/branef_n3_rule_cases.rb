@@ -13,7 +13,7 @@ module BranefN3RuleCases
     overridden_escalation(taken: true)
     assert_equal 1, ticket_creations.size
     assert_equal 2, @remote.rows.fetch('Ticket/501').fetch('status')
-    assert_not_equal 'confirmed', @conversation.branef_attendances.last.state
+    refute_equal 'confirmed', @conversation.branef_attendances.last.state
   end
 
   def overridden_escalation(taken: false)
