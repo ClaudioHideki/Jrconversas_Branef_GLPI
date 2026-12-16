@@ -147,8 +147,8 @@ module JrcServiceDesk::BranefResolution
       config.mappings.fetch('routes').each_with_index.filter_map do |route, index|
         next unless route_in_scope?(route, link, entity_ids)
 
-        { index: index, label: route_label(config, route), selectors: route.slice(*JrcServiceDesk::Intake::Mapping::SELECTORS),
-          facets: route_facets(config, route) }
+        { index: index, label: route_label(config, route), entity_id: route.fetch('entity_id'), priority: route['priority'],
+          selectors: route.slice(*JrcServiceDesk::Intake::Mapping::SELECTORS), facets: route_facets(config, route) }
       end
     end
 

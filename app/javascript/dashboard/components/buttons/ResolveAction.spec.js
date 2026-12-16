@@ -60,15 +60,23 @@ it('opens a new ticket without asking the generic conversation closer', async ()
         {
           index: 1,
           label: 'Synthetic route',
-          selectors: { reason: 'bug', system: 'pgcp' },
+          entity_id: 11,
+          priority: 4,
+          facets: { system: 'PGCP', location: 'SESAB' },
+          selectors: { reason: 'bug', system: 'pgcp', severity: 'high' },
         },
       ],
     },
   });
   const wrapper = shallowMount(ResolveAction);
   await wrapper.vm.$.setupState.onCmdOpenBranefTicket();
-  expect(wrapper.get('select').element.value).toBe('3');
-  expect(wrapper.get('textarea').element.value).toContain('PGCP');
+  expect(wrapper.text()).toContain('Suporte N3');
+  expect(wrapper.text()).toContain('SESAB');
+  expect(wrapper.text()).toContain('#11');
+  expect(wrapper.text()).toContain('Alta');
+  expect(wrapper.text()).toContain('Incidente');
+  expect(wrapper.get('textarea').element.value).toContain('Secretaria');
+  expect(wrapper.get('textarea').element.value).toContain('Link do erro');
   await wrapper.get('form').trigger('submit');
   expect(ConversationApi.branefResolution).toHaveBeenCalledTimes(1);
   await wrapper.get('input[type=email]').setValue('client@example.org');
@@ -89,6 +97,53 @@ it('opens a new ticket without asking the generic conversation closer', async ()
   );
   expect(dispatch).not.toHaveBeenCalledWith('toggleStatus', expect.anything());
 });
+
+it.each(['sisvisa', 'sivisa_plus'])(
+  'prepares the VISA incident script for %s',
+  async system => {
+    ConversationApi.branefResolution.mockResolvedValueOnce({
+      data: {
+        enabled: true,
+        linked: false,
+        configuration_id: 7,
+        requires_requester: true,
+        requester_email: 'client@example.org',
+        protocol: 'JRC-11-101',
+        subject: 'Synthetic',
+        route_index: 0,
+        escalation_groups: [{ id: 3, name: 'Suporte N3' }],
+        routes: [
+          {
+            index: 0,
+            label: 'VISA',
+            entity_id: 15,
+            priority: 6,
+            selectors: { reason: 'bug', system, severity: 'critical' },
+          },
+        ],
+      },
+    });
+    const wrapper = shallowMount(ResolveAction);
+    await wrapper.vm.$.setupState.onCmdOpenBranefTicket();
+    expect(wrapper.get('input[type=email]').element.value).toBe(
+      'client@example.org'
+    );
+    expect(wrapper.text()).toContain('Crítica');
+    const script = wrapper.get('textarea').element.value;
+    [
+      'Município',
+      'Produção',
+      'CNPJ/CPF',
+      'Número do processo',
+      'Resultado esperado',
+    ].forEach(term => {
+      expect(script).toContain(term);
+    });
+    expect(script).not.toMatch(/senha/i);
+    await wrapper.get('form').trigger('submit');
+    expect(ConversationApi.branefResolution).toHaveBeenCalledTimes(1);
+  }
+);
 
 it('shows the waiting state without offering another ticket while the conversation is snoozed', () => {
   chat.value.status = 'snoozed';

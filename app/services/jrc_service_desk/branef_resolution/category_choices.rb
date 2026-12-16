@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class JrcServiceDesk::BranefResolution::CategoryChoices
+  PRIORITIES = { 2 => 'Baixa', 3 => 'Média', 4 => 'Alta', 6 => 'Crítica' }.freeze
+
   def initialize(configuration)
     @configuration = configuration
   end
@@ -10,7 +12,7 @@ class JrcServiceDesk::BranefResolution::CategoryChoices
     reason = system.fetch('reasons').find { |row| row['code'] == route['reason'] }
     { 'system' => system.fetch('label'), 'location' => label(system.fetch('locations'), route['location']),
       'profile' => label(system.fetch('profiles'), route['profile']), 'reason' => reason.fetch('label'),
-      'subject' => label(reason.fetch('subjects'), route['subject']), 'severity' => route['severity'] }
+      'subject' => label(reason.fetch('subjects'), route['subject']), 'severity' => PRIORITIES.fetch(route['priority'], route['severity']) }
   end
 
   private

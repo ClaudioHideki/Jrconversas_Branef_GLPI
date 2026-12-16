@@ -177,6 +177,9 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
     preview = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member).preview
     choice = preview[:routes].first
     assert_equal 0, choice[:index]
+    route = @delivery_configuration.mappings.fetch('routes').first
+    assert_equal route.fetch('entity_id'), choice.fetch(:entity_id)
+    assert_equal route.slice('priority'), choice.slice(:priority).stringify_keys.compact
     assert_equal 'example', choice.dig(:selectors, 'system')
     assert choice.dig(:facets, 'system').present?
     assert choice.dig(:facets, 'location').present?

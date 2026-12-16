@@ -55,19 +55,39 @@ const showQueue = computed(
     branefIntent.value === 'plan' &&
     branefDraft.value?.escalation_groups?.length
 );
+const selectedRoute = computed(() =>
+  branefRoute.value === ''
+    ? null
+    : branefDraft.value?.routes?.find(
+        item => item.index === Number(branefRoute.value)
+      )
+);
+const incident = computed(
+  () => selectedRoute.value?.selectors?.reason === 'bug'
+);
 const bugTemplate = computed(() => {
-  if (branefIntent.value !== 'plan' || branefRoute.value === '') return '';
-  const route = branefDraft.value?.routes?.find(
-    item => item.index === Number(branefRoute.value)
-  )?.selectors;
-  if (route?.reason !== 'bug') return '';
-  const key = route.system === 'pgcp' ? 'BUG_PGCP' : 'BUG_VISA';
-  return [
-    t('CONVERSATION.BRANEF_RESOLUTION.' + key),
-    ...t('CONVERSATION.BRANEF_RESOLUTION.BUG_FIELDS').split('\n'),
-  ]
-    .map(field => field + ' — ')
-    .join('\n');
+  if (branefIntent.value !== 'plan' || !incident.value) return '';
+  const key =
+    selectedRoute.value.selectors.system === 'pgcp' ? 'BUG_PGCP' : 'BUG_VISA';
+  return t('CONVERSATION.BRANEF_RESOLUTION.' + key);
+});
+const untouchedScript = computed(
+  () =>
+    !!bugTemplate.value &&
+    (!branefSolution.value.trim() ||
+      branefSolution.value.trim() === bugTemplate.value.trim())
+);
+const entityLabel = computed(() => {
+  const { facets, entity_id: id } = selectedRoute.value || {};
+  return [facets?.system, facets?.location, id && '#' + id]
+    .filter(Boolean)
+    .join(' · ');
+});
+const priorityLabel = computed(() => {
+  const priority = selectedRoute.value?.priority;
+  return priority
+    ? t('CONVERSATION.BRANEF_RESOLUTION.PRIORITIES.' + priority)
+    : t('CONVERSATION.BRANEF_RESOLUTION.GLPI_DEFAULT');
 });
 watch(bugTemplate, (next, previous) => {
   if (!branefSolution.value || branefSolution.value === previous) {
@@ -227,9 +247,7 @@ const submitBranefResolution = async draft => {
     (!draft.linked && branefRoute.value === '') ||
     (needsEmail.value && !requesterEmail.value) ||
     (showQueue.value && !escalationGroup.value) ||
-    (bugTemplate.value &&
-      (!branefSolution.value ||
-        branefSolution.value.trim() === bugTemplate.value.trim())) ||
+    untouchedScript.value ||
     !branefSubject.value.trim()
   )
     return;
@@ -565,18 +583,16 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
             :readonly="branefDraft.requester_locked"
           />
         </label>
-        <label v-if="showQueue" class="flex flex-col gap-1">
-          {{ t('CONVERSATION.BRANEF_RESOLUTION.ASSIGNED_QUEUE') }}
-          <select v-model="escalationGroup" required>
-            <option
-              v-for="group in branefDraft.escalation_groups"
-              :key="group.id"
-              :value="group.id"
-            >
-              {{ group.name }}
-            </option>
-          </select>
-        </label>
+        <div
+          v-if="showQueue"
+          class="flex flex-wrap justify-between gap-2 rounded-lg bg-n-blue-2 p-3"
+        >
+          <strong>{{
+            t('CONVERSATION.BRANEF_RESOLUTION.ASSIGNED_QUEUE')
+          }}</strong>
+          <span>{{ branefDraft.escalation_groups[0].name }}</span>
+          <span>{{ t('CONVERSATION.BRANEF_RESOLUTION.OPENING_DATE') }}</span>
+        </div>
         <div
           v-if="!branefDraft.linked || branefDraft.routes.length"
           role="group"
@@ -592,6 +608,23 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
             :context="branefDraft.category_context"
             :disabled="branefDraft.linked"
           />
+        </div>
+        <div
+          v-if="showQueue && selectedRoute"
+          class="flex flex-wrap gap-3 rounded-lg border border-n-strong p-3"
+          aria-live="polite"
+        >
+          <span>{{ t('CONVERSATION.BRANEF_RESOLUTION.ENTITY') }}</span>
+          <strong>{{ entityLabel }}</strong>
+          <strong>{{
+            t(
+              incident
+                ? 'CONVERSATION.BRANEF_RESOLUTION.INCIDENT'
+                : 'CONVERSATION.BRANEF_RESOLUTION.REQUEST'
+            )
+          }}</strong>
+          <span>{{ t('CONVERSATION.BRANEF_RESOLUTION.PRIORITY') }}</span>
+          <strong>{{ priorityLabel }}</strong>
         </div>
         <label class="flex flex-col gap-1">
           {{ t('CONVERSATION.BRANEF_RESOLUTION.SUBJECT') }}
@@ -611,7 +644,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
           <textarea
             v-model="branefSolution"
             maxlength="2000"
-            :rows="bugTemplate ? 7 : 2"
+            :rows="bugTemplate ? 11 : 2"
             :required="!!bugTemplate"
           />
         </label>
@@ -628,6 +661,7 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
             :disabled="
               (!branefDraft.linked && branefRoute === '') ||
               (needsEmail && !requesterEmail) ||
+              untouchedScript ||
               !branefSubject ||
               isLoading
             "
