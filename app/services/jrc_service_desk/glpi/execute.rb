@@ -281,13 +281,6 @@ class JrcServiceDesk::Glpi::Execute
 
   private
 
-  def authorize_internal_operation!(operation, branef_plan)
-    raise Pundit::NotAuthorizedError if operation == 'ticket.plan' && !branef_plan
-    return unless operation == 'ticket.branef_new'
-
-    raise Pundit::NotAuthorizedError unless is_a?(JrcServiceDesk::Glpi::AutomationCommand::NewEscalation)
-  end
-
   def perform(command, access, descriptor)
     sent = false
     write_acknowledged = false

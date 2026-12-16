@@ -39,10 +39,14 @@ class JrcServiceDesk::Glpi::SourceReadback
   # workflow verifies the actor again and uses a separate durable group command.
   def deferred_n3?(field, expected)
     return false unless field == '_groups_id_assign' && @command.template_policy&.fetch('branef_new', false)
-    return false unless @command.operation == 'ticket.create' && @command.request_payload['status'] == 1
-    return false unless @command.idempotency_key.match?(%r{\Abranef-resolution/JRC-\d+-\d+/plan/create\z})
+    return false unless new_n3_creation?
 
     %w[1 2].include?(@row['status'].to_s) && expected.to_i.positive? && expected.to_s == ENV['BRANEF_GLPI_N3_GROUP_ID']
+  end
+
+  def new_n3_creation?
+    @command.operation == 'ticket.create' && @command.request_payload['status'] == 1 &&
+      @command.idempotency_key.match?(%r{\Abranef-resolution/JRC-\d+-\d+/plan/create\z})
   end
 
   def promoted_assignment?(field, expected, actual)

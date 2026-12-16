@@ -20,7 +20,7 @@ class JrcServiceDesk::Glpi::AutomationCommand
         actor['type'].to_s == '2' && actor['tickets_id'].to_s == id.to_s && actor['groups_id'].to_s == group
       end
       staffed = client.collection("#{path}/Ticket_User/").any? { |actor| actor['type'].to_s == '2' }
-      untouched = %w[ITILFollowup ITILSolution TicketTask].all? { |type| client.collection("#{path}/#{type}/").empty? }
+      untouched = %w[ITILFollowup ITILSolution TicketTask].all? { |type| client.collection("#{path}/#{type}/").none? }
       row = client.get(path)
       key = command.idempotency_key.match(%r{\Abranef-resolution/(JRC-\d+-\d+)/plan/new\z})
       valid = key && assigned && !staffed && untouched && row['id'].to_s == id.to_s &&
