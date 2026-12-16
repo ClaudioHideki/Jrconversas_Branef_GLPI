@@ -18,10 +18,6 @@ class JrcServiceDesk::Glpi::SourceReadback
     @slas.match?(field, expected, actual) || @reviewed.match?(field, expected, actual) || @ura.match?(field, expected, @row)
   end
 
-  private def promoted_assignment?(field, expected, actual)
-    field == 'status' && expected.to_s == '1' && actual.to_s == '2' && @command.template_policy&.fetch('branef_new', false)
-  end
-
   def confirmations
     result = {}
     result['source_sla_review'] = @reviewed.confirmation if @reviewed.confirmation
@@ -29,5 +25,11 @@ class JrcServiceDesk::Glpi::SourceReadback
     result['source_status_transition'] = @ura.transition if @ura.transition
     result['source_status_transition'] = @assignment_transition if @assignment_transition
     result
+  end
+
+  private
+
+  def promoted_assignment?(field, expected, actual)
+    field == 'status' && expected.to_s == '1' && actual.to_s == '2' && @command.template_policy&.fetch('branef_new', false)
   end
 end
