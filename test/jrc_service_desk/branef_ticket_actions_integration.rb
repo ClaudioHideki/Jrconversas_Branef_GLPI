@@ -9,7 +9,7 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
   def test_rule_replacing_n3_and_promoting_status_creates_only_one_ticket
     overridden_escalation
     assert_equal 1, ticket_creations.size
-    assert_equal 1, @remote.writes.count { |verb, type, *| verb == :post && type == 'Group_Ticket' }
+    assert_equal 1, (@remote.writes.count { |verb, type, *| verb == :post && type == 'Group_Ticket' })
     assert_equal 1, @remote.rows.fetch('Ticket/501').fetch('status')
     assert_equal 'confirmed', @conversation.branef_attendances.last.state
   end
