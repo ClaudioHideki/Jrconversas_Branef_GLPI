@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
+require_relative 'command_transport'
+
 class JrcServiceDesk::Glpi::Execute
+  include JrcServiceDesk::Glpi::CommandTransport
+
   ENTITY_KINDS = { 'Ticket' => 'tickets', 'Problem' => 'problems', 'Change' => 'changes', 'KnowbaseItem' => 'knowledge',
     'ITILCategory' => 'categories', 'TicketTemplate' => 'templates' }.freeze
   REFERENCES = { '_users_id_assign' => 'User', '_users_id_requester' => 'User', 'users_id' => 'User',
@@ -310,11 +314,7 @@ class JrcServiceDesk::Glpi::Execute
       access.unit_for(command.entity_id)
       ticket_policy&.authorize_status!(access: access, command: command)
       sent = true
-      response = case descriptor[:verb]
-                 when 'post' then client.create_item(command.itemtype, payload)
-                 when 'patch' then client.update_item(command.itemtype, command.target_id, payload)
-                 when 'delete' then client.delete_item(command.itemtype, command.target_id)
-                 end
+      response = send_mutation(client, command, descriptor[:verb], payload)
       id = descriptor[:verb] == 'post' ? JrcServiceDesk::Input.id(response.fetch('id')) : command.target_id
       command.update!(remote_id: id)
       acknowledge!(response, id, descriptor[:verb])

@@ -4,6 +4,12 @@ class JrcServiceDesk::Glpi::AutomationCommand
   class NewEscalation < JrcServiceDesk::Glpi::Execute
     private
 
+    # GLPI 10 computes ASSIGNED when the first responsible group arrives.
+    # Keep this transport option internal to the validated new N3 request.
+    def creation_payload(payload)
+      payload.merge('_do_not_compute_status' => true)
+    end
+
     def creation_policy(contract, template_version, planned_intake_status)
       raise ArgumentError unless contract.input['status'] == 1 && !planned_intake_status &&
                                  contract.input['_groups_id_assign'].to_s == ENV.fetch('BRANEF_GLPI_N3_GROUP_ID')
