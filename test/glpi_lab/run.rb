@@ -17,7 +17,7 @@ module GlpiLabEvidence
   CHECKS = []
   OBSERVATIONS = {}
   REQUIRED = begin
-    operations = %w[ticket.create ticket.update ticket.assign ticket.transfer ticket.priority ticket.sla ticket.plan ticket.pause ticket.resume
+    operations = %w[ticket.create ticket.update ticket.assign ticket.transfer ticket.priority ticket.sla ticket.plan ticket.branef_new ticket.pause ticket.resume
                     ticket.close ticket.reopen ticket.solve ticket.delete ticket.restore validation.request validation.decide]
     %w[followup task].each { |family| %w[create update delete].each { |verb| operations << "#{family}.#{verb}" } }
     %w[actor group supplier asset problem_link change_link knowledge_link document_link].each do |family|
@@ -257,6 +257,10 @@ class GlpiLaboratoryTest < GlpiIntegrationTest
       (GlpiLabEvidence::REQUIRED - ['document.upload']).each do |operation|
         begin
           descriptor = JrcServiceDesk::Glpi::OperationCatalogue.fetch(operation)
+          if operation == 'ticket.branef_new'
+            verify_new_escalation(client, operation)
+            next
+          end
           attributes = operation_attributes(operation)
           parent = descriptor[:parent] && fixture_object(descriptor[:parent])
           attributes['parent_id'] = parent if parent
@@ -351,6 +355,32 @@ class GlpiLaboratoryTest < GlpiIntegrationTest
   end
 
   private
+
+  def verify_new_escalation(client, operation)
+    previous = ENV['BRANEF_GLPI_N3_GROUP_ID']
+    group = @fixtures.fetch('catalogues').fetch('group')
+    ENV['BRANEF_GLPI_N3_GROUP_ID'] = group.to_s
+    id = raw_create('Ticket', 'name' => '[JRC-1-123] Synthetic escalation', 'entities_id' => 0, 'status' => 2,
+      'content' => 'Synthetic assignment', 'type' => 1, 'urgency' => 3, 'impact' => 3,
+      '_users_id_requester' => @fixtures.fetch('technical_user_id'), '_groups_id_assign' => group)
+    ticket = client.get("Ticket/#{id}")
+    assert_equal 2, ticket.fetch('status').to_i
+    params = { access: access, operation: operation, target_id: id, entity_id: 0, attributes: {},
+               idempotency_key: 'branef-resolution/JRC-1-123/plan/new', expected_version: ticket.fetch('date_mod') }
+    assert_raises(Pundit::NotAuthorizedError) { @executor.call(**params) }
+    executor = JrcServiceDesk::Glpi::AutomationCommand::NewEscalation.new
+    receipt = executor.call(**params)
+    GlpiLabEvidence::RESULTS[operation] = receipt.slice(:state, :error_code, :technical_user_id, :itemtype)
+    assert_equal 'succeeded', receipt.fetch(:state), receipt[:error_code].to_s
+    assert_equal @fixtures.fetch('technical_user_id'), receipt.fetch(:technical_user_id)
+    assert_equal @member.id.to_s, receipt.fetch(:initiator_account_user_id)
+    assert receipt.fetch(:result).fetch('verified')
+    assert_equal 1, client.get("Ticket/#{id}").fetch('status').to_i
+    assert client.collection("Ticket/#{id}/Group_Ticket/").any? { |row| row['type'].to_i == 2 && row['groups_id'].to_i == group }
+    assert_equal receipt[:remote_id], executor.call(**params)[:remote_id]
+  ensure
+    ENV['BRANEF_GLPI_N3_GROUP_ID'] = previous
+  end
 
   def raw_create(type, attributes)
     response = @fixture_client.create_item(type, attributes)
