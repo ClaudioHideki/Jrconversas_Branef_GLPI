@@ -1,6 +1,17 @@
 # frozen_string_literal: true
 
 class JrcServiceDesk::Glpi::AutomationCommand
+  class NewEscalation < JrcServiceDesk::Glpi::Execute
+    private
+
+    def creation_policy(contract, template_version, planned_intake_status)
+      raise ArgumentError unless contract.input['status'] == 1 && !planned_intake_status &&
+                                 contract.input['_groups_id_assign'].to_s == ENV.fetch('BRANEF_GLPI_N3_GROUP_ID')
+
+      super.merge('branef_new' => true)
+    end
+  end
+
   def initialize(authorizer: nil)
     @authorizer = authorizer
   end
@@ -8,13 +19,14 @@ class JrcServiceDesk::Glpi::AutomationCommand
   def create(user_context:, destination:, attributes:, idempotency_key:, template_version: nil, planned_intake_status: false, branef_new: false)
     binding = JrcServiceDesk::Glpi::Destination.new(destination)
     access = binding.access!(user_context)
-    executor = JrcServiceDesk::Glpi::Execute.new(access_authorizer: lambda do |fresh|
+    executor_class = branef_new ? NewEscalation : JrcServiceDesk::Glpi::Execute
+    executor = executor_class.new(access_authorizer: lambda do |fresh|
       binding.access!(fresh.context.to_h)
       @authorizer&.call
     end)
     executor.call(access: access, operation: 'ticket.create', target_id: nil,
       entity_id: binding.values.fetch('entity_id'), attributes: attributes, idempotency_key: idempotency_key,
-      branef_new: branef_new, template_version: template_version, planned_intake_status: planned_intake_status)
+      template_version: template_version, planned_intake_status: planned_intake_status)
   end
 
   def call(user_context:, reference:, operation:, attributes:, idempotency_key:, expected_version: nil, reason: nil, target_id: nil, branef_plan: false)
