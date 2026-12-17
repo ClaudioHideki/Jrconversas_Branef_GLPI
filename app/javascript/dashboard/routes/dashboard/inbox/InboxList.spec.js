@@ -82,6 +82,55 @@ const mountInbox = () =>
   });
 
 describe('omnichannel inbox', () => {
+  it('keeps 31 shared Branef rows during refresh and respects a revoked inbox', async () => {
+    const scope = { enabled: true, inbox_ids: [11], bot_inbox_ids: [11] };
+    store.state.sharedScopeResult = scope;
+    ConversationAPI.sharedContext.mockResolvedValue({
+      data: {
+        meta: {
+          branef_workspace: true,
+          branef_handling_filter: true,
+          shared_scope: scope,
+        },
+      },
+    });
+    const rows = Array.from({ length: 31 }, (_, index) => ({
+      id: index + 1,
+      inbox_id: 11,
+      status: 'resolved',
+      meta: { assignee: { id: 99 }, assignee_type: 'User' },
+    }));
+    store.state.workspaceTotal = 31;
+    store.state.workspacePages = [rows.slice(0, 25), rows.slice(25)];
+    const wrapper = mountInbox();
+    await flushPromises();
+    expect(store.state.filters).toMatchObject({
+      assigneeType: 'mine_or_shared',
+      status: 'all',
+    });
+    await wrapper
+      .findAll('button')
+      .find(btn => btn.text() === 'JRC_CONTACT_CENTER.INBOX.LOAD_MORE')
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toContain('31/31');
+    let done;
+    ConversationAPI.sharedContext.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          done = resolve;
+        })
+    );
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toContain('31/31');
+    done({
+      data: { meta: { shared_scope: { enabled: true, inbox_ids: [] } } },
+    });
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="conversation"]')).toHaveLength(0);
+  });
+
   it('restores only the authorized Branef history after the live connection resets access', async () => {
     const account = store.state.currentUser.accounts[0];
     account.role = 'administrator';
@@ -774,6 +823,7 @@ describe('omnichannel inbox', () => {
                   );
             return {
               meta: {
+                shared_scope: state.sharedScopeResult,
                 workspace_total: state.workspaceTotal,
                 workspace_has_more: Boolean(state.workspacePages[page]?.length),
               },

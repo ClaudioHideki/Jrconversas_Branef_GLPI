@@ -10,6 +10,9 @@ if Current.user.is_a?(User) && Current.account_user
       reference = item.fetch(:reference)
       reference['remote_id'] if reference['itemtype'] == 'Ticket'
     end
+    visible |= JrcServiceDesk::Glpi::SharedTicketNumbers.for_conversation(
+      @conversation, account: Current.account, user: Current.user, account_user: Current.account_user
+    )
     attendance = @conversation.branef_attendances.order(id: :desc).first
     json.branef_resolution do
       json.enabled true

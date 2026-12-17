@@ -28,6 +28,18 @@ class JrcServiceDesk::BranefResolution::Transcript
   end
 
   def human(first_id:, last_id:)
+    render(human_rows(first_id, last_id), robot: false)
+  end
+
+  def public_dialogue
+    raise ArgumentError unless @attendance.last_message_id && @attendance.closed_at
+
+    human_rows(@attendance.first_message_id, @attendance.last_message_id)
+      .where(message_type: [:incoming, :outgoing]).where.not(content: [nil, ''])
+      .reorder(id: :desc).limit(100).to_a.reverse
+  end
+
+  def human_rows(first_id, last_id)
     rows = messages(first_id, last_id)
     boundary = @attendance.resolution.dig('human_handoff', 'after_message_id')
     if boundary
@@ -35,9 +47,9 @@ class JrcServiceDesk::BranefResolution::Transcript
     elsif (transferred_at = legacy_handoff_at)
       rows = rows.where('created_at >= ?', transferred_at)
     end
-    rows = rows.where("message_type = :incoming OR sender_type = 'User'", incoming: Message.message_types.fetch('incoming'))
-    render(rows, robot: false)
+    rows.where("message_type = :incoming OR sender_type = 'User'", incoming: Message.message_types.fetch('incoming'))
   end
+  private :human_rows
 
   def bot(first_id:, last_id:)
     render(messages(first_id, last_id), robot: true)

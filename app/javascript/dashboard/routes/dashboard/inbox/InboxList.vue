@@ -140,7 +140,11 @@ const assigneeFilterOptions = computed(() =>
 const resolveAssigneeFilter = value =>
   resolveAssigneeFilterValue(
     value ||
-      (branefWorkspace.value && canFilterHandling.value ? 'all' : undefined),
+      (branefWorkspace.value &&
+      canFilterHandling.value &&
+      canManageAssignments.value
+        ? 'all'
+        : undefined),
     canManageAssignments.value,
     sharedScope.value.enabled
   );
@@ -257,6 +261,7 @@ const conversations = computed(() => {
       conversation =>
         (branefWorkspace.value &&
           canFilterHandling.value &&
+          store.getters.getCurrentRole === 'administrator' &&
           store.getters.getCurrentCustomRoleId === null) ||
         inboxes.value.some(
           inbox => Number(inbox.id) === Number(conversation.inbox_id)
@@ -330,7 +335,14 @@ const refreshSharedScope = async () => {
   sharingGeneration += 1;
   const request = sharingGeneration;
   const generation = accountGeneration;
-  sharedScope.value = { ...sharedScope.value, inbox_ids: [] };
+  // Keep only explicitly configured support inboxes while refreshing. Dynamic
+  // absence-based sharing must still wait for fresh proof before rendering.
+  const configured = branefWorkspace.value
+    ? sharedScope.value.inbox_ids.filter(id =>
+        sharedScope.value.bot_inbox_ids?.includes(id)
+      )
+    : [];
+  sharedScope.value = { ...sharedScope.value, inbox_ids: configured };
   if (document.visibilityState === 'hidden') return;
   if (sharingRequest || listRequests) {
     sharingDirty = true;

@@ -38,6 +38,12 @@ describe ConversationFinder do
         expect(described_class.new(admin, filters).perform[:conversations].map(&:id)).to eq([newer.id])
         expect(described_class.new(admin, filters.merge(page: 2)).perform[:conversations].map(&:id)).to eq([older.id])
         expect(described_class.new(user_1, filters).perform[:conversations]).to be_empty
+        shared = filters.merge(branef_workspace: 'true', workspace_inbox_ids: [inbox.id], assignee_type: 'mine_or_shared')
+        with_modified_env BRANEF_JRC_SUPPORT_TEAM_IDS: '1' do
+          expect(described_class.new(user_1, shared).perform[:conversations].map(&:id)).to eq([newer.id])
+          expect(described_class.new(user_1, shared.merge(handling: 'human')).perform[:conversations].length).to eq(1)
+          expect(described_class.new(user_1, shared.merge(handling: 'waiting')).perform[:conversations].length).to eq(1)
+        end
         expect(described_class.new(admin, filters.merge(handling: 'human')).perform[:count][:all_count]).to eq(3)
       end
     end

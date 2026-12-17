@@ -328,6 +328,18 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
     raise
   end
 
+  def branef_dashboard
+    permit!(:report?)
+    render json: envelope.merge(::JrcServiceDesk::Glpi::BranefDashboard.new(access).call)
+  end
+
+  def branef_review
+    permit!(:report?)
+    dashboard = ::JrcServiceDesk::Glpi::BranefDashboard.new(access)
+    result = dashboard.review(::JrcServiceDesk::Input.id(params[:remote_id]), params.require(:protocol))
+    render json: envelope.merge(review: result)
+  end
+
   def report
     permit!(:report?)
     return overview if access.connection&.primary_source?
@@ -442,7 +454,7 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
   end
 
   def verify_connection_binding!
-    modern = %w[operate capabilities ticket_form trash show_trashed_ticket resources resource relations search_fields upload_document download_document overview
+    modern = %w[branef_dashboard branef_review operate capabilities ticket_form trash show_trashed_ticket resources resource relations search_fields upload_document download_document overview
                 sentiment_candidates analyze_sentiment prepare_sentiment_batch latest_sentiment_batch cancel_sentiment_batch
                 sentiment_batch_rows sentiment_batch_detail
                 prepare_export export_status cancel_export download_export start_sync sync_status latest_sync cancel_sync]

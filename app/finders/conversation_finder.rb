@@ -89,7 +89,12 @@ class ConversationFinder
   end
 
   def branef_handling_filter_enabled?
-    @is_admin && branef_account?
+    return false unless branef_account?
+    return true if @is_admin
+
+    # The filter narrows the permitted relation. It never grants an additional inbox.
+    (@assignee_type == 'mine_or_shared' || branef_workspace?) &&
+      current_account.account_users.exists?(user_id: current_user.id)
   end
 
   private

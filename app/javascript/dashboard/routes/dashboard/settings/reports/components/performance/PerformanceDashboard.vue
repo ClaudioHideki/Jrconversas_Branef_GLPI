@@ -373,6 +373,7 @@ watch(
 
 <template>
   <div class="flex flex-col gap-5 pb-10 pt-6">
+    <slot name="operations" />
     <header
       class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between"
     >

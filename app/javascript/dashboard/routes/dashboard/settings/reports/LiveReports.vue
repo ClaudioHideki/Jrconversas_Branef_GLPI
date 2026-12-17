@@ -1,5 +1,11 @@
 <script setup>
+import { useStore } from 'vuex';
+import { useAccount } from 'dashboard/composables/useAccount';
+import BranefDashboard from './BranefDashboard.vue';
 import PerformanceDashboard from './components/performance/PerformanceDashboard.vue';
+
+const store = useStore();
+const { currentAccount, accountId } = useAccount();
 
 const TEXT = Object.freeze({
   specialized: 'Relatórios especializados',
@@ -83,6 +89,16 @@ const reportModules = [
 
 <template>
   <PerformanceDashboard scope="account">
+    <template #operations>
+      <BranefDashboard
+        v-if="
+          currentAccount?.branef_workspace &&
+          store.getters.getCurrentRole === 'administrator'
+        "
+        :key="accountId"
+        :account-id="accountId"
+      />
+    </template>
     <section
       class="rounded-2xl border border-n-weak bg-n-solid-1 p-5 shadow-sm"
     >

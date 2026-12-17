@@ -27,7 +27,7 @@ class CsatSurveys::ChatReply
   end
 
   def self.prompt(message)
-    "#{message.content}\n1 - Péssimo\n2 - Ruim\n3 - Regular\n4 - Bom\n5 - Excelente\nResponda apenas com um número de 1 a 5."
+    "#{message.content}\n1 - Ruim\n2 - Insatisfatório\n3 - Regular\n4 - Bom\n5 - Excelente\nResponda apenas com um número de 1 a 5."
   end
 
   def self.assigned_agent(message)

@@ -165,6 +165,8 @@ Rails.application.routes.draw do
               get 'commands/lookup', to: 'glpi#lookup_command'
               get 'commands/:command_id', to: 'glpi#command'
               post 'commands/:command_id/reconcile', to: 'glpi#reconcile_command'
+              get 'branef_dashboard', to: 'glpi#branef_dashboard'
+              post 'branef_dashboard/:remote_id/review', to: 'glpi#branef_review'
               get 'reports', to: 'glpi#report'
               get 'reports/export', to: 'glpi#export'
             end

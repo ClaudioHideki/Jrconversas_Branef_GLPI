@@ -9,16 +9,35 @@ class JrcAi::ConversationSentiment
     messages = public_messages(conversation)
     raise ArgumentError, 'Não há mensagens públicas de texto para analisar.' if messages.empty?
 
+    result = infer(access, conversation, message_rows(messages))
+    result_summary(result, access, conversation, messages)
+  end
+
+  def self.review_dialogue(access, conversation, messages)
+    rows = message_rows(messages).select { |row| %w[customer operator].include?(row[:role]) }
+    raise ArgumentError unless rows.pluck(:role).uniq.sort == %w[customer operator]
+
+    rows.each { |row| row[:content] = JrcServiceDesk::Glpi::SentimentEvidence.mask(row[:content]) }
+    report = infer(access, conversation, rows).fetch('report')
+    ids = rows.pluck(:id)
+    validate_evidence!(report, messages.select { |message| ids.include?(message.id) })
+    { sentiment: report['customer_sentiment'], count: rows.length,
+      evidence: report.fetch('evidence').first(3).map do |entry|
+        { id: entry['message_id'], observation: JrcServiceDesk::Glpi::SentimentEvidence.mask(entry.fetch('observation')) }
+      end }
+  end
+
+  def self.infer(access, conversation, rows)
     account = access.account
     payload = { account_id: account.id, request_id: SecureRandom.uuid, conversation_id: conversation.display_id,
-                channel: conversation.inbox.channel_type, messages: message_rows(messages) }
-    result = JrcNico::OperationalInference.metered(account: account, user: access.user, kind: 'sentiment',
+                channel: conversation.inbox.channel_type, messages: rows }
+    JrcNico::OperationalInference.metered(account: account, user: access.user, kind: 'sentiment',
                                                    reservation_tokens: payload.to_json.bytesize + 16_000,
                                                    request_id: payload[:request_id]) do |provider, ledger|
       JrcNico::RuntimeClient.new(provider: provider, ledger: ledger).sentiment(payload)
     end
-    result_summary(result, access, conversation, messages)
   end
+  private_class_method :infer
 
   def self.public_messages(conversation)
     conversation.messages.where(private: false, message_type: [:incoming, :outgoing])

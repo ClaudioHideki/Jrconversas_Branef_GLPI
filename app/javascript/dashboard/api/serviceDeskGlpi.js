@@ -17,6 +17,13 @@ export function createServiceDeskGlpiClient(scope = () => null) {
     };
   };
   return {
+    reviewAttendance(accountId, id, protocol, signal) {
+      return axios.post(
+        `${base(accountId)}/branef_dashboard/${canonicalId(id)}/review`,
+        { protocol },
+        { headers: headers(), signal, timeout: 120000 }
+      );
+    },
     startSentimentBatch(accountId, values, signal) {
       return axios.post(`${base(accountId)}/sentiment/batches`, values, {
         signal,

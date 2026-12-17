@@ -20,6 +20,8 @@ class BranefTranscriptIntegrationTest < BranefTicketActionsIntegrationTest
       refute_includes content, 'Synthetic robot menu'
       refute_includes content, 'Synthetic private note'
       assert attendance.resolution.key?('human_handoff')
+      dialogue = JrcServiceDesk::BranefResolution::Transcript.new(attendance).public_dialogue
+      assert_equal ['Synthetic customer explanation after transfer', 'Synthetic human answer'], dialogue.map(&:content)
     end
   end
 

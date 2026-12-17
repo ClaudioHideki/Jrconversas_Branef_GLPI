@@ -379,7 +379,10 @@ const cycleHistory = computed(() => {
   if (!nativeToolsReady.value) return [];
   const current = selectedChat.value.branef_resolution;
   if (!current?.enabled) return [];
-  return current.history || (current.protocol ? [current] : []);
+  return (
+    current.history ||
+    (current.protocol ? [{ ...current, ticket: current.remote_id }] : [])
+  );
 });
 const selectWorkspaceTab = key => {
   if (key === 'MORE') {
@@ -1646,6 +1649,7 @@ onBeforeUnmount(() => {
           <div class="mt-4 rounded-lg border border-n-weak bg-n-solid-1 p-4">
             <h2 class="mb-3 text-base font-semibold">
               {{ t('JRC_CONTACT_CENTER.INBOX.PROTOCOLS') }}
+              {{ cycleHistory.length }}
             </h2>
             <p v-if="!cycleHistory.length">
               {{ t('JRC_CONTACT_CENTER.INBOX.NO_PROTOCOL') }}
@@ -1653,7 +1657,12 @@ onBeforeUnmount(() => {
             <div
               v-for="entry in cycleHistory"
               :key="entry.protocol"
-              class="flex flex-wrap items-center gap-3 border-t border-n-weak py-3"
+              class="mb-1 flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2"
+              :class="
+                entry.closed
+                  ? 'border-n-weak bg-n-solid-1'
+                  : 'border-n-teal-6 bg-n-teal-2'
+              "
             >
               <strong>{{ entry.protocol }}</strong>
               <span

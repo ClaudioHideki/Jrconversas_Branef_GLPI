@@ -19,6 +19,7 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
       content_attributes: JrcServiceDesk::BranefAttendance.survey_attributes(@conversation)
                             .merge(CsatSurveys::ChatReply.invitation_attributes(@conversation)))
     assert_includes invitation.webhook_content, '5 - Excelente'
+    assert_includes invitation.webhook_content, '1 - Ruim'
     refute_includes invitation.webhook_content, '/survey/responses/'
     reply = incoming('5')
     assert CsatSurveys::ChatReply.captured?(reply)
@@ -28,8 +29,28 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
     assert_equal 5, response.rating
     assert_equal @user.id, response.assigned_agent_id
     assert_equal attendance.protocol, response.message.content_attributes['branef_protocol']
+    dashboard = JrcServiceDesk::Glpi::BranefDashboard.allocate
+    dashboard.instance_variable_set(:@account, @account)
+    assert_equal({ attendance.id => 5 }, dashboard.send(:responses, [attendance]))
+    another_cycle = attendance.dup
+    another_cycle.id = attendance.id + 1
+    assert_empty dashboard.send(:responses, [another_cycle])
     CsatSurveys::ChatReply.new(reply).capture!
     assert_equal 1, CsatSurveyResponse.where(message: invitation).count
+  end
+
+  def test_panel_uses_glpi_solution_time_and_not_last_modification
+    dashboard = JrcServiceDesk::Glpi::BranefDashboard.allocate
+    dashboard.instance_variable_set(:@zone, Time.find_zone!('America/Sao_Paulo'))
+    dashboard.instance_variable_set(:@names, {})
+    row = { 'status' => 6, 'date' => '2026-12-10 10:00:00', 'solvedate' => '2026-12-11 10:00:00',
+            'time_to_resolve' => '2026-12-11 10:00:00', 'date_mod' => '2026-12-14 10:00:00' }
+    ticket = Struct.new(:remote_id, :entity_id, :payload).new(10, 1, row)
+    summary = dashboard.send(:project, ticket)
+    assert_equal 1, summary[:days]
+    assert_equal true, summary[:on_time]
+    row.delete('solvedate')
+    assert_nil dashboard.send(:project, ticket)[:on_time]
   end
 
   def test_a_new_support_request_is_not_consumed_as_a_survey_answer
