@@ -33,7 +33,7 @@ describe('Branef operational choices', () => {
   });
   it('keeps enabled navigation for agents and does not change administrator controls', () => {
     const sections = [
-      { items: [{ name: 'Inbox' }, { name: 'CRM', disabled: true }] },
+      { items: [{ name: 'Inbox' }, { name: 'Reports', disabled: true }] },
     ];
     const account = { branef_workspace: true };
     expect(visibleSidebarSections(sections, account, true)[0].items).toEqual([

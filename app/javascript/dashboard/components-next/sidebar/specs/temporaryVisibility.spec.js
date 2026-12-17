@@ -1,4 +1,108 @@
-import { visibleSidebarSections } from '../temporaryVisibility';
+import {
+  visibleSidebarSections,
+  cockpitEntryVisible,
+  isBranefAgent,
+} from '../temporaryVisibility';
+
+describe('Branef workspace menu', () => {
+  const account = { branef_workspace: true };
+  const allowed = [
+    'JRC Cockpit',
+    'Inbox',
+    'JRC Service Desk',
+    'JRC Broker Connections',
+    'Video Conference',
+  ];
+  const entries = names => names.map(name => ({ name }));
+  const admin = [
+    'Reports',
+    'Settings',
+    'JRC AI Agents',
+    'JRC Service Desk Structure',
+    'Future module',
+  ];
+  const sections = [
+    { items: entries(allowed) },
+    {
+      items: entries([
+        'CRM',
+        'Backoffice',
+        'JRC Campaigns',
+        'Campaigns',
+        'JRC University',
+      ]),
+    },
+    { items: entries(admin) },
+  ];
+
+  it('keeps only the five operational items for non-administrators', () => {
+    expect(visibleSidebarSections(sections, account, true)).toEqual([
+      sections[0],
+    ]);
+    expect(isBranefAgent(account, 'agent')).toBe(true);
+    expect(isBranefAgent(account, undefined)).toBe(true);
+    expect(isBranefAgent(account, 'administrator')).toBe(false);
+    expect(isBranefAgent({}, 'agent')).toBe(false);
+  });
+  it('retains management tools and removes empty groups for administrators', () => {
+    expect(visibleSidebarSections(sections, account, false)).toEqual([
+      sections[0],
+      sections[2],
+    ]);
+  });
+  it('respects disabled items and per-account exclusions', () => {
+    const restricted = {
+      ...account,
+      custom_attributes: { jrc_navigation: { hidden_entries: ['Inbox'] } },
+    };
+    expect(
+      visibleSidebarSections(
+        [
+          {
+            items: [
+              { name: 'Inbox' },
+              { name: 'JRC Service Desk', disabled: true },
+            ],
+          },
+        ],
+        restricted,
+        true
+      )
+    ).toEqual([]);
+  });
+  it('keeps the cockpit shortcuts aligned even when the module has no route', () => {
+    [false, true].forEach(agent => {
+      [
+        { key: 'crm' },
+        { key: 'campaigns' },
+        { route: 'crm_backoffice' },
+        { route_name: 'crm_deals' },
+      ].forEach(item => {
+        expect(cockpitEntryVisible(item, account, agent)).toBe(false);
+        expect(cockpitEntryVisible(item, {}, agent)).toBe(true);
+      });
+      [
+        { route: 'home' },
+        { key: 'service_desk', route: 'jrc_service_desk_glpi' },
+        { key: 'video_conference', route: 'video_conference_index' },
+        { key: 'broker', route: 'jrc_broker_connections' },
+      ].forEach(item => {
+        expect(cockpitEntryVisible(item, account, agent)).toBe(true);
+      });
+      [
+        { key: 'reports' },
+        { key: 'nico' },
+        { route: 'settings_inbox_list' },
+        { route: 'unknown' },
+      ].forEach(item => {
+        expect(cockpitEntryVisible(item, account, agent)).toBe(!agent);
+      });
+    });
+    expect(
+      cockpitEntryVisible({ key: 'broker', available: false }, account, true)
+    ).toBe(false);
+  });
+});
 
 describe('temporary sidebar presentation', () => {
   it('hides configured entries only for the selected account without mutating the menu', () => {

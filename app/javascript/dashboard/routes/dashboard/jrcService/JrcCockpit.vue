@@ -8,7 +8,10 @@ import jrcAiAPI from 'dashboard/api/jrcAi';
 import CockpitHero from './CockpitHero.vue';
 import TicketMetricsCard from './TicketMetricsCard.vue';
 import { useAccount } from 'dashboard/composables/useAccount';
-import { navigationEntryVisible } from 'dashboard/components-next/sidebar/temporaryVisibility';
+import {
+  cockpitEntryVisible,
+  isBranefAgent,
+} from 'dashboard/components-next/sidebar/temporaryVisibility';
 import { useJrcModuleAvailability } from 'dashboard/composables/useJrcModuleAvailability';
 import { useJrcCopilot } from 'dashboard/components-next/jrcCopilot/useJrcCopilot';
 
@@ -17,6 +20,11 @@ const route = useRoute();
 const router = useRouter();
 const store = useStore();
 const { currentAccount } = useAccount();
+const limitedMenu = computed(() =>
+  isBranefAgent(currentAccount.value, store.getters.getCurrentRole)
+);
+const showEntry = item =>
+  cockpitEntryVisible(item, currentAccount.value, limitedMenu.value);
 const currentUser = useMapGetter('getCurrentUser');
 const inboxes = useMapGetter('inboxes/getInboxes');
 const getInboxUnreadCount = useMapGetter(
@@ -51,9 +59,14 @@ const data = ref({
 let refreshTimer;
 
 const isSupervisor = computed(() => data.value.profile === 'supervisor');
+const visibleAttention = computed(() =>
+  (data.value.attention || []).filter(showEntry)
+);
 const canConfigureAi = computed(() => isSupervisor.value);
 const aiConfigured = computed(
-  () => Number(data.value.usage?.providers_configured || 0) > 0
+  () =>
+    !limitedMenu.value &&
+    Number(data.value.usage?.providers_configured || 0) > 0
 );
 const displayName = computed(
   () => currentUser.value?.name || currentUser.value?.email || 'Usuário'
@@ -156,7 +169,7 @@ const summaryCards = computed(() => {
       tone: summary.sla_risk_count > 0 ? 'amber' : 'teal',
       route: 'operational_live_reports',
     },
-  ];
+  ].filter(showEntry);
 });
 
 const operationalCards = computed(() => {
@@ -187,6 +200,7 @@ const operationalCards = computed(() => {
       tone: 'emerald',
     },
     {
+      key: isSupervisor.value ? 'unassigned' : 'leads',
       label: isSupervisor.value ? 'Sem responsável' : 'Leads ativos',
       value: formatNumber(
         isSupervisor.value
@@ -198,7 +212,9 @@ const operationalCards = computed(() => {
         : 'i-lucide-user-round-plus',
       tone: 'cyan',
     },
-  ];
+  ].filter(
+    card => !currentAccount.value?.branef_workspace || card.key !== 'leads'
+  );
 });
 
 const quickLinks = computed(() => {
@@ -263,13 +279,7 @@ const quickLinks = computed(() => {
   ];
 });
 
-const visibleQuickLinks = computed(() =>
-  quickLinks.value.filter(
-    item =>
-      item.route !== 'whatsapp_calling_index' ||
-      navigationEntryVisible('WhatsApp Calling', currentAccount.value)
-  )
-);
+const visibleQuickLinks = computed(() => quickLinks.value.filter(showEntry));
 
 const personalizationItems = computed(() => {
   const items = [
@@ -383,7 +393,14 @@ const loadCockpit = async () => {
 
 const openRoute = name => {
   if (!name) return;
-  router.push({ name, params: { accountId: route.params.accountId } });
+  const destination =
+    currentAccount.value?.branef_workspace && name === 'home'
+      ? 'inbox_view'
+      : name;
+  router.push({
+    name: destination,
+    params: { accountId: route.params.accountId },
+  });
 };
 const openAttention = item => openRoute(item.route_name || 'jrc_cockpit');
 const analyzeAttention = item => {
@@ -450,7 +467,7 @@ onBeforeUnmount(() => {
         :name="firstName"
         :description="`${profileTitle} · ${profileDescription}`"
         :summary="data.summary"
-        :attention="data.attention"
+        :attention="visibleAttention"
         :ready="!!data.generated_at && !error"
         :loading="loading"
       >
@@ -568,8 +585,9 @@ onBeforeUnmount(() => {
               <strong
                 class="text-xl"
                 :class="toneClasses(card.tone).split(' ')[2]"
-                >{{ card.value }}</strong
               >
+                {{ card.value }}
+              </strong>
             </div>
           </div>
         </article>
@@ -661,7 +679,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="mt-4 grid gap-3 md:grid-cols-2">
             <article
-              v-for="item in data.attention"
+              v-for="item in visibleAttention"
               :key="item.key"
               class="flex items-start gap-3 rounded-2xl border p-4"
               :class="
@@ -772,7 +790,8 @@ onBeforeUnmount(() => {
 
       <section
         v-if="visibleSections.channels"
-        class="grid gap-4 xl:grid-cols-3"
+        class="grid gap-4"
+        :class="limitedMenu ? 'xl:grid-cols-2' : 'xl:grid-cols-3'"
       >
         <article
           class="rounded-2xl border border-n-weak bg-n-solid-2 p-5 shadow-sm"
@@ -869,6 +888,7 @@ onBeforeUnmount(() => {
         </article>
 
         <article
+          v-if="!limitedMenu"
           class="rounded-2xl border border-n-weak bg-n-solid-2 p-5 shadow-sm"
         >
           <div class="flex items-center justify-between">
@@ -926,7 +946,10 @@ onBeforeUnmount(() => {
                   <h3 class="text-sm font-bold text-n-slate-12">
                     IA não configurada
                   </h3>
-                  <p class="mt-1 text-xs leading-5 text-n-slate-11">
+                  <p
+                    v-if="!currentAccount?.branef_workspace"
+                    class="mt-1 text-xs leading-5 text-n-slate-11"
+                  >
                     O Cockpit, Conversas, CRM, Agenda, Ligações e WhatsApp
                     Calling continuam funcionando normalmente sem IA.
                   </p>

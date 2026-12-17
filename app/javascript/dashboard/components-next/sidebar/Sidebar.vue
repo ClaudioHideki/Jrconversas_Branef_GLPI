@@ -2,7 +2,10 @@
 import { useOperations } from 'dashboard/routes/dashboard/jrcOperations/useOperations';
 import { h, ref, computed, onMounted, watch } from 'vue';
 import { provideSidebarContext, useSidebarResize } from './provider';
-import { visibleSidebarSections as filterSidebarSections } from './temporaryVisibility';
+import {
+  isBranefAgent,
+  visibleSidebarSections as filterSidebarSections,
+} from './temporaryVisibility';
 import { universityLink } from './university';
 import { withNewBadge } from './newModules';
 import SidebarUniversity from './SidebarUniversity.vue';
@@ -115,7 +118,11 @@ const fetchSipConfigurationStatus = async () => {
   }
 };
 const visibleSidebarSections = sections =>
-  filterSidebarSections(sections, navigationAccount.value, isAgent.value);
+  filterSidebarSections(
+    sections,
+    navigationAccount.value,
+    isBranefAgent(navigationAccount.value, store.getters.getCurrentRole)
+  );
 const fetchVideoConferenceStatus = async () => {
   try {
     const { data } = await VideoConferenceSettingsAPI.getMine();
