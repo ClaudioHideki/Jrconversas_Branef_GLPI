@@ -169,7 +169,7 @@ module JrcServiceDesk::BranefResolution
 
     def route_in_scope?(route, link, entity_ids)
       entity = route['entity_id'].to_i
-      route['system'] != 'pgls' && route['category_id'].to_i.positive? && entity_ids.include?(entity) &&
+      %w[pgls pgsl].exclude?(route['system'].to_s.strip.downcase) && route['category_id'].to_i.positive? && entity_ids.include?(entity) &&
         (!link || link.entity_id == entity)
     end
 

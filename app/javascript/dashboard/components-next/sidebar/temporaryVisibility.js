@@ -8,12 +8,14 @@ export const navigationEntryVisible = (name, account) =>
     name
   );
 
-export const visibleSidebarSections = (sections, account) =>
+export const visibleSidebarSections = (sections, account, agent = false) =>
   sections
     .map(section => ({
       ...section,
-      items: section.items.filter(item =>
-        navigationEntryVisible(item.name, account)
+      items: section.items.filter(
+        item =>
+          navigationEntryVisible(item.name, account) &&
+          !(agent && account?.branef_workspace && item.disabled)
       ),
     }))
     .filter(section => section.items.length > 0);

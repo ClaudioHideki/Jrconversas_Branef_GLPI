@@ -169,12 +169,21 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
     assert_nil pending.reload.completed_at
   end
 
+  def test_retired_choices_do_not_exclude_active_systems
+    catalogue = JrcServiceDesk::BranefCatalogue
+    assert catalogue.retired?('completename' => 'SUPORTE > pgls > SALVADOR')
+    assert catalogue.retired?('name' => 'PGSL')
+    refute catalogue.retired?('name' => 'SIVISA+')
+    refute catalogue.retired?('name' => 'PGCP')
+  end
+
   def test_route_preview_reads_entity_scope_once_for_the_whole_matrix
     access = JrcServiceDesk::Glpi::Access.new(account: @account, user: @user, account_user: @member)
     route = @delivery_configuration.mappings.fetch('routes').first
     routes = Array.new(555, route)
     routes[1] = route.merge('entity_id' => 999_999)
     routes[2] = route.merge('system' => 'pgls')
+    routes[3] = route.merge('system' => 'PGSL')
     scope = Minitest::Mock.new
     scope.expect(:call, [route.fetch('entity_id').to_i])
     mapping_reads = 0
@@ -186,7 +195,7 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
         access.stub(:mappings, measured_mappings) do
           @delivery_configuration.stub(:mappings, { 'routes' => routes }) do
             choices = request.send(:choices, @delivery_configuration, nil)
-            assert_equal [0, *(3...555)], choices.pluck(:index)
+            assert_equal [0, *(4...555)], choices.pluck(:index)
           end
         end
       end

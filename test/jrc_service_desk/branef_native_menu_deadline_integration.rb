@@ -59,6 +59,10 @@ class BranefNativeMenuDeadlineIntegrationTest < GlpiIntegrationTest
     assert_includes remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('name'), @attendance.protocol
     assert_equal %w[ticket.create ticket.solve], JrcServiceDesk::GlpiCommand.where(account: @account).order(:id).pluck(:operation).sort
     assert @conversation.reload.resolved?
+    assert JrcServiceDesk::Intake::Notification.owns_conversation?(@conversation)
+    next_message = travel(1.minute) { native_input('Synthetic new request after automatic closure') }
+    assert_equal next_message.id, @conversation.branef_attendances.open.sole.first_message_id
+    refute JrcServiceDesk::Intake::Notification.owns_conversation?(@conversation)
   end
 
   def test_ownership_change_after_native_admission_prevents_glpi_writes

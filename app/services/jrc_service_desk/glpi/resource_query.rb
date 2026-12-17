@@ -56,10 +56,15 @@ class JrcServiceDesk::Glpi::ResourceQuery
     found = 0
     items = []
     errors = []
+    if kind == 'categories' && JrcServiceDesk::BranefCatalogue.enabled?(access)
+      entities = client.get('getMyEntities/', 'is_recursive' => 'true').fetch('myentities')
+      retired = JrcServiceDesk::BranefCatalogue.retired_entities(entities)
+    end
     client.collection("#{type}/", { 'sort' => 'id', 'order' => 'ASC' }).each do |row|
       begin
         metadata_scope ? metadata_scope.authorize!(type, row) : authorize_record!(access, client, type, row)
         next if private?(access, row)
+        next if retired && (retired.include?(row['entities_id'].to_s) || JrcServiceDesk::BranefCatalogue.retired?(row))
 
         normalized = normalize(row)
         next if search.present? && !matches_search?(type, normalized, search)

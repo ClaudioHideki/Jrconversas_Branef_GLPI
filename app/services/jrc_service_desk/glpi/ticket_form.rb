@@ -48,6 +48,9 @@ class JrcServiceDesk::Glpi::TicketForm
     raise JrcServiceDesk::Glpi::Error.new('operation_not_permitted', 403) if (profile.fetch('ticket', 0).to_i & 4).zero?
     entities = client.get('getMyEntities/', 'is_recursive' => 'true').fetch('myentities')
     invalid! unless entities.is_a?(Array)
+    if JrcServiceDesk::BranefCatalogue.enabled?(@access)
+      entities = entities.reject { |row| JrcServiceDesk::BranefCatalogue.retired?(row) }
+    end
     permitted = entities.any? { |row| JrcServiceDesk::Glpi::Identifiers.remote(row.fetch('id')) == @entity }
     raise JrcServiceDesk::Glpi::Error.new('operation_not_permitted', 403) unless permitted
 
@@ -147,6 +150,7 @@ class JrcServiceDesk::Glpi::TicketForm
     row = @client.get("ITILCategory/#{id}")
     invalid! unless row.is_a?(Hash) && row['id'].to_s == id.to_s
     @scope.authorize!('ITILCategory', row)
+    raise Pundit::NotAuthorizedError if JrcServiceDesk::BranefCatalogue.enabled?(@access) && JrcServiceDesk::BranefCatalogue.retired?(row)
     flag = type.to_i == 1 ? 'is_incident' : 'is_request'
     raise Pundit::NotAuthorizedError unless [1, '1', true].include?(row.fetch(flag))
 

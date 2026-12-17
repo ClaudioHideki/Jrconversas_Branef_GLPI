@@ -65,8 +65,6 @@ const {
   isOnChatwootCloud,
   currentAccount: navigationAccount,
 } = useAccount();
-const visibleSidebarSections = sections =>
-  filterSidebarSections(sections, navigationAccount.value);
 const { isEnterprise } = useConfig();
 const store = useStore();
 const globalConfig = useMapGetter('globalConfig/get');
@@ -116,6 +114,8 @@ const fetchSipConfigurationStatus = async () => {
     sipConfigured.value = false;
   }
 };
+const visibleSidebarSections = sections =>
+  filterSidebarSections(sections, navigationAccount.value, isAgent.value);
 const fetchVideoConferenceStatus = async () => {
   try {
     const { data } = await VideoConferenceSettingsAPI.getMine();
@@ -847,12 +847,15 @@ const legacyMenuItems = computed(() => {
           to: accountScopedRoute('conversation_reports'),
         },
         ...reportRoutes.value,
-        ...(isAccountAdministrator.value && navigationAccount.value?.telephony_reports_enabled
-          ? [{
-              name: 'Reports Telephony',
-              label: t('TELEPHONY_REPORTS.TITLE'),
-              to: accountScopedRoute('telephony_reports'),
-            }]
+        ...(isAccountAdministrator.value &&
+        navigationAccount.value?.telephony_reports_enabled
+          ? [
+              {
+                name: 'Reports Telephony',
+                label: t('TELEPHONY_REPORTS.TITLE'),
+                to: accountScopedRoute('telephony_reports'),
+              },
+            ]
           : []),
         {
           name: 'Reports CSAT',

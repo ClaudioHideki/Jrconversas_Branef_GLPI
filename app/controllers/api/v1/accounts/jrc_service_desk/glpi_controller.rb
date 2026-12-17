@@ -17,6 +17,7 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
                 can_manage: policy.manage?, can_manage_trash: policy.trash?, can_create: policy.create?, can_export: policy.export?,
                 can_analyze_batch: ready == true && access.all_tickets? && policy.report?,
                 user_mapping_required: !access.all_tickets? && access.glpi_user_id.nil? }
+    payload[:branef_workspace] = true if ::JrcServiceDesk::BranefAttendance.enabled_for_account?(Current.account.id)
     if access.queue_read_only?
       payload[:queue_read_only] = true
       payload[:queue_read_relations] = ::JrcServiceDesk::Glpi::Access::QUEUE_READ_RELATIONS
@@ -24,9 +25,14 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
     if ready
       with_client do |client|
         entities = client.get('getMyEntities/', 'is_recursive' => 'true').fetch('myentities')
+        entities = entities.reject { |row| ::JrcServiceDesk::BranefCatalogue.retired?(row) } if payload[:branef_workspace]
         payload[:entities] = entities.select { |row| access.entity_ids.include?(::JrcServiceDesk::Glpi::Identifiers.remote(row['id'])) }
                                     .map { |row| { id: row['id'], name: ::JrcServiceDesk::Glpi::Normalize.text(row['name']) } }
         payload[:categories] = access.connection.categories.select { |row| access.entity_ids.include?(row['entity_id'].to_i) }
+        if payload[:branef_workspace]
+          choices = payload[:entities].pluck(:id).map(&:to_s)
+          payload[:categories].select! { |row| choices.include?(row['entity_id'].to_s) && !::JrcServiceDesk::BranefCatalogue.retired?(row) }
+        end
         payload[:requester_id] = access.glpi_user_id
         payload[:timezone] = ActiveSupport::TimeZone[access.connection.timezone].tzinfo.name
       end

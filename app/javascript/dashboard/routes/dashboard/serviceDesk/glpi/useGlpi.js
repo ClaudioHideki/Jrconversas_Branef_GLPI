@@ -2,6 +2,7 @@ import { onBeforeUnmount, reactive, watch } from 'vue';
 import { createServiceDeskGlpiClient } from 'dashboard/api/serviceDeskGlpi';
 import { useServiceDesk } from '../composables/useServiceDesk';
 import { glpiBinding, sameGlpiBinding } from '../helpers/glpiBinding';
+import { operationalChoices } from './branefChoices';
 
 export function useGlpi() {
   const session = useServiceDesk();
@@ -93,9 +94,10 @@ export function useGlpi() {
         data.user_id !== userId
       )
         throw new Error('Invalid GLPI response');
-      state.data[key] = data;
-      if (key === 'context') state.context = data;
-      return data;
+      const result = key === 'context' ? operationalChoices(data) : data;
+      state.data[key] = result;
+      if (key === 'context') state.context = result;
+      return result;
     } catch (error) {
       let body = error.response?.data;
       if (body instanceof Blob && body.type.includes('json')) {

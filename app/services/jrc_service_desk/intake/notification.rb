@@ -44,6 +44,12 @@ class JrcServiceDesk::Intake::Notification
   def self.owns_conversation?(conversation)
     latest = JrcServiceDesk::IntakeDemand.where(account_id: conversation.account_id, conversation_id: conversation.id).order(id: :desc).first
     return false unless latest
+    # A persistent conversation can have a human resolution after a bot-only cycle.
+    source_id = latest.source_context&.fetch('attendance_id', nil)
+    if source_id.present? && JrcServiceDesk::BranefAttendance.enabled?(conversation)
+      current_id = conversation.branef_attendances.maximum(:id)
+      return false if current_id && current_id > source_id.to_i
+    end
     return true if latest.completion_cause == 'no_response'
 
     latest.intake_configuration.mappings.fetch('notifications', {})['owner'] == 'jrc'
