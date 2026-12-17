@@ -260,6 +260,23 @@ describe('omnichannel inbox', () => {
     await chooseOpen('MY_OPEN', 'me');
     await chooseOpen('ALL_OPEN', 'all');
   });
+  it('excludes participation alone from my assigned Branef conversations', async () => {
+    ConversationAPI.sharedContext.mockResolvedValue({
+      data: { meta: { branef_workspace: true, branef_handling_filter: true } },
+    });
+    mocks.route.query = { assignee: 'me', status: 'open' };
+    store.state.conversationPayload = [
+      { id: 1, inbox_id: 11, status: 'open', meta: { assignee: { id: 5 } } },
+      { id: 2, inbox_id: 11, status: 'open', meta: { participant_ids: [5] } },
+    ];
+    const wrapper = mountInbox();
+    await flushPromises();
+    expect(store.state.filters.includeParticipating).toBe(false);
+    expect(
+      wrapper.findAll('[data-testid="conversation"]').map(row => row.text())
+    ).toEqual(['1']);
+  });
+
   it('loads authorized pending conversations from a status deep link', async () => {
     mocks.route.query.status = 'pending';
     store.state.conversationPayload = [

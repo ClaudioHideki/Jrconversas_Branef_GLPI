@@ -252,6 +252,54 @@ describe('inbox native SIP action guards', () => {
     });
   });
 
+  it('gives Branef chats the full column and groups history and files under overview', async () => {
+    scopedConversation.value.meta.sender.id = 44;
+    scopedConversation.value.branef_resolution = {
+      enabled: true,
+      protocol: 'JRC-21-77',
+      history: [
+        { protocol: 'JRC-21-77', closed: false },
+        { protocol: 'JRC-21-66', closed: true, ticket: 123 },
+      ],
+    };
+    const wrapper = mount(HoyaInboxWorkspace, {
+      props: {
+        ...props,
+        branefWorkspace: true,
+        context: null,
+        currentCallId: null,
+        currentConversationId: 21,
+        conversations: [scopedConversation.value],
+      },
+      global: {
+        ...global,
+        plugins: [scopedStore],
+        stubs: { ...global.stubs, InboxConversationTools: true },
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="customer-column"]').exists()).toBe(
+      false
+    );
+    const buttons = wrapper.get('nav').findAll('button');
+    expect(buttons).toHaveLength(2);
+    await buttons[1].trigger('click');
+    const overview = wrapper.get('[data-testid="branef-overview"]');
+    expect(overview.text()).toContain('JRC-21-77');
+    expect(overview.text()).toContain('JRC-21-66');
+    expect(overview.text()).toContain('#123');
+    await overview
+      .get('[data-conversation-tool="shared_files"]')
+      .trigger('click');
+    expect(
+      wrapper.getComponent({ name: 'InboxConversationTools' }).props('tool')
+    ).toBe('shared_files');
+    await wrapper.setProps({ currentConversationId: 23 });
+    expect(wrapper.text()).not.toContain('JRC-21-66');
+    await wrapper.setProps({ branefWorkspace: false });
+    expect(wrapper.find('[data-testid="customer-column"]').exists()).toBe(true);
+  });
+
   it('places the native tools after Tasks and passes only the selected Account conversation to them', async () => {
     const wrapper = mount(HoyaInboxWorkspace, {
       props: {

@@ -261,7 +261,12 @@ watch(
         "
       >
         <span
-          v-if="operational && showAssignee && assignee.name"
+          v-if="
+            operational &&
+            showAssignee &&
+            assignee.name &&
+            !branefHandling(chat)
+          "
           class="min-w-0 flex-1 truncate text-[10px] text-n-slate-10"
         >
           {{

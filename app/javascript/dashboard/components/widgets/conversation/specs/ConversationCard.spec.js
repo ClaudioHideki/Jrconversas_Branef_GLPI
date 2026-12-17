@@ -31,6 +31,19 @@ const mountComponent = (chat, currentContact = {}) =>
   });
 
 describe('ConversationCard', () => {
+  it('keeps the agent in the Branef badge without a second attribution line', async () => {
+    const assignee = { id: 7, name: 'Synthetic agent' };
+    const wrapper = mountComponent({
+      status: 'open',
+      branef_resolution_enabled: true,
+      meta: { assignee, assignee_type: 'User' },
+    });
+    await wrapper.setProps({ operational: true, showAssignee: true, assignee });
+    expect(wrapper.find('branef-handling-badge-stub').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('ATTENDING_AGENT');
+    expect(wrapper.text()).not.toContain(assignee.name);
+  });
+
   it('shows the supplied attendance state and updates it without changing the conversation', async () => {
     const wrapper = mountComponent({ status: 'pending' });
     await wrapper.setProps({ statusLabel: 'Aguardando', operational: true });

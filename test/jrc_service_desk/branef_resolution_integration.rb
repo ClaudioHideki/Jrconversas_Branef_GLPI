@@ -125,6 +125,13 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
     http.get("#{path}/#{@conversation.display_id}", headers: headers, as: :json)
     assert_equal 200, http.response.status, http.response.body
     assert_equal @conversation.branef_attendances.open.sole.protocol, JSON.parse(http.response.body).dig('branef_resolution', 'protocol')
+    current = @conversation.branef_attendances.open.sole
+    assert_equal [{ 'protocol' => current.protocol, 'closed' => false }],
+                 JSON.parse(http.response.body).dig('branef_resolution', 'history')
+    current.update!(remote_id: 123, state: 'closed', closed_at: Time.current)
+    http.get("#{path}/#{@conversation.display_id}", headers: headers, as: :json)
+    assert_equal [{ 'protocol' => current.protocol, 'closed' => true }],
+                 JSON.parse(http.response.body).dig('branef_resolution', 'history')
     ENV.delete('BRANEF_GLPI_RESOLUTION_ACCOUNT_ID')
     http.get(path, params: { status: 'open', assignee_type: 'all' }, headers: headers, as: :json)
     row = JSON.parse(http.response.body).fetch('data').fetch('payload').find { |item| item.fetch('id') == @conversation.display_id }

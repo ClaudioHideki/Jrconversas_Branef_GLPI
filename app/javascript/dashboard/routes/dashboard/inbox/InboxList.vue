@@ -217,7 +217,8 @@ const workspaceInboxIds = computed(() =>
 
 const conversationFilters = computed(() => ({
   assigneeType: assigneeFilter.value,
-  includeParticipating: true,
+  includeParticipating:
+    !branefWorkspace.value || assigneeFilter.value !== ASSIGNEE_FILTERS.ME,
   status: statusFilter.value,
   sortBy: wootConstants.SORT_BY_TYPE.LAST_ACTIVITY_AT_DESC,
   page: page.value,
@@ -261,15 +262,26 @@ const conversations = computed(() => {
           inbox => Number(inbox.id) === Number(conversation.inbox_id)
         )
     )
-    .filter(conversation =>
-      matchesAssigneeFilter(
+    .filter(conversation => {
+      if (
+        branefWorkspace.value &&
+        assigneeFilter.value === ASSIGNEE_FILTERS.ME
+      ) {
+        return (
+          conversation.meta?.assignee_type !== 'AgentBot' &&
+          Boolean(currentUser.value?.id) &&
+          Number(conversation.meta?.assignee?.id) ===
+            Number(currentUser.value.id)
+        );
+      }
+      return matchesAssigneeFilter(
         conversation,
         assigneeFilter.value,
         currentUser.value?.id,
         sharedScope.value.inbox_ids,
         sharedScope.value.bot_inbox_ids
-      )
-    );
+      );
+    });
 
   if (channelFilter.value === 'all') return items;
   if (channelFilter.value === 'voice') return [];
@@ -644,6 +656,7 @@ onBeforeUnmount(() => {
     :account-id="accountId"
     :calls="voiceCalls"
     :conversations="conversations"
+    :branef-workspace="branefWorkspace"
     :conversation-total="workspacePage?.workspace_total"
     :channels="channelFilterOptions"
     :assignees="assigneeFilterOptions"

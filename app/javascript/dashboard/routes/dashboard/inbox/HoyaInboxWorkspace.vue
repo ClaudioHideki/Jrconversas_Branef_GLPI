@@ -53,6 +53,7 @@ const props = defineProps({
   accountId: { type: Number, required: true },
   calls: { type: Array, default: () => [] },
   canFilterHandling: { type: Boolean, default: false },
+  branefWorkspace: { type: Boolean, default: false },
   sharedOpenKey: { type: String, default: '' },
   handlingFilter: { type: String, default: 'all' },
   conversationTotal: { type: Number, default: undefined },
@@ -142,6 +143,7 @@ const isVoice = computed(
   () => Boolean(props.currentCallId) && !phoneOpen.value
 );
 const voiceView = computed(() => isVoice.value || phoneOpen.value);
+const compact = computed(() => props.branefWorkspace && !voiceView.value);
 const listCalls = computed(() => {
   if (
     !props.softphoneAccess ||
@@ -362,6 +364,23 @@ const workspaceTabs = computed(() =>
         ...(supportsClosing.value ? ['CLOSING'] : []),
       ]
 );
+const primaryTabs = computed(() =>
+  compact.value ? ['CONVERSATION', 'OVERVIEW'] : workspaceTabs.value
+);
+const overviewTools = computed(() =>
+  [
+    'shared_files',
+    'contact_notes',
+    'conversation_actions',
+    'previous_conversation',
+  ].map(key => toolDefinitions[key])
+);
+const cycleHistory = computed(() => {
+  if (!nativeToolsReady.value) return [];
+  const current = selectedChat.value.branef_resolution;
+  if (!current?.enabled) return [];
+  return current.history || (current.protocol ? [current] : []);
+});
 const selectWorkspaceTab = key => {
   if (key === 'MORE') {
     moreOpen.value = !moreOpen.value;
@@ -771,6 +790,7 @@ onBeforeUnmount(() => {
   <section
     class="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-n-background"
     data-testid="hoya-inbox-workspace"
+    :class="{ 'branef-compact': compact }"
   >
     <header
       class="flex min-h-14 shrink-0 items-center gap-2 overflow-x-auto border-b border-n-weak bg-n-solid-1 px-3 py-2"
@@ -1183,7 +1203,8 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="grid size-7 shrink-0 place-items-center rounded-md bg-white/15 text-white xl:hidden"
+            class="grid size-7 shrink-0 place-items-center rounded-md bg-white/15 text-white"
+            :class="{ 'xl:hidden': !compact }"
             :aria-label="t('JRC_CONTACT_CENTER.INBOX_360.CUSTOMER')"
             @click="customerDialog.open()"
           >
@@ -1194,6 +1215,7 @@ onBeforeUnmount(() => {
           class="flex min-w-0 shrink-0 border-b border-n-blue-6 bg-n-slate-2 p-1"
         >
           <button
+            v-if="!compact"
             type="button"
             class="grid w-7 shrink-0 place-items-center text-n-slate-10 hover:bg-n-blue-2"
             :aria-label="t('JRC_CONTACT_CENTER.INBOX_360.PREVIOUS_TABS')"
@@ -1207,7 +1229,7 @@ onBeforeUnmount(() => {
             :aria-label="t('JRC_CONTACT_CENTER.INBOX_360.WORKSPACE_TABS')"
           >
             <button
-              v-for="key in workspaceTabs"
+              v-for="key in primaryTabs"
               :key="key"
               type="button"
               class="flex shrink-0 items-center whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-n-brand disabled:cursor-not-allowed disabled:opacity-40"
@@ -1222,7 +1244,10 @@ onBeforeUnmount(() => {
                       WORKSPACE_APPEARANCE.CONVERSATION
                     ).idle
               "
-              :aria-pressed="tab === key"
+              :aria-pressed="
+                tab === key ||
+                (compact && key === 'OVERVIEW' && tab !== 'CONVERSATION')
+              "
               :aria-label="workspaceLabels[key]"
               :title="workspaceLabels[key]"
               :disabled="
@@ -1260,6 +1285,7 @@ onBeforeUnmount(() => {
             </button>
           </nav>
           <button
+            v-if="!compact"
             type="button"
             class="grid w-7 shrink-0 place-items-center text-n-slate-10 hover:bg-n-blue-2"
             :aria-label="t('JRC_CONTACT_CENTER.INBOX_360.NEXT_TABS')"
@@ -1421,7 +1447,7 @@ onBeforeUnmount(() => {
             <Spinner />
           </div>
           <InboxOriginLabel
-            v-if="ready && originInbox"
+            v-if="ready && originInbox && !compact"
             :inbox="originInbox"
             :now="now"
             reply
@@ -1590,8 +1616,92 @@ onBeforeUnmount(() => {
           :script-reply="scriptReply"
           @replies="openQuick('REPLIES')"
         />
+        <section
+          v-if="
+            compact && tab === 'OVERVIEW' && ready && hasSelection && contactId
+          "
+          data-testid="branef-overview"
+          class="min-h-0 flex-1 overflow-y-auto bg-n-slate-2 p-4 text-sm text-n-slate-12"
+        >
+          <div class="flex flex-wrap gap-2">
+            <button
+              v-for="item in overviewTools"
+              :key="item.key"
+              type="button"
+              :data-conversation-tool="item.key"
+              :disabled="!nativeToolsReady"
+              class="flex items-center gap-2 rounded-lg border border-n-blue-6 bg-n-solid-1 px-3 py-2 font-semibold text-n-blue-11 hover:bg-n-blue-3 disabled:opacity-50"
+              @click="selectWorkspaceTab(item.key)"
+            >
+              <span :class="item.icon" />{{ item.short(t) }}
+            </button>
+            <button
+              type="button"
+              class="rounded-lg bg-n-brand px-3 py-2 font-semibold text-white"
+              @click="customerDialog.open()"
+            >
+              {{ labels.CUSTOMER }}
+            </button>
+          </div>
+          <div class="mt-4 rounded-lg border border-n-weak bg-n-solid-1 p-4">
+            <h2 class="mb-3 text-base font-semibold">
+              {{ t('JRC_CONTACT_CENTER.INBOX.PROTOCOLS') }}
+            </h2>
+            <p v-if="!cycleHistory.length">
+              {{ t('JRC_CONTACT_CENTER.INBOX.NO_PROTOCOL') }}
+            </p>
+            <div
+              v-for="entry in cycleHistory"
+              :key="entry.protocol"
+              class="flex flex-wrap items-center gap-3 border-t border-n-weak py-3"
+            >
+              <strong>{{ entry.protocol }}</strong>
+              <span
+                v-if="entry.ticket"
+                class="rounded bg-n-blue-2 px-2 py-1 font-medium text-n-blue-11"
+              >
+                {{ `GLPI #${entry.ticket}` }}
+              </span>
+              <span
+                v-if="entry.closed !== undefined"
+                class="ml-auto text-xs font-medium text-n-slate-11"
+              >
+                {{
+                  entry.closed
+                    ? t('JRC_CONTACT_CENTER.INBOX.CYCLE_CLOSED')
+                    : t('JRC_CONTACT_CENTER.INBOX.CYCLE_ACTIVE')
+                }}
+              </span>
+            </div>
+          </div>
+          <details
+            class="mt-3 rounded-lg border border-n-weak bg-n-solid-1 p-3"
+          >
+            <summary class="cursor-pointer font-semibold">
+              {{ t('JRC_CONTACT_CENTER.INBOX.OTHER_TOOLS') }}
+            </summary>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <button
+                v-for="key in workspaceTabs.filter(
+                  k =>
+                    !primaryTabs.includes(k) &&
+                    !overviewTools.some(tool => tool.key === k)
+                )"
+                :key="key"
+                type="button"
+                :disabled="CONVERSATION_TOOL_KEYS.has(key) && !nativeToolsReady"
+                class="rounded-md border border-n-weak px-3 py-2 hover:bg-n-blue-2 disabled:opacity-50"
+                @click="selectWorkspaceTab(key)"
+              >
+                {{ workspaceLabels[key] }}
+              </button>
+            </div>
+          </details>
+        </section>
         <InboxCustomerOverview
-          v-if="tab === 'OVERVIEW' && ready && hasSelection && contactId"
+          v-if="
+            !compact && tab === 'OVERVIEW' && ready && hasSelection && contactId
+          "
           :key="`${accountId}:${currentUserId}:${contactId}`"
           :account-id="accountId"
           :contact-id="contactId"
@@ -1638,6 +1748,7 @@ onBeforeUnmount(() => {
         </footer>
       </main>
       <aside
+        v-if="!compact"
         ref="customerElement"
         class="hidden h-full min-h-0 w-60 shrink-0 overflow-y-auto xl:block 2xl:w-[280px]"
         data-testid="customer-column"
@@ -1715,3 +1826,24 @@ onBeforeUnmount(() => {
     />
   </section>
 </template>
+
+<style scoped>
+.branef-compact > header {
+  min-height: 2.75rem;
+  padding-block: 0.25rem;
+}
+.branef-compact > div:has(> main) {
+  gap: 0.25rem;
+  padding: 0.375rem;
+}
+.branef-compact main > div:has(> nav) {
+  padding-block: 0;
+}
+.branef-compact main > div > nav {
+  min-height: 2.25rem;
+  padding-block: 0.125rem;
+}
+.branef-compact main > div > nav button {
+  padding-block: 0.25rem;
+}
+</style>
