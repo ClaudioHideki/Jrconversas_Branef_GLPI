@@ -119,7 +119,7 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
 
   def test_document_without_email_is_masked_and_does_not_inherit_contact_email
     @conversation.contact.update!(email: 'previous@example.org')
-    document = '1' + ('0' * 8) + '19'
+    document = "1#{'0' * 8}19"
     transfer(@input.merge('identifier' => document))
     assert_equal 'CPF •••• 0019', preview.fetch(:requester_document)
     assert_nil preview.fetch(:requester_email)
