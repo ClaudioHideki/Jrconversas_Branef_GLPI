@@ -335,9 +335,9 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
 
   def branef_review
     permit!(:report?)
-    dashboard = ::JrcServiceDesk::Glpi::BranefDashboard.new(access)
-    result = dashboard.review(::JrcServiceDesk::Input.id(params[:remote_id]), params.require(:protocol))
-    render json: envelope.merge(review: result)
+    result = ::JrcServiceDesk::BranefReviewJob.request(access, ::JrcServiceDesk::Input.id(params[:remote_id]),
+                                                       params.require(:protocol), poll: params[:poll] == true)
+    render json: envelope.merge(result), status: result[:state] == 'pending' ? :accepted : :ok
   end
 
   def report

@@ -1,7 +1,15 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { createServiceDeskGlpiClient } from 'dashboard/api/serviceDeskGlpi';
-import { panel, groupBy, low, review, csvCell } from './branefMetrics';
+import {
+  panel,
+  groupBy,
+  low,
+  review,
+  csvCell,
+  awaitReview,
+  sourcePath,
+} from './branefMetrics';
 
 const props = defineProps({ accountId: { type: Number, required: true } });
 const labels = Object.freeze({
@@ -151,7 +159,9 @@ async function load() {
     records.value = result.items
       .map(x => ({
         ...x,
-        entity: names.get(x.entity_id) || x.entity,
+        entity: sourcePath(names.get(Number(x.entity_id)) || x.entity),
+        category: sourcePath(x.category),
+        queue: sourcePath(x.queue),
         profile:
           { administrator: 'Administrador', agent: 'Atendente' }[x.profile] ||
           x.profile,
@@ -287,20 +297,28 @@ async function analyze(row) {
   busy.value = row.id;
   message.value = '';
   try {
-    const { data } = await api.reviewAttendance(
-      props.accountId,
-      row.id,
-      row.protocol,
-      signal
+    const result = await awaitReview(
+      poll =>
+        api.reviewAttendance(
+          props.accountId,
+          row.id,
+          row.protocol,
+          signal,
+          poll
+        ),
+      () =>
+        new Promise(resolve => {
+          setTimeout(resolve, 2500);
+        })
     );
-    row.chat = data.review.sentiment;
-    row.evidence = data.review.evidence;
-    row.count = data.review.count;
+    row.chat = result.sentiment;
+    row.evidence = result.evidence;
+    row.count = result.count;
   } catch {
     message.value =
       'Não foi possível revisar o diálogo do #' +
       row.id +
-      '. Confira a autorização do NICO e se o protocolo tem respostas públicas das duas partes.';
+      '. Verifique o acesso, o histórico público e o processamento do NICO.';
   } finally {
     busy.value = null;
   }

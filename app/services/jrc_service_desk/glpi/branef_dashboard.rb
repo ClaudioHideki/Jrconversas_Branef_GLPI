@@ -37,22 +37,26 @@ class JrcServiceDesk::Glpi::BranefDashboard
   end
 
   # Analyze only the selected protocol, never the entire permanent conversation.
-  def review(id, protocol)
+  def review_context(id, protocol)
     scope = JrcServiceDesk::Glpi::Overview.new.selection(access: @access, filters: {}).scope
     snapshot = scope.find_by!(remote_id: id)
     cycle = attendances([id])[id]
     raise ArgumentError unless cycle && cycle.closed_at && cycle.last_message_id && cycle.protocol == protocol
     raise ArgumentError unless responses([cycle]).key?(cycle.id)
 
+    reader = JrcNico::OperationalAccess.new(account: @account, user: @access.context.user).authorize!
+    conversation = reader.conversation(cycle.conversation.display_id)
+    raise Pundit::NotAuthorizedError unless conversation.id == cycle.conversation_id
+    [snapshot, cycle, reader, conversation]
+  end
+
+  def review(id, protocol)
+    snapshot, cycle, reader, conversation = review_context(id, protocol)
     JrcServiceDesk::Glpi::Client.new(@connection).session(read_only: true) do |client|
       ticket = JrcServiceDesk::Glpi::ResourceQuery.new.raw(access: @access, client: client, kind: 'tickets', id: id)
       raise Pundit::NotAuthorizedError unless ticket.fetch('entities_id').to_s == snapshot.entity_id.to_s
       raise Pundit::NotAuthorizedError if [1, '1', true].include?(ticket['is_deleted'])
     end
-    reader = JrcNico::OperationalAccess.new(account: @account, user: @access.context.user).authorize!
-    conversation = reader.conversation(cycle.conversation.display_id)
-    raise Pundit::NotAuthorizedError unless conversation.id == cycle.conversation_id
-
     messages = JrcServiceDesk::BranefResolution::Transcript.new(cycle).public_dialogue
     JrcAi::ConversationSentiment.review_dialogue(reader, conversation, messages)
   end

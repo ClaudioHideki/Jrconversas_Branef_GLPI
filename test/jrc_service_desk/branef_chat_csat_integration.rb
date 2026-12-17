@@ -3,6 +3,19 @@
 require_relative 'branef_resolution_integration'
 
 class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
+  def test_review_claim_cannot_be_taken_twice_or_replaced_by_a_stale_worker
+    job = JrcServiceDesk::BranefReviewJob.new
+    key = JrcServiceDesk::BranefReviewJob.cache_key_for([SecureRandom.uuid])
+    Redis::Alfred.set(key, 'queued', nx: true, ex: 60)
+    assert job.send(:transition, key, 'queued', 'running')
+    refute job.send(:transition, key, 'queued', 'running')
+    assert job.send(:transition, key, 'running', 'done')
+    refute job.send(:transition, key, 'running', 'failed')
+    assert_equal 'done', Redis::Alfred.get(key)
+  ensure
+    Redis::Alfred.delete(key) if key
+  end
+
   def teardown
     ENV.delete('BRANEF_CSAT_CHAT_SCOPE')
     super

@@ -74,3 +74,23 @@ export function csvCell(value) {
   const text = String(value ?? '').replace(/"/g, '""');
   return '"' + (/^\s*[=+@-]/.test(text) ? "'" : '') + text + '"';
 }
+
+export function sourcePath(value) {
+  return value?.replace(/(?:&gt;|>)/gi, '›').replace(/&amp;/gi, '&');
+}
+
+export async function awaitReview(request, wait) {
+  const { data } = await request(false);
+  if (data.review) return data.review;
+  if (data.state !== 'pending') throw new Error('review_failed');
+  for (let i = 0; i < 50; i += 1) {
+    // Poll the same scoped result. Only the initial call may enqueue an analysis.
+    // eslint-disable-next-line no-await-in-loop
+    await wait();
+    // eslint-disable-next-line no-await-in-loop
+    const { data: next } = await request(true);
+    if (next.review) return next.review;
+    if (next.state !== 'pending') throw new Error('review_failed');
+  }
+  throw new Error('review_timeout');
+}

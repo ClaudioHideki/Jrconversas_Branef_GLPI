@@ -58,3 +58,21 @@ describe('Branef GLPI operations', () => {
     expect(csvCell('  =123')).toBe('"\'  =123"');
   });
 });
+
+it('shows readable GLPI paths and polls without submitting another inference', async () => {
+  const { sourcePath, awaitReview } = await import('./branefMetrics');
+  expect(sourcePath('A &gt; B &amp; C')).toBe('A › B & C');
+  const calls = [];
+  const result = await awaitReview(
+    async poll => {
+      calls.push(poll);
+      return { data: poll ? { review: { count: 2 } } : { state: 'pending' } };
+    },
+    async () => {}
+  );
+  expect(calls).toEqual([false, true]);
+  expect(result.count).toBe(2);
+  await expect(
+    awaitReview(async () => ({ data: { state: 'failed' } }))
+  ).rejects.toThrow();
+});
