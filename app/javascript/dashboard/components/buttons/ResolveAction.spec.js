@@ -98,6 +98,34 @@ it('opens a new ticket without asking the generic conversation closer', async ()
   expect(dispatch).not.toHaveBeenCalledWith('toggleStatus', expect.anything());
 });
 
+it('allows N3 without email on anonymous routes and displays only the masked document', async () => {
+  ConversationApi.branefResolution.mockResolvedValueOnce({
+    data: {
+      enabled: true,
+      configuration_id: 7,
+      requires_requester: true,
+      requester_document: 'CNPJ •••• 1234',
+      protocol: 'JRC-11-101',
+      route_index: 0,
+      subject: 'Synthetic',
+      escalation_groups: [{ id: 3, name: 'Suporte N3' }],
+      routes: [{ index: 0, label: 'Synthetic', email_optional: true }],
+    },
+  });
+  const wrapper = shallowMount(ResolveAction);
+  await wrapper.vm.$.setupState.onCmdOpenBranefTicket();
+  expect(wrapper.get('input[type=email]').element.required).toBe(false);
+  expect(wrapper.text()).toContain('CNPJ •••• 1234');
+  ConversationApi.branefResolution.mockResolvedValueOnce({
+    data: { current_status: 'snoozed' },
+  });
+  await wrapper.get('form').trigger('submit');
+  expect(ConversationApi.branefResolution).toHaveBeenLastCalledWith(
+    11,
+    expect.objectContaining({ intent: 'plan', requester_email: '' })
+  );
+});
+
 it.each(['sisvisa', 'sivisa_plus'])(
   'prepares the VISA incident script for %s',
   async system => {

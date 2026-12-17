@@ -42,11 +42,6 @@ const branefDialog = ref(null);
 const branefRoute = ref('');
 const requesterEmail = ref('');
 const branefIntent = ref('resolve');
-const needsEmail = computed(
-  () =>
-    branefDraft.value?.requires_requester &&
-    !branefDraft.value?.requester_locked
-);
 const branefSubject = ref('');
 const branefSolution = ref('');
 const escalationGroup = ref(null);
@@ -61,6 +56,12 @@ const selectedRoute = computed(() =>
     : branefDraft.value?.routes?.find(
         item => item.index === Number(branefRoute.value)
       )
+);
+const needsEmail = computed(
+  () =>
+    branefDraft.value?.requires_requester &&
+    !branefDraft.value?.requester_locked &&
+    !selectedRoute.value?.email_optional
 );
 const incident = computed(
   () => selectedRoute.value?.selectors?.reason === 'bug'
@@ -570,11 +571,15 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         <p v-if="branefDraft.protocol" class="font-medium">
           {{ branefDraft.protocol }}
         </p>
+        <p v-if="branefDraft.requester_document" class="font-medium">
+          {{ branefDraft.requester_document }}
+        </p>
         <label
           v-if="branefDraft.requires_requester"
           class="flex flex-col gap-1"
         >
           {{ t('CONVERSATION.BRANEF_RESOLUTION.REQUESTER_EMAIL') }}
+          <span v-if="needsEmail" aria-hidden="true">*</span>
           <input
             v-model.trim="requesterEmail"
             type="email"

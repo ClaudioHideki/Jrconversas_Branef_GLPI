@@ -30,8 +30,12 @@ class JrcServiceDesk::BranefResolution::Source
 
   def deliver_history(ticket, attributes)
     protocol = @selection['intent'] ? "#{@attendance.protocol}/#{@selection['intent']}" : @attendance.protocol
+    history = @attendance.transcript
+    if !ticket && @selection['requester_document']
+      history = "Documento informado na URA: #{@selection['requester_document']}\n\n#{history}"
+    end
     JrcServiceDesk::BranefResolution::Workflow.new(self).call(protocol: protocol, ticket: ticket,
-      attributes: attributes, history: @attendance.transcript, solution: @selection['solution'])
+      attributes: attributes, history: history, solution: @selection['solution'])
   end
 
   def create(attributes, key)

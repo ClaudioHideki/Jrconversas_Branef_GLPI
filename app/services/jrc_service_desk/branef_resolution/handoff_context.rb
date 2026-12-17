@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Records only catalogue selectors for the current Branef attendance. Handoff holds the conversation lock.
+# Contact data belongs to the current protocol. Never copy the full identifier into the ticket.
 class JrcServiceDesk::BranefResolution::HandoffContext
   LABELS = {
     %w[sisvisa agente_da_visa] => ['admin-sisvisa', '#EB144C'],
@@ -31,7 +31,7 @@ class JrcServiceDesk::BranefResolution::HandoffContext
   end
 
   def capture
-    return capture_triage if @input.except('email').values.all?(&:blank?)
+    return capture_triage if @input.except('email', 'identifier').values.all?(&:blank?)
 
     profile = @input.values_at('system', 'profile', 'location')
     routes = @configuration.mappings.fetch('routes', [])
@@ -41,10 +41,8 @@ class JrcServiceDesk::BranefResolution::HandoffContext
     labels = apply_label(profile, attendance)
     if attendance
       selectors = selected_route
-      context = attendance.resolution.dup
+      context = attendance.resolution.merge(contact_fields)
       context['automatic_labels'] = labels if labels
-      email = @input['email'].to_s.strip
-      context['requester_email'] = email if email.size <= 254 && URI::MailTo::EMAIL_REGEXP.match?(email)
       attendance.update!(resolution: context.merge('ura_route' => {
         'configuration_id' => @configuration.id, 'selectors' => selectors
       }))
@@ -55,14 +53,24 @@ class JrcServiceDesk::BranefResolution::HandoffContext
 
   private
 
-  def capture_triage
-    email = @input['email'].to_s.strip
-    return unless email.size <= 254 && URI::MailTo::EMAIL_REGEXP.match?(email)
+  def contact_fields
+    nodes = JrcFlows::BranefUraNodes
+    email = nodes.capture('email', @input['email'].to_s)
+    value = @input['identifier'].to_s
+    cpf = nodes.capture('cpf', value)
+    document = cpf || nodes.capture('cnpj', value)
+    fields = {}
+    fields['requester_email'] = email if email && email.size <= 254
+    fields['requester_document'] = "#{cpf ? 'CPF' : 'CNPJ'} •••• #{document.last(4)}" if document
+    fields
+  end
 
+  def capture_triage
     attendance = @conversation.branef_attendances.open.first
     return unless attendance
 
-    attendance.update!(resolution: attendance.resolution.merge('requester_email' => email))
+    fields = contact_fields
+    attendance.update!(resolution: attendance.resolution.merge(fields)) if fields.any?
     true
   end
 

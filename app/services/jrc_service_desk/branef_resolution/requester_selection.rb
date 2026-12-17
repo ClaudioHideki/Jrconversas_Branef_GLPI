@@ -27,13 +27,21 @@ module JrcServiceDesk::BranefResolution::RequesterSelection
   def requester_preview(attendance)
     { escalation_groups: escalation_groups,
       protocol: attendance&.protocol, requires_requester: escalation_enabled?, requester_locked: attendance&.remote_id.present?,
-      requester_email: attendance&.resolution&.fetch('requester_email', nil) || @conversation.contact.email }
+      requester_email: attendance&.resolution&.fetch('requester_email', nil),
+      requester_document: attendance&.resolution&.fetch('requester_document', nil) }
+  end
+
+  def anonymous_requester?(route)
+    route && route['requester_policy'] == 'email_or_anonymous' && route['requester_approved'] == true
   end
 
   def requester_selection!(selection, attendance, params)
-    email = params[:requester_email].to_s.strip.presence
+    email = params.fetch(:requester_email, attendance.resolution['requester_email']).to_s.strip.presence
     email = attendance.resolution['requester_email'] if attendance.remote_id
-    raise JrcServiceDesk::BranefResolution::Invalid, 'requester_required' if !email && !attendance.remote_id
+    route = configuration!.mappings.fetch('routes')[selection['route_index']] if selection['route_index']
+    if !email && !attendance.remote_id && !anonymous_requester?(route)
+      raise JrcServiceDesk::BranefResolution::Invalid, 'requester_required'
+    end
     raise JrcServiceDesk::BranefResolution::Invalid, 'invalid_requester' if email && (email.size > 254 || !URI::MailTo::EMAIL_REGEXP.match?(email))
 
     selection['requester_email'] = email

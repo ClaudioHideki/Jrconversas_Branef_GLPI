@@ -117,6 +117,25 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
     assert_empty @remote.writes
   end
 
+  def test_document_without_email_is_masked_and_does_not_inherit_contact_email
+    @conversation.contact.update!(email: 'previous@example.org')
+    document = '1' + ('0' * 8) + '19'
+    transfer(@input.merge('identifier' => document))
+    assert_equal 'CPF •••• 0019', preview.fetch(:requester_document)
+    assert_nil preview.fetch(:requester_email)
+    assert preview.fetch(:routes).first.fetch(:email_optional)
+    assert_empty @remote.writes
+  end
+
+  def test_invalid_document_and_email_do_not_block_triage_or_create_requester
+    input = %w[system location reason subject description].index_with { '' }
+    transfer(input.merge('identifier' => '0' * 11, 'email' => 'pular'))
+    assert_nil preview.fetch(:requester_document)
+    assert_nil preview.fetch(:requester_email)
+    assert_equal @team.id, @conversation.reload.team_id
+    assert_empty @remote.writes
+  end
+
   def test_external_team_is_redirected_to_local_support_without_a_ticket
     support = Team.create!(account: @account, name: 'Synthetic support', allow_auto_assign: true)
     ENV['BRANEF_JRC_SUPPORT_TEAM_IDS'] = support.id.to_s

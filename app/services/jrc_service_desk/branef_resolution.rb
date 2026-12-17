@@ -101,7 +101,8 @@ module JrcServiceDesk::BranefResolution
       demand, link = existing(attendance)
       selection = select_route(params, configuration!, demand, link)
       requester_selection!(selection, attendance, params) if escalation_enabled?
-      attendance.resolution.slice('ura_wait', 'native_menu_wait', 'recovery', 'human_handoff', 'reconciliation', 'n3_return', 'automatic_labels')
+      attendance.resolution.slice('ura_wait', 'native_menu_wait', 'recovery', 'human_handoff', 'reconciliation', 'n3_return',
+                                  'automatic_labels', 'requester_document')
                 .merge(selection)
     end
 
@@ -148,7 +149,8 @@ module JrcServiceDesk::BranefResolution
         next unless route_in_scope?(route, link, entity_ids)
 
         { index: index, label: route_label(config, route), entity_id: route.fetch('entity_id'), priority: route['priority'],
-          selectors: route.slice(*JrcServiceDesk::Intake::Mapping::SELECTORS), facets: route_facets(config, route) }
+          email_optional: anonymous_requester?(route), selectors: route.slice(*JrcServiceDesk::Intake::Mapping::SELECTORS),
+          facets: route_facets(config, route) }
       end
     end
 
