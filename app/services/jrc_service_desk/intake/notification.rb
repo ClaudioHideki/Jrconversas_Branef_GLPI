@@ -49,6 +49,7 @@ class JrcServiceDesk::Intake::Notification
     if source_id.present? && JrcServiceDesk::BranefAttendance.enabled?(conversation)
       current_id = conversation.branef_attendances.maximum(:id)
       return false if current_id && current_id > source_id.to_i
+      return true if latest.completion_cause == JrcServiceDesk::Intake::UraInactivity::CAUSE
     end
     return true if latest.completion_cause == 'no_response'
 
