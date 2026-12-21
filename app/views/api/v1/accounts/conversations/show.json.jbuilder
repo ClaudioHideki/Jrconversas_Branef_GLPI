@@ -23,6 +23,7 @@ if Current.user.is_a?(User) && Current.account_user
       end
       json.protocol attendance&.protocol
       json.state attendance&.state
+      json.menu_reentry JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation, attendance)
       if attendance&.resolution&.key?('n3_group_id') && attendance.state == 'confirmed'
         json.escalated true
         json.n3_waiting !attendance.resolution.key?('n3_return')

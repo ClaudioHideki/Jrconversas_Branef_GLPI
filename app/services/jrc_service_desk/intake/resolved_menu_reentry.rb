@@ -14,6 +14,17 @@ class JrcServiceDesk::Intake::ResolvedMenuReentry
     attendance.resolution = attendance.resolution.merge('closed_control' => CONTROL_FIELDS.zip(control).to_h)
   end
 
+  # The caller supplies the latest cycle. This is a read-only hint for the
+  # Broker. Recheck the control revision when the incoming message arrives.
+  def self.available?(conversation, attendance)
+    return false unless attendance&.closed_at && attendance.conversation_id == conversation.id
+    return false unless conversation.resolved? && !conversation.muted? && !conversation.assignee_agent_bot_id
+    return false unless JrcServiceDesk::Intake::UraMenuClock.configuration_id(conversation)
+    return false unless JrcServiceDesk::Intake::UraInactivity.selected_contact?(conversation)
+
+    attendance.resolution['closed_control'] == conversation.slice(*CONTROL_FIELDS)
+  end
+
   def self.permitted?(conversation, attendance)
     previous = conversation.branef_attendances.where.not(closed_at: nil).where('id < ?', attendance.id).order(id: :desc).first
     return false unless previous

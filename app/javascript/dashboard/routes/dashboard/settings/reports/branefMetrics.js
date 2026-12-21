@@ -2,9 +2,100 @@ const average = values =>
   values.length ? values.reduce((sum, x) => sum + x, 0) / values.length : null;
 const rate = (count, total) => (total ? (100 * count) / total : null);
 const solved = row => [5, 6].includes(row.status);
+export const normalizeReportText = value =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+// Older snapshots can contain a display name without an account membership id.
+const agentKey = row => {
+  if (row.agent_id != null) return String(row.agent_id);
+  return row.agent ? 'name:' + row.agent : 'none';
+};
+export function agentOptions(rows) {
+  const agents = new Map();
+  const counts = new Map();
+  rows.forEach(row => {
+    const key = agentKey(row);
+    if (key === 'none' || agents.has(key)) return;
+    const name = row.agent || 'Agente';
+    agents.set(key, name);
+    counts.set(name, (counts.get(name) || 0) + 1);
+  });
+  return Array.from(agents, ([key, name]) => ({
+    key,
+    label:
+      counts.get(name) > 1 && !key.startsWith('name:')
+        ? name + ' · #' + key
+        : name,
+  })).sort((a, b) =>
+    a.label.localeCompare(b.label, 'pt-BR', { numeric: true })
+  );
+}
+export function selectTickets(rows, filters) {
+  const q = normalizeReportText(filters.query);
+  return rows.filter(row => {
+    if (filters.agent && agentKey(row) !== filters.agent) return false;
+    if (filters.status && String(row.status) !== filters.status) return false;
+    if (filters.priority && String(row.priority) !== filters.priority)
+      return false;
+    if (filters.type && String(row.type) !== filters.type) return false;
+    if (filters.link && (filters.link === 'yes') !== Boolean(row.protocol))
+      return false;
+    if (
+      filters.technician &&
+      !(row.technicians || [row.technician]).includes(filters.technician)
+    )
+      return false;
+    if (filters.queue && row.queue !== filters.queue) return false;
+    if (filters.entity && row.entity !== filters.entity) return false;
+    if (filters.category && row.category !== filters.category) return false;
+    if (!q) return true;
+    if (/^#\d+$/.test(q)) return String(row.id) === q.slice(1);
+    return normalizeReportText(
+      [
+        '#' + row.id,
+        row.title,
+        row.agent,
+        row.technician,
+        row.protocol,
+        row.queue,
+        row.category,
+        row.entity,
+        row.profile,
+      ].join(' ')
+    ).includes(q);
+  });
+}
+export function periodRange(key, today) {
+  if (key === 'all') return ['', ''];
+  if (key === 'month') return [today.slice(0, 8) + '01', today];
+  if (key === 'previous') {
+    const end = new Date(today.slice(0, 8) + '01T00:00:00Z');
+    end.setUTCDate(0);
+    const day = end.toISOString().slice(0, 10);
+    return [day.slice(0, 8) + '01', day];
+  }
+  const start = new Date(today + 'T00:00:00Z');
+  start.setUTCDate(start.getUTCDate() - Number(key) + 1);
+  return [start.toISOString().slice(0, 10), today];
+}
 export const low = row => [1, 2].includes(row.rating);
+export const excellentLow = row =>
+  low(row) && Number.isFinite(row.dialogueScore) && row.dialogueScore >= 90;
 export function review(row) {
   if (!row.rating) return 'Sem resposta';
+  if (excellentLow(row)) return 'CSAT baixo · diálogo excelente';
+  if (Number.isFinite(row.dialogueScore)) {
+    if (
+      (low(row) && row.dialogueScore >= 80) ||
+      (row.rating >= 4 && row.dialogueScore < 60)
+    )
+      return 'Divergência';
+    return low(row) ? 'Revisar nota baixa' : 'Sem alerta';
+  }
   if (
     (low(row) && row.chat === 'positive') ||
     (row.rating >= 4 && row.chat === 'negative')
@@ -18,10 +109,18 @@ export function review(row) {
   if (low(row)) return 'Revisar nota baixa';
   return Number.isFinite(row.score) ? 'Sem alerta' : 'Sem nota NICO';
 }
-export function panel(input, from, to) {
-  const rows = input.filter(row => row.day && row.day >= from && row.day <= to);
+export const divergent = row =>
+  excellentLow(row) || review(row) === 'Divergência';
+export function panel(input, from, to, dateField = 'day') {
+  const rows =
+    !from && !to
+      ? input
+      : input.filter(
+          row =>
+            row[dateField] && row[dateField] >= from && row[dateField] <= to
+        );
   const previous = input.filter(
-    row => row.day && row.day < from && !solved(row)
+    row => dateField === 'day' && row.day && row.day < from && !solved(row)
   ).length;
   const done = rows.filter(solved);
   const samples = done.filter(x => typeof x.on_time === 'boolean');
@@ -31,6 +130,9 @@ export function panel(input, from, to) {
     rows,
     previous,
     total: rows.length,
+    withDeadline: rows.filter(row => !!row.deadline).length,
+    exceeded: rows.filter(row => row.deadline && row.exceeded === true).length,
+    linked: rows.filter(row => !!row.protocol).length,
     solved: done.length,
     pending,
     ongoing: rows.filter(x => [2, 3].includes(x.status)).length,
@@ -44,7 +146,12 @@ export function panel(input, from, to) {
     low: answered.filter(low).length,
     csat: rate(answered.filter(x => x.rating >= 4).length, answered.length),
     score: average(rows.map(x => x.score).filter(Number.isFinite)),
-    divergent: answered.filter(x => review(x) === 'Divergência').length,
+    divergent: answered.filter(divergent).length,
+    excellentLow: answered.filter(excellentLow).length,
+    dialogueScore: average(
+      answered.map(row => row.dialogueScore).filter(Number.isFinite)
+    ),
+    reviewed: answered.filter(row => Number.isFinite(row.dialogueScore)).length,
   };
 }
 function monday(day) {
@@ -52,20 +159,28 @@ function monday(day) {
   date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
   return date.toISOString().slice(0, 10);
 }
-export function groupBy(rows, key) {
+export function groupBy(rows, key, dateField = 'day') {
   const groups = new Map();
   rows.forEach(row => {
-    let label = row[key] || 'Não identificado';
-    if (key === 'week') label = monday(row.day);
-    if (key === 'month') label = row.day.slice(0, 7);
-    if (!groups.has(label)) groups.set(label, []);
-    groups.get(label).push(row);
+    const day = row[dateField];
+    let label = (key === 'day' ? day : row[key]) || 'Não identificado';
+    if (day && key === 'week') label = monday(day);
+    if (day && key === 'month') label = day.slice(0, 7);
+    if (day && key === 'year') label = day.slice(0, 4);
+    const keys =
+      key === 'technician' && row.technicians?.length
+        ? row.technicians
+        : [label];
+    new Set(keys).forEach(name => {
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(row);
+    });
   });
   return Array.from(groups, ([label, items]) => ({
     label,
-    ...panel(items, '', '9999-12-31'),
+    ...panel(items, '', ''),
   })).sort((a, b) =>
-    ['week', 'month', 'day'].includes(key)
+    ['week', 'month', 'day', 'year'].includes(key)
       ? String(a.label).localeCompare(String(b.label))
       : b.total - a.total
   );

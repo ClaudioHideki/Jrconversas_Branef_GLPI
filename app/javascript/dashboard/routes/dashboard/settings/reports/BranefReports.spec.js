@@ -1,0 +1,267 @@
+import { mount, flushPromises } from '@vue/test-utils';
+import { ref } from 'vue';
+import { vi } from 'vitest';
+import LiveReports from './LiveReports.vue';
+import ReportsWrapper from './components/ReportsWrapper.vue';
+
+const get = vi.hoisted(() => vi.fn());
+const reviewAttendance = vi.hoisted(() => vi.fn());
+const route = { name: 'account_overview_reports', query: {} };
+const getters = { getCurrentRole: 'administrator' };
+const currentAccount = ref({ branef_workspace: true });
+vi.mock('vuex', () => ({ useStore: () => ({ getters }) }));
+vi.mock('vue-router', () => ({ useRoute: () => route }));
+vi.mock('dashboard/composables/useAccount', () => ({
+  useAccount: () => ({ currentAccount, accountId: ref(3) }),
+}));
+vi.mock('dashboard/api/serviceDeskGlpi', () => ({
+  createServiceDeskGlpiClient: () => ({ get, reviewAttendance }),
+}));
+vi.mock('./components/performance/PerformanceDashboard.vue', () => ({
+  default: { template: '<div><slot name="operations" /><slot /></div>' },
+}));
+const options = {
+  global: {
+    stubs: {
+      RouterView: true,
+      RouterLink: { props: ['to'], template: '<a><slot /></a>' },
+    },
+  },
+};
+const items = [
+  {
+    id: 33,
+    day: '2026-01-07',
+    status: 5,
+    agent_id: 7,
+    agent: 'Ana',
+    technician: 'Bia, José',
+    technicians: ['Bia', 'José'],
+    protocol: 'JRC-13-9',
+    conversation: 13,
+  },
+  { id: 330, day: null, status: 1 },
+];
+const findButton = (page, label) =>
+  page.findAll('button').find(button => button.text() === label);
+beforeEach(() => {
+  route.query = {};
+  getters.getCurrentRole = 'administrator';
+  currentAccount.value = { branef_workspace: true };
+  get.mockReset();
+  get
+    .mockResolvedValueOnce({
+      data: { branef_workspace: true, can_analyze_batch: true, entities: [] },
+    })
+    .mockResolvedValueOnce({ data: { items, state: 'complete' } });
+});
+it('filters all ticket history by membership, technician, number and dates', async () => {
+  route.query.view = 'tickets';
+  const page = mount(LiveReports, options);
+  await flushPromises();
+  const rows = () =>
+    page
+      .findAll('tbody strong')
+      .map(el => el.text())
+      .filter(x => x.startsWith('#'));
+  expect(rows()).toEqual(['#330', '#33']);
+  await page.get('[name="branef-agent"]').setValue('7');
+  await page.get('[name="branef-technician"]').setValue('José');
+  expect(rows()).toEqual(['#33']);
+  await page.get('[name="branef-status"]').setValue('1');
+  expect(rows()).toEqual([]);
+  await findButton(page, 'Limpar filtros').trigger('click');
+  await page.get('[name="branef-agent"]').setValue('none');
+  expect(rows()).toEqual(['#330']);
+  await findButton(page, 'Limpar filtros').trigger('click');
+  await page.get('input[type="search"]').setValue('#33');
+  expect(rows()).toEqual(['#33']);
+  await page.get('[name="branef-opened-from"]').setValue('2026-01-10');
+  expect(page.text()).toContain('Confira as datas');
+  expect(findButton(page, 'Baixar CSV').element.disabled).toBe(true);
+  page.unmount();
+});
+it('requests only the filtered low score on demand, keeps original CSAT and exports the matching protocol', async () => {
+  route.query.view = 'tickets';
+  get
+    .mockReset()
+    .mockResolvedValueOnce({
+      data: { branef_workspace: true, can_analyze_batch: true, entities: [] },
+    })
+    .mockResolvedValueOnce({
+      data: {
+        state: 'complete',
+        rubric_enabled: true,
+        items: [
+          {
+            ...items[0],
+            rating: 1,
+            closed_day: '2026-03-01',
+            attendance_day: '2026-02-27',
+          },
+          {
+            ...items[0],
+            rating: 2,
+            id: 35,
+            protocol: 'JRC-13-11',
+            closed_day: '2026-02-15',
+            attendance_day: '2026-01-30',
+          },
+          {
+            ...items[0],
+            rating: 5,
+            id: 36,
+            protocol: 'JRC-13-12',
+            closed_day: '2026-03-01',
+            attendance_day: '2026-02-28',
+          },
+        ],
+      },
+    });
+  reviewAttendance.mockResolvedValue({
+    data: {
+      review: {
+        quality: { score: 100, points: 60, maximum: 60, criteria: {} },
+        count: 2,
+        evidence: [],
+        sentiment: 'negative',
+      },
+    },
+  });
+  const page = mount(LiveReports, options);
+  await flushPromises();
+  await page.get('[name="branef-date-basis"]').setValue('attendance_day');
+  await page.get('[name="branef-opened-from"]').setValue('2026-02-01');
+  await page.get('[name="branef-opened-until"]').setValue('2026-02-28');
+  expect(reviewAttendance).not.toHaveBeenCalled();
+  await findButton(page, 'Revisar notas baixas (1)').trigger('click');
+  await flushPromises();
+  expect(reviewAttendance).toHaveBeenCalledTimes(1);
+  expect(reviewAttendance.mock.calls[0].slice(0, 3)).toEqual([
+    3,
+    33,
+    'JRC-13-9',
+  ]);
+  await page.get('[aria-label="Filtrar detalhes"]').setValue('excellent');
+  expect(page.text()).toContain('1/5');
+  expect(page.text()).toContain('100/100');
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, 'click')
+    .mockImplementation(() => {});
+  const createUrl = vi.fn(() => 'blob:mock');
+  vi.stubGlobal('URL', {
+    createObjectURL: createUrl,
+    revokeObjectURL: vi.fn(),
+  });
+  try {
+    await findButton(page, 'Baixar CSV').trigger('click');
+    const csv = await new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.readAsText(createUrl.mock.calls[0][0]);
+    });
+    expect(csv).toContain('JRC-13-9');
+    expect(csv).not.toContain('JRC-13-11');
+    expect(csv).not.toContain('JRC-13-12');
+    expect(csv).toContain('CSAT baixo · diálogo excelente');
+    await findButton(page, 'Exportar resumo por atendente JRC').trigger(
+      'click'
+    );
+    const summary = await new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.readAsText(createUrl.mock.calls[1][0]);
+    });
+    expect(summary).toContain('Ana');
+    expect(summary).toContain('Início no JRC');
+    expect(summary).toContain('CSAT positivo');
+    expect(summary).not.toContain('JRC-13-9');
+  } finally {
+    click.mockRestore();
+    vi.unstubAllGlobals();
+    page.unmount();
+  }
+});
+it('checks local and source GLPI permissions separately without executing an operation', async () => {
+  route.query.view = 'tickets';
+  get.mockResolvedValueOnce({
+    data: {
+      operations: [
+        {
+          operation: 'ticket.create',
+          permitted: true,
+          source_checked: true,
+          source_allowed: true,
+        },
+        {
+          operation: 'ticket.update',
+          permitted: false,
+          source_checked: true,
+          source_allowed: true,
+        },
+        {
+          operation: 'ticket.delete',
+          permitted: true,
+          source_checked: false,
+          source_allowed: null,
+        },
+      ],
+    },
+  });
+  const page = mount(LiveReports, options);
+  await flushPromises();
+  await findButton(page, 'Consultar acessos do GLPI').trigger('click');
+  await flushPromises();
+  expect(get.mock.calls.map(call => call[1])).toEqual([
+    'context',
+    'branef_dashboard',
+    'capabilities',
+  ]);
+  expect(page.text()).toContain('Com permissão no perfil (1)');
+  expect(page.text()).toContain('Restritas (1)');
+  expect(page.text()).toContain('Sem confirmação (1)');
+  page.unmount();
+});
+it('organizes and searches the report catalog without requesting tickets', async () => {
+  route.query.view = 'overview';
+  const page = mount(LiveReports, options);
+  expect(page.findAll('a')).toHaveLength(10);
+  await findButton(page, 'Pessoas').trigger('click');
+  expect(page.findAll('a')).toHaveLength(2);
+  await page.get('input[type="search"]').setValue('agentes');
+  expect(page.findAll('a')).toHaveLength(1);
+  await page.get('input[type="search"]').setValue('ausente');
+  expect(page.text()).toContain('Nenhum relatório');
+  expect(get).not.toHaveBeenCalled();
+  page.unmount();
+});
+it('does not expose BRANEF ticket data by changing the route', async () => {
+  route.query.view = 'tickets';
+  const wrapper = mount(ReportsWrapper, options);
+  expect(wrapper.findAll('a').map(a => a.text())).toEqual([
+    'Desempenho da operação',
+    'Painel operacional BRANEF',
+  ]);
+  wrapper.unmount();
+  getters.getCurrentRole = 'agent';
+  expect(mount(ReportsWrapper, options).text()).not.toContain(
+    'Painel operacional BRANEF'
+  );
+  mount(LiveReports, options);
+  getters.getCurrentRole = 'administrator';
+  currentAccount.value = { branef_workspace: false };
+  mount(LiveReports, options);
+  await flushPromises();
+  expect(get).not.toHaveBeenCalled();
+});
+it('does not request rows when the service desk denies batch analysis', async () => {
+  route.query.view = 'tickets';
+  get.mockReset().mockResolvedValue({
+    data: { branef_workspace: true, can_analyze_batch: false },
+  });
+  const page = mount(LiveReports, options);
+  await flushPromises();
+  expect(page.get('[role="alert"]').text()).toContain('Dados indisponíveis');
+  expect(get).toHaveBeenCalledTimes(1);
+  page.unmount();
+});

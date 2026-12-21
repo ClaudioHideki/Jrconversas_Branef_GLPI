@@ -40,6 +40,22 @@ class IntakeHandoffIntegrationTest < IntakeDeliveryTest
     assert @conversation.open?
   end
 
+  def test_private_intake_note_does_not_interrupt_the_broker_but_human_notes_still_do
+    @apply.call(@conversation.display_id, @effect)
+    note = @conversation.messages.where(private: true).order(:id).last
+    assert_includes note.content, 'Dados da coleta'
+    human = Messages::MessageBuilder.new(@user, @conversation, content: note.content, private: true).perform
+    @inbox.channel.update_column(:webhook_url, 'https://broker.example.test/events')
+    listener = WebhookListener.instance
+    [note, human].each do |message|
+      ActiveJob::Base.queue_adapter.enqueued_jobs.clear
+      payload = message.webhook_data.merge(event: 'message_created')
+      listener.send(:deliver_api_inbox_webhooks, payload, @inbox)
+      jobs = ActiveJob::Base.queue_adapter.enqueued_jobs.count { |job| job[:job] == WebhookJob }
+      assert_equal(message == note ? 0 : 1, jobs)
+    end
+  end
+
   def test_glpi_timeout_keeps_the_human_handoff_and_never_reposts
     receipt = @apply.call(@conversation.display_id, @effect)
     demand = JrcServiceDesk::IntakeDemand.find(receipt.domain_result.dig('intake', 'id'))

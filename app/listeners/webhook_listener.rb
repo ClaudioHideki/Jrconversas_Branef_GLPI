@@ -122,6 +122,9 @@ class WebhookListener < BaseListener
 
   def deliver_api_inbox_webhooks(payload, inbox)
     return unless inbox.channel_type == 'Channel::Api'
+    # The automated intake summary is not an intervention by a human agent.
+    return if payload[:private] == true && payload.dig(:additional_attributes, 'jrc_intake_handoff') == true
+
     # Campaigns sent directly through Evolution are already at the provider.
     # Replaying their message_created event would send the message a second time.
     return if payload.dig(:additional_attributes, 'jrc_campaign_evolution') == true

@@ -2,14 +2,19 @@
 
 module JrcServiceDesk::Glpi::ResponseQuality
   VERSION = 'branef_response_v1'
+  DIALOGUE_VERSION = 'branef_dialogue_v1'
   WEIGHTS = { 'understanding' => 15, 'courtesy' => 10, 'clarity' => 10, 'writing' => 10, 'follow_through' => 15 }.freeze
   LEVELS = [0, 25, 50, 75, 100].freeze
   CLASSIFICATIONS = { 90 => 'excellent', 80 => 'good', 60 => 'regular', 40 => 'poor', 0 => 'terrible' }.freeze
 
-  def self.evaluate(raw, messages)
+  def self.evaluate(raw, messages, dialogue: false)
     raise JrcNico::RuntimeClient::Error, 'invalid_response' unless raw.is_a?(Hash) && raw.keys.sort == WEIGHTS.keys.sort
 
-    eligible = messages.select { |row| row[:role] == 'operator' && row[:id].match?(%r{\AITIL(?:Followup|Solution)/}) }
+    eligible = messages.select do |row|
+      next false unless row[:role] == 'operator'
+
+      dialogue ? row[:id].is_a?(Integer) && row[:id].positive? : row[:id].to_s.match?(%r{\AITIL(?:Followup|Solution)/})
+    end
     references = eligible.pluck(:id).to_set
     criteria = WEIGHTS.to_h do |key, weight|
       [key, criterion(raw.fetch(key), weight, references)]
@@ -19,7 +24,7 @@ module JrcServiceDesk::Glpi::ResponseQuality
     points = criteria.values.sum { |item| item[:points] || 0 } if complete
     score = (points * 100 / maximum).round if complete
     classification = CLASSIFICATIONS.find { |minimum, _label| score >= minimum }.last if complete
-    { version: VERSION, criteria: criteria, maximum: maximum, points: points, score: score, classification: classification }
+    { version: dialogue ? DIALOGUE_VERSION : VERSION, criteria: criteria, maximum: maximum, points: points, score: score, classification: classification }
   end
 
   def self.criterion(item, weight, references)

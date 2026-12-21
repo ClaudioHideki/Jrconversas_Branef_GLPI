@@ -19,6 +19,7 @@ const props = defineProps({
   accountId: { type: Number, required: true },
   conversationId: { type: Number, required: true },
   tool: { type: String, required: true },
+  compact: { type: Boolean, default: false },
 });
 const { t } = useI18n();
 const store = useStore();
@@ -161,12 +162,20 @@ watch(
 <template>
   <section
     v-if="allowed"
-    class="min-h-0 flex-1 overflow-y-auto bg-n-slate-2 p-4"
+    :key="tool"
+    class="min-h-0 flex-1 overflow-y-auto bg-n-slate-2"
+    :class="compact ? 'p-3' : 'p-4'"
     data-testid="inbox-conversation-tools"
   >
     <h3
-      class="mb-4 flex items-center gap-2 rounded-xl border p-4 text-sm font-semibold"
-      :class="WORKSPACE_APPEARANCE[tool].idle"
+      :class="
+        compact
+          ? 'sr-only'
+          : [
+              'mb-4 flex items-center gap-2 rounded-xl border p-4 text-sm font-semibold',
+              WORKSPACE_APPEARANCE[tool].idle,
+            ]
+      "
     >
       <span :class="definition.icon" class="size-4" />
       {{ definition.label(t) }}

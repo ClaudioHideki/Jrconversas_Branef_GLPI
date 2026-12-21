@@ -288,7 +288,7 @@ describe('inbox native SIP action guards', () => {
     expect(overview.text()).toContain('JRC-21-77');
     expect(overview.text()).toContain('JRC-21-66');
     expect(overview.text()).toContain('#123');
-    await overview
+    await wrapper
       .get('[data-conversation-tool="shared_files"]')
       .trigger('click');
     expect(
@@ -298,6 +298,107 @@ describe('inbox native SIP action guards', () => {
     expect(wrapper.text()).not.toContain('JRC-21-66');
     await wrapper.setProps({ branefWorkspace: false });
     expect(wrapper.find('[data-testid="customer-column"]').exists()).toBe(true);
+  });
+
+  it('keeps BRANEF shortcuts mounted across tools and returns to the same chat without reopening 360', async () => {
+    scopedConversation.value.meta.sender.id = 44;
+    const openCustomer = vi.fn();
+    const wrapper = mount(HoyaInboxWorkspace, {
+      props: {
+        ...props,
+        branefWorkspace: true,
+        context: null,
+        currentCallId: null,
+        currentConversationId: 21,
+        conversations: [scopedConversation.value],
+      },
+      global: {
+        ...global,
+        plugins: [scopedStore],
+        stubs: {
+          ...global.stubs,
+          Dialog: {
+            methods: { open: openCustomer, close() {} },
+            template: '<div />',
+          },
+          RouterView: { template: '<textarea data-draft></textarea>' },
+          InboxConversationTools: true,
+        },
+      },
+    });
+    await flushPromises();
+    const navSelector = '[data-testid="branef-overview-nav"]';
+    const [chat, overview] = wrapper.get('nav').findAll('button');
+    expect(wrapper.find(navSelector).exists()).toBe(false);
+    await wrapper.get('[data-draft]').setValue('draft');
+    await overview.trigger('click');
+    let bar = wrapper.get(navSelector);
+    expect(bar.element.parentElement).toBe(wrapper.get('main').element);
+    expect(
+      bar
+        .findAll('[data-conversation-tool]')
+        .map(b => b.attributes('data-conversation-tool'))
+    ).toEqual([
+      'shared_files',
+      'contact_notes',
+      'conversation_actions',
+      'previous_conversation',
+    ]);
+    const switchTo = async key => {
+      const button = bar.get(`[data-conversation-tool="${key}"]`);
+      await button.trigger('click');
+      expect(wrapper.get(navSelector).element).toBe(bar.element);
+      expect(button.attributes('aria-pressed')).toBe('true');
+      expect(bar.findAll('button[aria-pressed="true"]')).toHaveLength(1);
+      expect(overview.attributes('aria-pressed')).toBe('true');
+      expect(
+        wrapper.getComponent({ name: 'InboxConversationTools' }).props()
+      ).toMatchObject({
+        accountId: 1,
+        conversationId: 21,
+        tool: key,
+      });
+    };
+    await switchTo('previous_conversation');
+    await switchTo('contact_notes');
+    await switchTo('conversation_actions');
+    await switchTo('shared_files');
+    const more = bar.get('button[aria-expanded]');
+    await more.trigger('click');
+    expect(more.attributes('aria-expanded')).toBe('true');
+    await more.trigger('keydown', { key: 'Escape' });
+    expect(more.attributes('aria-expanded')).toBe('false');
+    await more.trigger('click');
+    const macro = bar
+      .findAll('button')
+      .find(
+        button => button.text() === 'CONVERSATION_SIDEBAR.ACCORDION.MACROS'
+      );
+    await macro.trigger('click');
+    expect(more.attributes('aria-expanded')).toBe('false');
+    expect(
+      wrapper.getComponent({ name: 'InboxConversationTools' }).props('tool')
+    ).toBe('macros');
+    await switchTo('shared_files');
+    await bar.get('[aria-haspopup="dialog"]').trigger('click');
+    expect(openCustomer).toHaveBeenCalledOnce();
+    expect(
+      wrapper.getComponent({ name: 'InboxConversationTools' }).props('tool')
+    ).toBe('shared_files');
+    await bar.get('[data-overview-protocols]').trigger('click');
+    expect(wrapper.find('[data-testid="branef-overview"]').exists()).toBe(true);
+    await switchTo('previous_conversation');
+    await chat.trigger('click');
+    expect(wrapper.find(navSelector).exists()).toBe(false);
+    expect(wrapper.get('[data-draft]').element.value).toBe('draft');
+    await overview.trigger('click');
+    bar = wrapper.get(navSelector);
+    await switchTo('contact_notes');
+    await wrapper.setProps({ currentConversationId: 23 });
+    expect(wrapper.find(navSelector).exists()).toBe(false);
+    expect(
+      wrapper.findComponent({ name: 'InboxConversationTools' }).exists()
+    ).toBe(false);
   });
 
   it('places the native tools after Tasks and passes only the selected Account conversation to them', async () => {

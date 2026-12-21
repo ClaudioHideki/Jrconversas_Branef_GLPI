@@ -1,6 +1,7 @@
 <script setup>
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import BranefHandlingBadge from './BranefHandlingBadge.vue';
+import BranefOverviewNav from './BranefOverviewNav.vue';
 import { branefHandling } from './branefHandling';
 import { useI18n } from 'vue-i18n';
 import {
@@ -367,6 +368,9 @@ const workspaceTabs = computed(() =>
 const primaryTabs = computed(() =>
   compact.value ? ['CONVERSATION', 'OVERVIEW'] : workspaceTabs.value
 );
+const primaryActive = key =>
+  tab.value === key ||
+  (compact.value && key === 'OVERVIEW' && tab.value !== 'CONVERSATION');
 const overviewTools = computed(() =>
   [
     'shared_files',
@@ -374,6 +378,19 @@ const overviewTools = computed(() =>
     'conversation_actions',
     'previous_conversation',
   ].map(key => toolDefinitions[key])
+);
+const otherOverviewTools = computed(() =>
+  workspaceTabs.value
+    .filter(
+      key =>
+        !primaryTabs.value.includes(key) &&
+        !overviewTools.value.some(tool => tool.key === key)
+    )
+    .map(key => ({
+      key,
+      label: workspaceLabels.value[key],
+      disabled: CONVERSATION_TOOL_KEYS.has(key) && !nativeToolsReady.value,
+    }))
 );
 const cycleHistory = computed(() => {
   if (!nativeToolsReady.value) return [];
@@ -1237,7 +1254,7 @@ onBeforeUnmount(() => {
               type="button"
               class="flex shrink-0 items-center whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-n-brand disabled:cursor-not-allowed disabled:opacity-40"
               :class="
-                tab === key
+                primaryActive(key)
                   ? (
                       WORKSPACE_APPEARANCE[key] ||
                       WORKSPACE_APPEARANCE.CONVERSATION
@@ -1247,10 +1264,7 @@ onBeforeUnmount(() => {
                       WORKSPACE_APPEARANCE.CONVERSATION
                     ).idle
               "
-              :aria-pressed="
-                tab === key ||
-                (compact && key === 'OVERVIEW' && tab !== 'CONVERSATION')
-              "
+              :aria-pressed="primaryActive(key)"
               :aria-label="workspaceLabels[key]"
               :title="workspaceLabels[key]"
               :disabled="
@@ -1332,6 +1346,21 @@ onBeforeUnmount(() => {
             {{ t('SOFTPHONE.CENTRAL.REJECT') }}
           </button>
         </div>
+        <BranefOverviewNav
+          v-if="
+            compact &&
+            tab !== 'CONVERSATION' &&
+            ready &&
+            hasSelection &&
+            contactId
+          "
+          :current="tab"
+          :tools="overviewTools"
+          :other-tools="otherOverviewTools"
+          :ready="nativeToolsReady"
+          @select="selectWorkspaceTab"
+          @customer="customerDialog.open()"
+        />
         <div
           v-show="voiceView && tab === 'CONVERSATION'"
           class="min-h-0 flex-1 overflow-y-auto"
@@ -1626,27 +1655,7 @@ onBeforeUnmount(() => {
           data-testid="branef-overview"
           class="min-h-0 flex-1 overflow-y-auto bg-n-slate-2 p-4 text-sm text-n-slate-12"
         >
-          <div class="flex flex-wrap gap-2">
-            <button
-              v-for="item in overviewTools"
-              :key="item.key"
-              type="button"
-              :data-conversation-tool="item.key"
-              :disabled="!nativeToolsReady"
-              class="flex items-center gap-2 rounded-lg border border-n-blue-6 bg-n-solid-1 px-3 py-2 font-semibold text-n-blue-11 hover:bg-n-blue-3 disabled:opacity-50"
-              @click="selectWorkspaceTab(item.key)"
-            >
-              <span :class="item.icon" />{{ item.short(t) }}
-            </button>
-            <button
-              type="button"
-              class="rounded-lg bg-n-brand px-3 py-2 font-semibold text-white"
-              @click="customerDialog.open()"
-            >
-              {{ labels.CUSTOMER }}
-            </button>
-          </div>
-          <div class="mt-4 rounded-lg border border-n-weak bg-n-solid-1 p-4">
+          <div class="rounded-lg border border-n-weak bg-n-solid-1 p-4">
             <h2 class="mb-3 text-base font-semibold">
               {{ t('JRC_CONTACT_CENTER.INBOX.PROTOCOLS') }}
               {{ cycleHistory.length }}
@@ -1683,29 +1692,6 @@ onBeforeUnmount(() => {
               </span>
             </div>
           </div>
-          <details
-            class="mt-3 rounded-lg border border-n-weak bg-n-solid-1 p-3"
-          >
-            <summary class="cursor-pointer font-semibold">
-              {{ t('JRC_CONTACT_CENTER.INBOX.OTHER_TOOLS') }}
-            </summary>
-            <div class="mt-2 flex flex-wrap gap-2">
-              <button
-                v-for="key in workspaceTabs.filter(
-                  k =>
-                    !primaryTabs.includes(k) &&
-                    !overviewTools.some(tool => tool.key === k)
-                )"
-                :key="key"
-                type="button"
-                :disabled="CONVERSATION_TOOL_KEYS.has(key) && !nativeToolsReady"
-                class="rounded-md border border-n-weak px-3 py-2 hover:bg-n-blue-2 disabled:opacity-50"
-                @click="selectWorkspaceTab(key)"
-              >
-                {{ workspaceLabels[key] }}
-              </button>
-            </div>
-          </details>
         </section>
         <InboxCustomerOverview
           v-if="
@@ -1722,6 +1708,7 @@ onBeforeUnmount(() => {
         />
         <InboxConversationTools
           v-if="nativeToolsReady && CONVERSATION_TOOL_KEYS.has(tab)"
+          :compact="compact"
           :key="`${accountId}:${currentUserId}:${currentConversationId}`"
           :account-id="accountId"
           :conversation-id="currentConversationId"

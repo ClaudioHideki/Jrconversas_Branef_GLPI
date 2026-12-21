@@ -91,6 +91,10 @@ class JrcServiceDesk::Intake::Handoff
     status = error || intake&.fetch(:state) || 'coleta parcial, aguardando o atendente'
     body = "Atendimento encaminhado à equipe. Registro GLPI: #{status}. Nenhum protocolo remoto foi confirmado nesta transferência.\n\n" \
            "Dados da coleta:\n#{JSON.pretty_generate(@arguments.fetch('input'))}"
-    Messages::MessageBuilder.new(@authority.user, @conversation, content: body, private: true).perform
+    @conversation.messages.create!(
+      account_id: @conversation.account_id, inbox_id: @conversation.inbox_id,
+      sender: @authority.user, message_type: :outgoing, private: true, content: body,
+      additional_attributes: { 'jrc_intake_handoff' => true }
+    )
   end
 end

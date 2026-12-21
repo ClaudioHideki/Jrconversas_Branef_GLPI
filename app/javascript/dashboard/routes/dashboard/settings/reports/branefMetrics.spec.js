@@ -1,4 +1,119 @@
-import { panel, groupBy, review, csvCell } from './branefMetrics';
+import {
+  panel,
+  groupBy,
+  review,
+  csvCell,
+  selectTickets,
+  agentOptions,
+  periodRange,
+} from './branefMetrics';
+describe('Busca gerencial da BRANEF', () => {
+  it('uses the complete previous calendar month at year and leap boundaries', () => {
+    expect(periodRange('previous', '2026-01-01')).toEqual([
+      '2025-12-01',
+      '2025-12-31',
+    ]);
+    expect(periodRange('previous', '2024-03-10')).toEqual([
+      '2024-02-01',
+      '2024-02-29',
+    ]);
+  });
+  it('counts each GLPI ticket once in totals and once per participating technician', () => {
+    const rows = [
+      {
+        id: 1,
+        technicians: ['Ana', 'Bia', 'Ana'],
+        day: '2025-01-01',
+        deadline: '2025-01-03',
+        exceeded: true,
+      },
+      { id: 2, technicians: ['Ana'], day: '2026-02-03' },
+    ];
+    expect(
+      groupBy(rows, 'technician').map(item => [item.label, item.total])
+    ).toEqual([
+      ['Ana', 2],
+      ['Bia', 1],
+    ]);
+    expect(groupBy(rows, 'year').map(item => item.label)).toEqual([
+      '2025',
+      '2026',
+    ]);
+    expect(panel(rows, '', '')).toMatchObject({
+      total: 2,
+      withDeadline: 1,
+      exceeded: 1,
+    });
+  });
+  const tickets = [
+    {
+      id: 10,
+      day: '2024-02-29',
+      agent: 'João',
+      agent_id: 12,
+      technician: 'Ana',
+      queue: 'N1',
+      entity: 'Bahia',
+      status: 5,
+      protocol: 'JRC-9-10',
+    },
+    {
+      id: 11,
+      day: '2024-03-01',
+      agent: 'João',
+      agent_id: 17,
+      technician: 'Bia',
+      queue: 'N2',
+      entity: 'Bahia',
+      status: 2,
+    },
+    { id: 12, day: null, status: 1, technician: 'Ana' },
+  ];
+  it('keeps homonymous agents separate and distinguishes JRC agents from GLPI technicians', () => {
+    expect(agentOptions(tickets).map(item => item.label)).toEqual([
+      'João · #12',
+      'João · #17',
+    ]);
+    expect(
+      selectTickets(tickets, {
+        agent: '12',
+        technician: 'Ana',
+        query: 'joao',
+        status: '5',
+        queue: 'N1',
+        entity: 'Bahia',
+      })
+    ).toEqual([tickets[0]]);
+    expect(selectTickets(tickets, { agent: '12', technician: 'Bia' })).toEqual(
+      []
+    );
+    expect(selectTickets(tickets, { agent: 'none' })).toEqual([tickets[2]]);
+    expect(selectTickets(tickets, { query: 'JRC-9-10' })).toEqual([tickets[0]]);
+  });
+  it('distinguishes customer scores, GLPI scores and rubric results from a specific dialogue', () => {
+    const low = { rating: 1, score: 20, chat: 'negative', dialogueScore: 100 };
+    expect(review(low)).toBe('CSAT baixo · diálogo excelente');
+    expect(review({ ...low, dialogueScore: null })).toBe('Revisar nota baixa');
+    expect(panel([low], '', '').csat).toBe(0);
+    expect(panel([low], '', '').excellentLow).toBe(1);
+    expect(panel([{ ...low, rating: 4 }], '', '').excellentLow).toBe(0);
+    expect(
+      panel([{ ...low, dialogueScore: null, score: 100 }], '', '').excellentLow
+    ).toBe(0);
+  });
+  it('includes undated tickets in the entire authorized history only', () => {
+    expect(panel(tickets, '', '').total).toBe(3);
+    expect(panel(tickets, '2024-02-29', '2024-03-01').total).toBe(2);
+    expect(
+      groupBy(tickets, 'week').reduce((n, group) => n + group.total, 0)
+    ).toBe(3);
+    expect(periodRange('7', '2024-03-02')).toEqual([
+      '2024-02-25',
+      '2024-03-02',
+    ]);
+    expect(periodRange('all', '2024-03-02')).toEqual(['', '']);
+  });
+});
 describe('Branef GLPI operations', () => {
   const rows = [
     { id: 1, day: '2026-11-25', status: 2 },

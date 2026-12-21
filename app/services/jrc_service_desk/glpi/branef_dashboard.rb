@@ -33,7 +33,8 @@ class JrcServiceDesk::Glpi::BranefDashboard
         rows << record
       end
     end
-    { items: rows, state: data.coverage[:state], collected_at: data.coverage[:collected_at] || data.observed_at }
+    { items: rows, state: data.coverage[:state], collected_at: data.coverage[:collected_at] || data.observed_at,
+      coverage: data.coverage.slice(:observed, :indexed), rubric_enabled: ENV['BRANEF_GLPI_RESPONSE_RUBRIC_ACCOUNT_ID'] == @account.id.to_s }
   end
 
   # Analyze only the selected protocol, never the entire permanent conversation.
@@ -58,7 +59,9 @@ class JrcServiceDesk::Glpi::BranefDashboard
       raise Pundit::NotAuthorizedError if [1, '1', true].include?(ticket['is_deleted'])
     end
     messages = JrcServiceDesk::BranefResolution::Transcript.new(cycle).public_dialogue
-    JrcAi::ConversationSentiment.review_dialogue(reader, conversation, messages)
+    member = cycle.account_user
+    operator_id = member.user_id if member&.account_id == @account.id
+    JrcAi::ConversationSentiment.review_dialogue(reader, conversation, messages, operator_id: operator_id)
   end
 
   private
@@ -110,22 +113,32 @@ class JrcServiceDesk::Glpi::BranefDashboard
 
   def project(ticket)
     row = ticket.payload
-    opened = moment(row['date'])
-    solved = moment(row['solvedate']) if [5, 6].include?(row['status'].to_i)
-    deadline = moment(row['time_to_resolve'])
-    technician = History.assigned_label(row['assigned_user_ids'], @names) || label(row['technician'], nil)
+    opened = moment(row['date'].presence || row['opened_at'])
+    solved = moment(row['solvedate'].presence || row['solved_at']) if [5, 6].include?(row['status'].to_i)
+    deadline = moment(row['time_to_resolve'].presence || row['solution_deadline'])
+    assigned = History.assigned_label(row['assigned_user_ids'], @names)
+    technicians = if assigned
+                    row['assigned_user_ids'].map { |id| @names.fetch(id.to_i) }.uniq
+                  else
+                    Array(History.source_label(row['technician'])).compact_blank
+                  end
     { id: ticket.remote_id, day: opened&.to_date&.iso8601, status: row['status'].to_i, priority: row['priority'],
+      title: label(row['title'], nil), type: row['type'].to_i,
       entity_id: ticket.entity_id, entity: label(row['entity'], "Entidade ##{ticket.entity_id}"),
       category: label(row['category'], row['itilcategories_id'].to_i.positive? ? "Categoria ##{row['itilcategories_id']}" : 'Sem categoria'),
-      technician: technician, queue: label(row['group'], nil), days: elapsed(opened, solved, 86_400.0),
+      technician: technicians.join(', ').presence, technicians: technicians,
+      queue: label(row['group'], nil), days: elapsed(opened, solved, 86_400.0),
       deadline: deadline&.iso8601, solved_at: solved&.iso8601, sla_id: row['slas_id_ttr'],
+      exceeded: [1, '1', true].include?(row['solution_exceeded']),
       on_time: (solved <= deadline if deadline && solved && opened && solved >= opened) }
   end
 
   def attendance_fields(cycle, rating)
     member = cycle.account_user
     member = nil unless member&.account_id == @account.id
-    { protocol: cycle.protocol, agent: member&.user&.name, profile: member&.role, rating: rating,
+    { protocol: cycle.protocol, agent_id: member&.id, agent: member&.user&.name, profile: member&.role, rating: rating,
+      attendance_day: cycle.created_at&.in_time_zone(@zone)&.to_date&.iso8601,
+      closed_day: cycle.closed_at&.in_time_zone(@zone)&.to_date&.iso8601,
       conversation: cycle.conversation.display_id }
   end
 
@@ -138,6 +151,6 @@ class JrcServiceDesk::Glpi::BranefDashboard
     end.min
     complete = result.dig('source_window', 'omitted_records') == 0 && result.dig('period', 'scope') == 'ticket'
     { score: result.dig('quality_rubric', 'score'), sentiment: result.dig('report', 'customer_sentiment'),
-      minutes: (elapsed(moment(row['date']), first, 60.0) if complete), analyzed: result['analyzed_at'] }
+      minutes: (elapsed(moment(row['date'].presence || row['opened_at']), first, 60.0) if complete), analyzed: result['analyzed_at'] }
   end
 end

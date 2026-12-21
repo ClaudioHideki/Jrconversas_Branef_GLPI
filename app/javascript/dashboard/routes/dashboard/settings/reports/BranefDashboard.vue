@@ -1,7 +1,13 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
+import operationLabels from '../../../../i18n/locale/en/jrcGlpi.json';
 import { createServiceDeskGlpiClient } from 'dashboard/api/serviceDeskGlpi';
 import {
+  agentOptions,
+  divergent,
+  excellentLow,
+  periodRange,
+  selectTickets,
   panel,
   groupBy,
   low,
@@ -13,11 +19,52 @@ import {
 
 const props = defineProps({ accountId: { type: Number, required: true } });
 const labels = Object.freeze({
+  all: 'Todos',
+  dateBasis: 'Usar data de',
+  additional: 'Mais filtros',
+  withDeadline: 'Com prazo',
+  withoutDeadline: 'Sem prazo',
+  overdue: 'Prazo excedido no GLPI',
+  linked: 'Com protocolo JRC',
+  shared:
+    'Um chamado com mais de um técnico aparece na linha de cada um e conta uma vez no total.',
+  analysis: 'Análise de chamados no GLPI',
+  responsible: 'Responsáveis no GLPI',
+  original: 'Relatório de origem',
+  priority: 'Prioridade',
+  type: 'Tipo',
+  link: 'Vínculo JRC',
+  onlyLow: 'CSAT baixo',
+  excellent: 'CSAT baixo · diálogo excelente',
+  nicoChat: 'NICO · chat',
+  quality: 'Qualidade da conversa',
+  noQuality: 'Sem pontuação completa para este diálogo.',
+  multiple: 'Não foi possível atribuir todo o diálogo a um único agente.',
+  disabled: 'Pontuação do diálogo desativada nesta conta.',
+  customerScore:
+    'A nota original do cliente permanece no CSAT. O NICO avalia separadamente as respostas do agente.',
+  investigate: 'Revisar notas baixas',
+  cancel: 'Interromper após o atual',
+  reviewInfo:
+    'Revisão opcional do texto público de protocolos encerrados. Cada nova análise usa a cota do NICO. O resultado vale nesta consulta.',
+  coverage: 'Indexados / observados',
+  access: 'Consultar acessos do GLPI',
+  permitted: 'Com permissão no perfil',
+  restricted: 'Restritas',
+  undecided: 'Sem confirmação',
+  accessNote:
+    'A permissão do perfil ainda depende da verificação de cada item no GLPI.',
+  accessError: 'A consulta de permissões não está disponível.',
+  noAgent: 'Sem agente JRC identificado',
+  reset: 'Limpar filtros',
+  results: 'Ver chamados',
+  period: 'Período de abertura',
+  status: 'Status GLPI',
   filterLabel: 'Filtrar detalhes',
-  searchHint: 'Agente, chamado, protocolo, fila ou categoria',
-  painelOperacionalBranef: 'Painel operacional · Branef',
+  searchHint: 'Número, título, protocolo ou agente',
+  painelOperacionalBranef: 'Chamados e qualidade do atendimento',
   chamadosPorDataDeAberturaNo:
-    'Chamados por data de abertura no GLPI · Situação na coleta de',
+    'Chamados da última coleta autorizada do GLPI · Atualização em',
   atualizarPainel: 'Atualizar painel',
   baixarCsv: 'Baixar CSV',
   carregandoChamados: 'Carregando chamados…',
@@ -25,7 +72,7 @@ const labels = Object.freeze({
     'Dados indisponíveis. Confira a permissão de relatórios e a última coleta no Service Desk.',
   dadosParciais: 'Dados parciais.',
   registrosSemDataDeAberturaFicaram:
-    'registros sem data de abertura ficaram fora dos cálculos.',
+    'sem a data selecionada. Visíveis em Todos os períodos.',
   de: 'De',
   ate: 'Até',
   pesquisar: 'Pesquisar',
@@ -35,10 +82,10 @@ const labels = Object.freeze({
   outros: 'Outros',
   chamadosAnterioresAoPeriodoAindaEstao:
     'chamados anteriores ao período ainda estão em carteira. A taxa considera somente os abertos no período.',
-  abertosEResolvidos: '· abertos e resolvidos',
+  abertosEResolvidos: '· volume e qualidade',
   anterior: 'Anterior',
   proximo: 'Próximo',
-  abertos: 'Abertos',
+  abertos: 'Chamados',
   resolvidos: 'Resolvidos',
   resolucao: 'Resolução',
   dias: 'Dias',
@@ -73,18 +120,57 @@ const labels = Object.freeze({
   csatConsideraNotas4E5:
     'CSAT considera notas 4 e 5 sobre as respostas dos protocolos vinculados. Notas 1 e 2 pedem revisão. A percepção do cliente permanece registrada.',
   nicoUsaAUltimaAnaliseEm:
-    'NICO usa a última análise em lote deste administrador para a versão coletada do chamado. Compreensão 15, cordialidade 10, clareza 10, escrita 10 e encaminhamento 15. O total de 60 é convertido para 100.',
+    'A nota GLPI vem da análise da versão coletada. A nota do chat usa somente respostas públicas atribuíveis ao atendente do protocolo. Compreensão 15, cordialidade 10, clareza 10, escrita 10 e encaminhamento 15. O total de 60 é convertido para 100.',
   haDivergenciaComNota1Ou:
-    'Há divergência com nota 1 ou 2 e qualidade ≥ 80 ou diálogo positivo, ou nota 4 ou 5 e qualidade abaixo de 60 ou diálogo negativo. Revise o contexto antes de concluir. A revisão do chat considera até 100 mensagens públicas deste protocolo e vale nesta consulta.',
+    'CSAT baixo corresponde a 1 ou 2. Uma revisão do diálogo com os cinco critérios pontuados e nota ≥ 90 indica atendimento excelente. Nota ≥ 80 e CSAT baixo sinalizam divergência. Sem nota de diálogo, o GLPI e o sentimento são apenas sinais de triagem. Revise o contexto antes de concluir. A revisão do chat considera até 100 mensagens públicas deste protocolo e vale nesta consulta.',
 });
 const timezone = 'America/Sao_Paulo';
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(
   new Date()
 );
-const from = ref(today.slice(0, 8) + '01');
-const to = ref(today);
-const query = ref('');
-const dimension = ref('entity');
+const from = ref('');
+const to = ref('');
+const dateBasis = ref('day');
+const dateChoices = {
+  day: 'Abertura GLPI',
+  attendance_day: 'Início no JRC',
+  closed_day: 'Encerramento JRC',
+};
+const criteria = {
+  understanding: 'Compreensão',
+  courtesy: 'Cordialidade',
+  clarity: 'Clareza',
+  writing: 'Escrita',
+  follow_through: 'Encaminhamento',
+};
+const coverage = ref(null);
+const accesses = ref(null);
+const checkingAccess = ref(false);
+const batch = ref(null);
+const rubricEnabled = ref(false);
+const emptyFilters = () => ({
+  query: '',
+  type: '',
+  link: '',
+  priority: '',
+  agent: '',
+  technician: '',
+  status: '',
+  entity: '',
+  queue: '',
+  category: '',
+});
+const filters = ref(emptyFilters());
+const periods = [
+  ['all', 'Todos os períodos'],
+  ['month', 'Mês atual'],
+  ['previous', 'Mês anterior'],
+  ['7', '7 dias'],
+  ['30', '30 dias'],
+  ['90', '90 dias'],
+];
+const detailList = ref(null);
+const dimension = ref('agent');
 const subgroup = ref('');
 const tab = ref('all');
 const page = ref(1);
@@ -108,6 +194,7 @@ const dimensions = {
   day: 'Dia',
   week: 'Semana',
   month: 'Mês',
+  year: 'Ano',
 };
 const statuses = [
   '—',
@@ -133,19 +220,33 @@ const pctWidth = (n, total) => String((100 * n) / total) + '%';
 const pct = n => format(n, '%');
 const localDate = value =>
   value ? new Date(value).toLocaleString('pt-BR', { timeZone: timezone }) : '—';
-const dayLabel = day => day.split('-').reverse().join('/');
+const dayLabel = day => (day ? day.split('-').reverse().join('/') : '—');
 const groupLabel = label =>
   ['day', 'month', 'week'].includes(dimension.value) ? dayLabel(label) : label;
-const normal = value =>
-  String(value)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
 const invalid = computed(
-  () => !from.value || !to.value || from.value > to.value
+  () => Boolean(from.value) !== Boolean(to.value) || from.value > to.value
 );
+function setPeriod(key) {
+  [from.value, to.value] = periodRange(key, today);
+}
+function isPeriod(key) {
+  const [start, end] = periodRange(key, today);
+  return start === from.value && end === to.value;
+}
+function resetFilters() {
+  filters.value = emptyFilters();
+  dateBasis.value = 'day';
+  setPeriod('all');
+  tab.value = 'all';
+  dimension.value = 'agent';
+  subgroup.value = '';
+  groupPage.value = 1;
+  page.value = 1;
+}
 async function load() {
   state.value = 'loading';
+  coverage.value = null;
+  accesses.value = null;
   message.value = '';
   records.value = [];
   try {
@@ -156,9 +257,13 @@ async function load() {
       await api.get(props.accountId, 'branef_dashboard', {}, signal)
     ).data;
     const names = new Map(data.entities.map(e => [Number(e.id), e.name]));
+    const agentLabels = new Map(
+      agentOptions(result.items).map(item => [item.key, item.label])
+    );
     records.value = result.items
       .map(x => ({
         ...x,
+        agent: agentLabels.get(String(x.agent_id)) || x.agent,
         entity: sourcePath(names.get(Number(x.entity_id)) || x.entity),
         category: sourcePath(x.category),
         queue: sourcePath(x.queue),
@@ -168,6 +273,8 @@ async function load() {
       }))
       .sort((a, b) => b.id - a.id);
     state.value = result.state;
+    coverage.value = result.coverage;
+    rubricEnabled.value = result.rubric_enabled === true;
     date.value = result.collected_at;
   } catch {
     state.value = 'error';
@@ -175,28 +282,58 @@ async function load() {
 }
 onMounted(load);
 onBeforeUnmount(() => controller.abort());
-const missing = computed(() => records.value.filter(x => !x.day).length);
-const searched = computed(() => {
-  const q = normal(query.value.trim());
-  return q
-    ? records.value.filter(x =>
-        normal(
-          [
-            '#' + x.id,
-            x.agent,
-            x.technician,
-            x.protocol,
-            x.queue,
-            x.category,
-            x.entity,
-            x.profile,
-          ].join(' ')
-        ).includes(q)
-      )
-    : records.value;
+const agents = computed(() => agentOptions(records.value));
+const filterOptions = computed(() => {
+  function choices(key) {
+    const values = records.value.flatMap(x =>
+      key === 'technician' ? x.technicians || [x.technician] : [x[key]]
+    );
+    return [...new Set(values.filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+      .map(label => ({ key: label, label }));
+  }
+  return {
+    agent: [...agents.value, { key: 'none', label: labels.noAgent }],
+    technician: choices('technician'),
+    status: statuses
+      .slice(1)
+      .map((label, i) => ({ key: String(i + 1), label })),
+    queue: choices('queue'),
+    entity: choices('entity'),
+    category: choices('category'),
+    priority: [
+      'Muito baixa',
+      'Baixa',
+      'Média',
+      'Alta',
+      'Muito alta',
+      'Crítica',
+    ].map((label, i) => ({ key: String(i + 1), label })),
+    type: [
+      { key: '1', label: 'Incidente' },
+      { key: '2', label: 'Requisição' },
+    ],
+    link: [
+      { key: 'yes', label: 'Com protocolo' },
+      { key: 'no', label: 'Sem vínculo único' },
+    ],
+  };
 });
+const expandedFilters = ref(false);
+const secondary = ['category', 'priority', 'type', 'link'];
+const secondaryCount = computed(
+  () => secondary.filter(key => filters.value[key]).length
+);
+const searched = computed(() => selectTickets(records.value, filters.value));
+const missing = computed(
+  () => searched.value.filter(x => !x[dateBasis.value]).length
+);
 const groups = computed(() =>
-  groupBy(panel(searched.value, from.value, to.value).rows, dimension.value)
+  groupBy(
+    panel(searched.value, from.value, to.value, dateBasis.value).rows,
+    dimension.value,
+    dateBasis.value
+  )
 );
 const groupRows = computed(() =>
   groups.value.slice((groupPage.value - 1) * 6, groupPage.value * 6)
@@ -204,19 +341,30 @@ const groupRows = computed(() =>
 const maxTotal = computed(() => Math.max(1, ...groups.value.map(x => x.total)));
 const report = computed(() => {
   const selected = groups.value.find(x => x.label === subgroup.value);
-  if (!selected) return panel(searched.value, from.value, to.value);
+  if (!selected)
+    return panel(searched.value, from.value, to.value, dateBasis.value);
+  if (dimension.value === 'technician') return selected;
   const matching = searched.value.filter(
     x => (x[dimension.value] || 'Não identificado') === subgroup.value
   );
-  return ['day', 'week', 'month'].includes(dimension.value)
+  return ['day', 'week', 'month', 'year'].includes(dimension.value)
     ? selected
-    : panel(matching, from.value, to.value);
+    : panel(matching, from.value, to.value, dateBasis.value);
+});
+const indicatorRows = computed(() => {
+  const r = report.value;
+  return [
+    [labels.withDeadline, r.withDeadline],
+    [labels.withoutDeadline, r.total - r.withDeadline],
+    [labels.overdue, r.exceeded],
+    [labels.linked, r.linked],
+  ];
 });
 const tiles = computed(() => {
   const a = report.value;
   return [
     [
-      'Abertos no período',
+      from.value ? 'Chamados no período' : 'Chamados na coleta',
       format(a.total),
       'bg-n-blue-2 text-n-blue-11',
       format(a.fresh) + ' novos',
@@ -235,7 +383,7 @@ const tiles = computed(() => {
     ],
     [
       'Resolução média',
-      format(a.days, ' dias'),
+      format(a.days, a.days === 1 ? ' dia' : ' dias'),
       'bg-n-violet-2 text-n-violet-11',
       a.rows.filter(x => Number.isFinite(x.days)).length + ' com duração',
     ],
@@ -255,10 +403,13 @@ const tiles = computed(() => {
       'CSAT positivo',
       pct(a.csat),
       'bg-n-violet-2 text-n-violet-11',
-      a.answers + ' respostas · ' + a.low + ' notas baixas',
+      a.answers +
+        (a.answers === 1 ? ' resposta · ' : ' respostas · ') +
+        a.low +
+        (a.low === 1 ? ' nota baixa' : ' notas baixas'),
     ],
     [
-      'Qualidade NICO',
+      'NICO · respostas GLPI',
       format(a.score, '/100'),
       'bg-n-ruby-2 text-n-ruby-11',
       a.rows.filter(x => Number.isFinite(x.score)).length +
@@ -272,7 +423,8 @@ const filtered = computed(() =>
   report.value.rows.filter(row => {
     if (tab.value === 'low') return low(row);
     if (tab.value === 'answered') return !!row.rating;
-    if (tab.value === 'alert') return review(row) === 'Divergência';
+    if (tab.value === 'alert') return divergent(row);
+    if (tab.value === 'excellent') return excellentLow(row);
     if (tab.value === 'late') return row.on_time === false;
     if (tab.value === 'open') return row.status < 5;
     return true;
@@ -281,13 +433,44 @@ const filtered = computed(() =>
 const visible = computed(() =>
   filtered.value.slice((page.value - 1) * 15, page.value * 15)
 );
-watch([from, to, query, dimension, records], () => {
-  subgroup.value = '';
-  groupPage.value = 1;
-});
+watch(
+  [from, to, dateBasis, () => ({ ...filters.value }), dimension, records],
+  () => {
+    subgroup.value = '';
+    groupPage.value = 1;
+  }
+);
 watch([filtered, tab, subgroup], () => {
   page.value = 1;
 });
+async function loadAccess() {
+  checkingAccess.value = true;
+  try {
+    const { data } = await api.get(props.accountId, 'capabilities', {}, signal);
+    const summary = { permitted: [], restricted: [], undecided: [] };
+    data.operations.forEach(item => {
+      let key = 'undecided';
+      if (!item.permitted || item.source_allowed === false) key = 'restricted';
+      else if (item.source_checked && item.source_allowed === true)
+        key = 'permitted';
+      const name =
+        operationLabels.JRC_GLPI.operations[
+          item.operation.replaceAll('.', '_')
+        ];
+      summary[key].push(name || item.operation);
+    });
+    accesses.value = summary;
+  } catch {
+    accesses.value = 'error';
+  } finally {
+    checkingAccess.value = false;
+  }
+}
+const lowToReview = computed(() =>
+  filtered.value.filter(
+    row => low(row) && row.protocol && row.closed_day && !row.evidence
+  )
+);
 const sla = row => {
   if (typeof row.on_time !== 'boolean') return 'Não medido';
   return row.on_time ? 'No prazo' : 'Em atraso';
@@ -311,6 +494,9 @@ async function analyze(row) {
           setTimeout(resolve, 2500);
         })
     );
+    row.dialogueScore = result.quality?.score ?? null;
+    row.quality = result.quality;
+    row.qualityScope = result.quality_scope;
     row.chat = result.sentiment;
     row.evidence = result.evidence;
     row.count = result.count;
@@ -323,11 +509,61 @@ async function analyze(row) {
     busy.value = null;
   }
 }
+async function reviewLow() {
+  if (batch.value || busy.value || invalid.value) return;
+  const queue = lowToReview.value;
+  if (!queue.length) return;
+  batch.value = { total: queue.length, done: 0, failed: 0, cancelled: false };
+  const progress = batch.value;
+  while (progress.done < progress.total) {
+    const row = queue[progress.done];
+    if (progress.cancelled || signal.aborted) break;
+    // One protocol at a time. Only the operator's explicit action can start a review.
+    // eslint-disable-next-line no-await-in-loop
+    await analyze(row);
+    progress.done += 1;
+    if (!row.evidence) {
+      progress.failed += 1;
+      break;
+    }
+  }
+  message.value =
+    'Revisão de notas baixas · ' +
+    (progress.done - progress.failed) +
+    ' de ' +
+    progress.total +
+    ' concluídas.' +
+    (progress.failed
+      ? ' Interrompida por erro. Confira o acesso e a cota do NICO.'
+      : '');
+  batch.value = null;
+}
+function saveCsv(lines, scope) {
+  const url = URL.createObjectURL(
+    new Blob(
+      ['\uFEFF' + lines.map(line => line.map(csvCell).join(';')).join('\r\n')],
+      { type: 'text/csv;charset=utf-8' }
+    )
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download =
+    'Branef-' +
+    scope +
+    '-' +
+    (from.value ? from.value + '-' + to.value : 'historico') +
+    '.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 function download() {
   const lines = [
     [
       'Chamado',
+      'Título',
       'Protocolo',
+      'Início JRC',
+      'Encerramento JRC',
       'Abertura',
       'Entidade',
       'Categoria',
@@ -346,10 +582,15 @@ function download() {
       'Sentimento GLPI',
       'Sentimento JRC',
       'Revisão',
+      'NICO diálogo /100',
+      ...Object.values(criteria),
     ],
     ...filtered.value.map(x => [
       x.id,
+      x.title,
       x.protocol,
+      x.attendance_day,
+      x.closed_day,
       x.day,
       x.entity,
       x.category,
@@ -368,19 +609,59 @@ function download() {
       sentiments[x.sentiment],
       sentiments[x.chat],
       review(x),
+      x.dialogueScore,
+      ...Object.keys(criteria).map(key => x.quality?.criteria?.[key]?.points),
     ]),
   ];
-  const url = URL.createObjectURL(
-    new Blob(
-      ['\uFEFF' + lines.map(line => line.map(csvCell).join(';')).join('\r\n')],
-      { type: 'text/csv;charset=utf-8' }
-    )
-  );
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'Branef-' + from.value + '-' + to.value + '.csv';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveCsv(lines, 'chamados');
+}
+const summaryTitle = computed(
+  () =>
+    'Exportar resumo por ' +
+    dimensions[dimension.value].replace(/^./, letter => letter.toLowerCase())
+);
+function downloadSummary() {
+  const lines = [
+    [
+      dimensions[dimension.value],
+      'Base do período',
+      'De',
+      'Até',
+      'Chamados',
+      'Com protocolo JRC',
+      'Solucionados',
+      'Resolução (%)',
+      'SLA de solução (%)',
+      'CSAT positivo (%)',
+      'Respostas',
+      'CSAT 1–2',
+      'NICO GLPI /100',
+      'NICO chat /100',
+      'Diálogos pontuados',
+      'CSAT baixo · diálogo excelente',
+      'Divergências',
+    ],
+    ...groups.value.map(r => [
+      groupLabel(r.label),
+      dateChoices[dateBasis.value],
+      from.value,
+      to.value,
+      r.total,
+      r.linked,
+      r.solved,
+      format(r.rate),
+      format(r.sla),
+      format(r.csat),
+      r.answers,
+      r.low,
+      format(r.score),
+      format(r.dialogueScore),
+      r.reviewed,
+      r.excellentLow,
+      r.divergent,
+    ]),
+  ];
+  saveCsv(lines, 'resumo-' + dimension.value);
 }
 </script>
 
@@ -395,9 +676,20 @@ function download() {
         </h2>
         <p class="text-xs text-n-slate-11">
           {{ labels.chamadosPorDataDeAberturaNo }} {{ localDate(date) }}
+          <span v-if="coverage">
+            · {{ labels.coverage }} {{ coverage.indexed }} /
+            {{ coverage.observed }}</span
+          >
         </p>
       </div>
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-3">
+        <button
+          :disabled="checkingAccess || state === 'loading' || state === 'error'"
+          class="text-xs text-n-slate-11 hover:text-n-blue-11"
+          @click="loadAccess"
+        >
+          {{ labels.access }}
+        </button>
         <button
           class="font-medium text-n-blue-11"
           :disabled="state === 'loading' || !!busy"
@@ -425,14 +717,73 @@ function download() {
       {{ labels.dadosIndisponiveisConfiraAPermissaoDe }}
     </p>
     <template v-else>
+      <div
+        v-if="accesses"
+        class="mt-3 rounded-lg border border-n-weak p-3 text-xs"
+      >
+        <p v-if="accesses === 'error'" role="alert">{{ labels.accessError }}</p>
+        <template v-else>
+          <p class="mb-2 text-n-slate-11">{{ labels.accessNote }}</p>
+          <details v-for="(ops, key) in accesses" :key="key" class="py-1">
+            <summary class="cursor-pointer font-semibold">
+              {{ labels[key] }} ({{ ops.length }})
+            </summary>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <span
+                v-for="op in ops"
+                :key="op"
+                class="rounded bg-n-slate-2 px-2 py-1"
+                >{{ op }}</span
+              >
+            </div>
+          </details>
+        </template>
+      </div>
       <p
-        v-if="state !== 'complete' || missing"
+        v-if="state !== 'complete' || (missing && from)"
         class="mt-3 rounded bg-n-amber-2 p-2 text-n-amber-11"
       >
-        {{ labels.dadosParciais }} {{ missing }}
-        {{ labels.registrosSemDataDeAberturaFicaram }}
+        <span v-if="state !== 'complete'">{{ labels.dadosParciais }}</span>
+        <span v-if="missing"
+          >{{ missing }} {{ labels.registrosSemDataDeAberturaFicaram }}</span
+        >
       </p>
-      <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div
+        class="mt-5 flex flex-wrap items-center gap-2"
+        role="group"
+        :aria-label="labels.period"
+      >
+        <button
+          v-for="[key, label] in periods"
+          :key="key"
+          :aria-pressed="isPeriod(key)"
+          class="rounded-lg px-3 py-2 text-xs font-medium"
+          :class="
+            isPeriod(key)
+              ? 'bg-n-blue-3 text-n-blue-11'
+              : 'bg-n-alpha-1 text-n-slate-11 hover:bg-n-alpha-2'
+          "
+          @click="setPeriod(key)"
+        >
+          {{ label }}
+        </button>
+        <button class="ml-auto px-2 py-2 text-n-blue-11" @click="resetFilters">
+          {{ labels.reset }}
+        </button>
+      </div>
+      <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <label
+          >{{ labels.dateBasis
+          }}<select
+            v-model="dateBasis"
+            name="branef-date-basis"
+            class="mt-1 mb-0 w-full"
+          >
+            <option v-for="(title, key) in dateChoices" :value="key" :key="key">
+              {{ title }}
+            </option>
+          </select></label
+        >
         <label>
           {{ labels.de }}
           <input
@@ -454,7 +805,7 @@ function download() {
         <label class="sm:col-span-2">
           {{ labels.pesquisar }}
           <input
-            v-model="query"
+            v-model="filters.query"
             class="mb-0 mt-1 w-full"
             :placeholder="labels.searchHint"
             type="search"
@@ -468,6 +819,65 @@ function download() {
           </select></label
         >
       </div>
+      <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <label
+          v-for="(options, key) in filterOptions"
+          v-show="expandedFilters || !secondary.includes(key)"
+          :key="key"
+          class="min-w-0"
+        >
+          {{ dimensions[key] || labels[key] }}
+          <select
+            v-model="filters[key]"
+            :name="'branef-' + key"
+            class="mb-0 mt-1 w-full"
+          >
+            <option value="">{{ labels.all }}</option>
+            <option v-for="item in options" :key="item.key" :value="item.key">
+              {{ item.label }}
+            </option>
+          </select>
+        </label>
+      </div>
+      <div
+        class="mt-2 flex flex-wrap items-center gap-3 text-xs text-n-blue-11"
+      >
+        <button
+          class="inline-flex items-center gap-1 py-2 font-semibold"
+          :aria-expanded="expandedFilters"
+          @click="expandedFilters = !expandedFilters"
+        >
+          <span class="i-lucide-sliders-horizontal size-4" />{{
+            labels.additional
+          }}
+          <span v-if="secondaryCount">({{ secondaryCount }})</span>
+          <span
+            class="i-lucide-chevron-down size-4"
+            :class="{ 'rotate-180': expandedFilters }"
+          />
+        </button>
+        <a
+          :href="'/app/accounts/' + accountId + '/service-desk/reports'"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="sm:ml-auto hover:underline"
+          >{{ labels.original }}</a
+        >
+        <a
+          :href="'/app/accounts/' + accountId + '/service-desk/assignees'"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="hover:underline"
+          >{{ labels.responsible }}</a
+        >
+        <a
+          :href="'/app/accounts/' + accountId + '/service-desk/ticket-analysis'"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="hover:underline"
+          >{{ labels.analysis }}</a
+        >
+      </div>
       <p v-if="invalid" class="py-4 text-n-ruby-11">
         {{ labels.confiraAsDatasDoPeriodo }}
       </p>
@@ -479,7 +889,44 @@ function download() {
         >
           {{ groupLabel(subgroup) }} {{ labels.removerFiltro }}
         </button>
-        <div class="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div
+          class="mt-1 flex flex-wrap items-center gap-2 rounded-xl bg-n-slate-2 p-3 text-xs"
+        >
+          <button
+            class="rounded-lg bg-n-solid-1 px-3 py-2 font-medium text-n-blue-11"
+            @click="
+              tab = 'all';
+              detailList?.focus();
+            "
+          >
+            {{ labels.results }} ({{ report.total }})
+          </button>
+          <button
+            class="rounded-lg bg-n-ruby-3 px-3 py-2 font-medium text-n-ruby-11"
+            @click="
+              tab = 'low';
+              detailList?.focus();
+            "
+          >
+            {{ labels.onlyLow }} ({{ report.low }})
+          </button>
+          <button
+            class="rounded-lg bg-n-amber-3 px-3 py-2 font-medium text-n-amber-11"
+            @click="
+              tab = 'excellent';
+              detailList?.focus();
+            "
+          >
+            {{ labels.excellent }} ({{ report.excellentLow }})
+          </button>
+          <span class="ml-auto font-medium"
+            >{{ labels.nicoChat }} ·
+            {{ format(report.dialogueScore, '/100') }} ({{
+              report.reviewed
+            }})</span
+          >
+        </div>
+        <div class="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-4">
           <div
             v-for="[label, value, color, caption] in tiles"
             :key="label"
@@ -491,8 +938,28 @@ function download() {
             ><span class="text-xs">{{ caption }}</span>
           </div>
         </div>
+        <div
+          class="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border border-n-weak p-3 text-xs text-n-slate-11"
+        >
+          <span
+            v-for="[label, value] in indicatorRows"
+            :key="label"
+            class="inline-flex items-center whitespace-nowrap"
+          >
+            {{ label }}
+            <strong class="ml-1 text-n-slate-12">{{
+              format(value)
+            }}</strong></span
+          >
+        </div>
         <p
-          v-if="!subgroup || !['day', 'week', 'month'].includes(dimension)"
+          v-if="dimension === 'technician'"
+          class="mt-3 text-xs text-n-slate-11"
+        >
+          {{ labels.shared }}
+        </p>
+        <p
+          v-if="report.previous && dateBasis === 'day'"
           class="my-2 text-xs text-n-slate-11"
         >
           {{ labels.outros }} {{ report.previous }}
@@ -502,6 +969,13 @@ function download() {
           <h3 class="font-semibold">
             {{ dimensions[dimension] }} {{ labels.abertosEResolvidos }}
           </h3>
+          <button
+            class="ml-auto rounded-lg border border-n-blue-6 px-3 py-2 text-xs font-semibold text-n-blue-11 disabled:opacity-50"
+            :disabled="!groups.length || !!batch"
+            @click="downloadSummary"
+          >
+            {{ summaryTitle }}
+          </button>
           <div v-if="groups.length > 6" class="flex gap-3">
             <button
               class="text-n-blue-11 disabled:opacity-40"
@@ -536,7 +1010,9 @@ function download() {
                 <th>{{ labels.sla }}</th>
                 <th>{{ labels.csat }}</th>
                 <th>{{ labels.notas12 }}</th>
-                <th>{{ labels.nico }}</th>
+                <th>{{ labels.nicoGlpi }}</th>
+                <th>{{ labels.nicoChat }}</th>
+                <th>{{ labels.excellent }}</th>
               </tr>
             </thead>
             <tbody>
@@ -572,12 +1048,14 @@ function download() {
                 <td>{{ pct(row.csat) }}</td>
                 <td>{{ row.low }}</td>
                 <td>{{ format(row.score) }}</td>
+                <td>{{ format(row.dialogueScore) }}</td>
+                <td>{{ row.excellentLow }}</td>
               </tr>
             </tbody>
           </table>
         </div>
         <div class="my-4 flex flex-wrap items-center justify-between gap-2">
-          <h3 class="font-semibold">
+          <h3 ref="detailList" tabindex="-1" class="font-semibold">
             {{ labels.chamadosEAvaliacoes }} {{ filtered.length }}
           </h3>
           <select
@@ -590,10 +1068,38 @@ function download() {
             <option value="late">{{ labels.resolvidosAposOPrazo }}</option>
             <option value="answered">{{ labels.comCsat }}</option>
             <option value="low">{{ labels.notasBaixas1E2 }}</option>
+            <option value="excellent">{{ labels.excellent }}</option>
             <option value="alert">{{ labels.divergencias }}</option>
           </select>
         </div>
-        <p v-if="message" role="alert" class="py-2 text-n-ruby-11">
+        <div
+          class="my-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-n-weak bg-n-slate-2 p-3"
+        >
+          <div class="min-w-0 flex-1 text-xs leading-5">
+            <strong class="text-n-slate-12">{{ labels.customerScore }}</strong>
+            <p class="text-n-slate-11">
+              {{ labels.reviewInfo }}
+              <span v-if="!rubricEnabled">{{ labels.disabled }}</span>
+            </p>
+          </div>
+          <button
+            v-if="batch"
+            :disabled="batch.cancelled"
+            class="font-medium text-n-blue-11"
+            @click="batch.cancelled = true"
+          >
+            {{ batch.done }} / {{ batch.total }} · {{ labels.cancel }}
+          </button>
+          <button
+            v-else-if="lowToReview.length"
+            :disabled="!!busy"
+            class="rounded-lg bg-n-brand px-3 py-2 text-xs font-medium text-white"
+            @click="reviewLow"
+          >
+            {{ labels.investigate }} ({{ lowToReview.length }})
+          </button>
+        </div>
+        <p v-if="message" role="status" class="py-2 text-n-ruby-11">
           {{ message }}
         </p>
         <p v-if="!filtered.length" class="py-4 text-n-slate-11">
@@ -632,6 +1138,11 @@ function download() {
                     >
                   </td>
                   <td class="max-w-52 p-2">
+                    <strong
+                      v-if="row.title"
+                      class="mb-1 block break-words font-medium"
+                      >{{ row.title }}</strong
+                    >
                     {{ row.entity }}<br /><span class="text-n-slate-11">{{
                       row.category
                     }}</span>
@@ -672,7 +1183,12 @@ function download() {
                       >{{ review(row) }}</span
                     >
                     <button
-                      v-if="row.rating && !row.evidence"
+                      v-if="
+                        row.rating &&
+                        row.protocol &&
+                        row.closed_day &&
+                        !row.evidence
+                      "
                       class="mt-1 block rounded border border-n-blue-6 px-2 py-1 text-n-blue-11"
                       :disabled="!!busy"
                       @click="analyze(row)"
@@ -692,6 +1208,46 @@ function download() {
                       {{ sentiments[row.chat] || 'Inconclusivo' }} ·
                       {{ row.count }} {{ labels.mensagens }}
                     </strong>
+                    <p
+                      v-if="row.qualityScope === 'unverified_agent'"
+                      class="my-1"
+                    >
+                      {{ labels.multiple }}
+                    </p>
+                    <p v-if="row.quality && row.dialogueScore == null">
+                      {{ labels.noQuality }}
+                    </p>
+                    <details v-if="row.quality" class="my-2">
+                      <summary
+                        class="cursor-pointer font-semibold text-n-blue-11"
+                      >
+                        {{ labels.quality }} ·
+                        {{ format(row.dialogueScore, '/100') }} ·
+                        {{ format(row.quality.points) }} /
+                        {{ row.quality.maximum }}
+                      </summary>
+                      <dl class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                        <div
+                          v-for="(item, key) in row.quality.criteria"
+                          :key="key"
+                          class="rounded-lg bg-n-solid-1 p-3"
+                        >
+                          <dt class="font-semibold">
+                            {{ criteria[key] }} · {{ format(item.points) }} /
+                            {{ item.maximum }}
+                          </dt>
+                          <dd class="mt-1 break-words">
+                            {{ item.observation }}
+                          </dd>
+                          <dd
+                            v-if="item.message_id"
+                            class="mt-1 text-n-slate-11"
+                          >
+                            {{ labels.mensagem }}{{ item.message_id }}
+                          </dd>
+                        </div>
+                      </dl>
+                    </details>
                     <p v-for="item in row.evidence" :key="item.id">
                       {{ labels.mensagem }} {{ item.id }} ·
                       {{ item.observation }}

@@ -7,7 +7,7 @@ const rubricKeys = ['understanding', 'courtesy', 'clarity', 'writing', 'follow_t
 const rubricLevels = [0, 25, 50, 75, 100];
 type Message = { id: number | string; role: string; content: string };
 export type SentimentInput = { request_id: string; account_id: number; messages: Message[] } & (
-  { conversation_id: number; channel: string } |
+  { conversation_id: number; channel: string; rubric?: 'branef_dialogue_v1' } |
   { source: { system: string; resource_type: string; resource_id: string }; rubric?: 'branef_response_v1' });
 const reference = /^[A-Za-z][A-Za-z0-9_]*\/[1-9]\d*$/;
 function sourceInput(raw: any): boolean {
@@ -21,7 +21,9 @@ function sourceInput(raw: any): boolean {
 }
 export function validateSentimentInput(raw: any): SentimentInput {
   const external = sourceInput(raw);
-  if (!raw || (!external && Object.keys(raw).sort().join(',') !== 'account_id,channel,conversation_id,messages,request_id')
+  const dialogue = raw?.rubric === 'branef_dialogue_v1'
+    && Object.keys(raw).sort().join(',') === 'account_id,channel,conversation_id,messages,request_id,rubric';
+  if (!raw || (!external && !dialogue && Object.keys(raw).sort().join(',') !== 'account_id,channel,conversation_id,messages,request_id')
     || !Number.isSafeInteger(raw.account_id) || raw.account_id < 1
     || (!external && (!Number.isSafeInteger(raw.conversation_id) || raw.conversation_id < 1))
     || typeof raw.request_id !== 'string' || !/^[a-f0-9-]{36}$/i.test(raw.request_id)
@@ -48,12 +50,13 @@ export const sentimentSchema = {
   },
 };
 function usesRubric(input: SentimentInput) {
-  return 'rubric' in input && input.rubric === 'branef_response_v1';
+  return input.rubric === 'branef_response_v1' || input.rubric === 'branef_dialogue_v1';
 }
 
 function operatorReferences(input: SentimentInput) {
   return input.messages.filter(message => message.role === 'operator' &&
-    typeof message.id === 'string' && /^ITIL(?:Followup|Solution)\//.test(message.id)).map(message => message.id);
+    (input.rubric === 'branef_dialogue_v1' ? typeof message.id === 'number' :
+      typeof message.id === 'string' && /^ITIL(?:Followup|Solution)\//.test(message.id))).map(message => message.id);
 }
 
 function rubricValid(value: any, input: SentimentInput): boolean {
@@ -104,7 +107,7 @@ export async function analyzeSentiment(raw: unknown, provider: ProviderConfig, s
   const authors = operatorReferences(input);
   const assessment = { type: 'object', additionalProperties: false, required: ['percent', 'message_id', 'observation'],
     properties: { percent: { type: ['integer', 'null'], enum: [...(authors.length ? rubricLevels : []), null] },
-      message_id: { type: ['string', 'null'], enum: [...authors, null] }, observation: string } };
+      message_id: { type: ['source' in input ? 'string' : 'integer', 'null'], enum: [...authors, null] }, observation: string } };
   const responseSchema = rubric ? { ...schema, required: [...schema.required, 'response_quality'],
     properties: { ...schema.properties, response_quality: { type: 'object', additionalProperties: false,
       required: rubricKeys, properties: Object.fromEntries(rubricKeys.map(key => [key, assessment])) } } } : schema;

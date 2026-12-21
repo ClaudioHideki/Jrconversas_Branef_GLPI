@@ -1,6 +1,14 @@
 <!-- jrc-operational-init:v1 -->
 # Backlog operacional — JRC Conversas Branef — GLPI
 
+## BRANEF · Validação local de 21/12/2026
+
+- [x] Manter a navegação 360° visível nas ferramentas do atendimento. Troca direta entre seções, retorno aos protocolos, preservação do rascunho, verificação em coluna estreita e saída ao mudar de conversa. Passaram 186 testes de 19 arquivos, com ESLint sem erros nos componentes e no teste alterados.
+- [x] Distinguir o resumo privado automático de uma intervenção humana e informar ao Broker se a atribuição do último protocolo encerrado permanece inalterada.
+- [x] Separar desempenho e painel BRANEF. Filtrar chamados, comparar atendentes e técnicos, exportar detalhes e resumos, preservar o CSAT do cliente e pontuar diálogos com evidências do agente.
+- [x] Reduzir a altura inicial do editor para a BRANEF, com expansão e ajuste por teclado. Verificação local com dados sintéticos, incluindo 126 testes Rails e 9 testes do contrato de sentimento do NICO.
+- [ ] Homologar a integração com o runtime do NICO, conferir a cobertura da coleta e validar o ciclo completo com o Broker em ambiente controlado. Nenhuma publicação efetuada.
+
 ## Confirmacao de SLA nativo - 11/12/2026
 
 - [x] Reproduzir no CI 48805182635 a troca de IDs SLA depois da criacao na origem.

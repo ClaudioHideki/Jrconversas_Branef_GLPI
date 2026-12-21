@@ -1369,6 +1369,7 @@
       "ASSIGNEE_FILTER_LABEL": "Filtrar atendimentos por responsável",
       "MY_OPEN": "Meus abertos",
       "PROTOCOLS": "Protocolos e chamados desta conversa",
+      "PROTOCOLS_TAB": "Protocolos",
       "NO_PROTOCOL": "Nenhum protocolo disponível nesta conversa.",
       "CYCLE_ACTIVE": "Atendimento atual",
       "CYCLE_CLOSED": "Atendimento encerrado",

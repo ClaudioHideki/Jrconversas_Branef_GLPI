@@ -13,24 +13,33 @@ class JrcAi::ConversationSentiment
     result_summary(result, access, conversation, messages)
   end
 
-  def self.review_dialogue(access, conversation, messages)
+  def self.review_dialogue(access, conversation, messages, operator_id: nil)
     rows = message_rows(messages).select { |row| %w[customer operator].include?(row[:role]) }
     raise ArgumentError unless rows.pluck(:role).uniq.sort == %w[customer operator]
 
     rows.each { |row| row[:content] = JrcServiceDesk::Glpi::SentimentEvidence.mask(row[:content]) }
-    report = infer(access, conversation, rows).fetch('report')
+    # A shared conversation must never count other agents' work towards one
+    # person's quality score. No survey grade is included in the model input.
+    operators = rows.select { |row| row[:role] == 'operator' }.pluck(:id)
+    senders = messages.select { |message| operators.include?(message.id) }.map(&:sender_id).uniq
+    enabled = ENV['BRANEF_GLPI_RESPONSE_RUBRIC_ACCOUNT_ID'] == access.account.id.to_s
+    rubric = JrcServiceDesk::Glpi::ResponseQuality::DIALOGUE_VERSION if enabled && operator_id && senders == [operator_id]
+    report = infer(access, conversation, rows, rubric: rubric).fetch('report')
     ids = rows.pluck(:id)
     validate_evidence!(report, messages.select { |message| ids.include?(message.id) })
-    { sentiment: report['customer_sentiment'], count: rows.length,
+    quality = JrcServiceDesk::Glpi::ResponseQuality.evaluate(report['response_quality'], rows, dialogue: true) if rubric
+    { sentiment: report['customer_sentiment'], count: rows.length, quality: quality,
+      quality_scope: !enabled ? 'disabled' : (rubric ? 'single_agent' : 'unverified_agent'),
       evidence: report.fetch('evidence').first(3).map do |entry|
         { id: entry['message_id'], observation: JrcServiceDesk::Glpi::SentimentEvidence.mask(entry.fetch('observation')) }
       end }
   end
 
-  def self.infer(access, conversation, rows)
+  def self.infer(access, conversation, rows, rubric: nil)
     account = access.account
     payload = { account_id: account.id, request_id: SecureRandom.uuid, conversation_id: conversation.display_id,
                 channel: conversation.inbox.channel_type, messages: rows }
+    payload[:rubric] = rubric if rubric
     JrcNico::OperationalInference.metered(account: account, user: access.user, kind: 'sentiment',
                                                    reservation_tokens: payload.to_json.bytesize + 16_000,
                                                    request_id: payload[:request_id]) do |provider, ledger|

@@ -2,6 +2,7 @@
 import { ref, provide, useTemplateRef } from 'vue';
 import { useElementSize } from '@vueuse/core';
 // composable
+import { useAccount } from 'dashboard/composables/useAccount';
 import { useLabelSuggestions } from 'dashboard/composables/useLabelSuggestions';
 import { useSnakeCase } from 'dashboard/composables/useTransformKeys';
 
@@ -48,6 +49,7 @@ export default {
   },
   mixins: [inboxMixin],
   setup() {
+    const { currentAccount } = useAccount();
     const conversationPanelRef = ref(null);
     const resizableEditorWrapperRef = ref(null);
     const messagesViewRef = useTemplateRef('messagesViewRef');
@@ -73,6 +75,7 @@ export default {
       topBannerRef,
       containerHeight,
       topBannerHeight,
+      currentAccount,
     };
   },
   data() {
@@ -527,6 +530,10 @@ export default {
       </div>
       <ResizableEditorWrapper
         ref="resizableEditorWrapperRef"
+        :compact="
+          !!currentAccount?.branef_workspace &&
+          !currentChat?.meta?.channel?.includes('Email')
+        "
         :container-height="Math.max(0, containerHeight - topBannerHeight)"
       >
         <ReplyBox @toggle-editor-size="toggleReplyEditorSize" />

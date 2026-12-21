@@ -59,17 +59,20 @@ module IntakeUraMenuReentryCases
   def test_named_agent_from_the_canonical_close_is_released_for_the_next_greeting
     previous = closed_human_attendance(assignee: @user)
     assert_named_closure(previous)
+    assert JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation.reload, previous)
     mirror('incoming', 'oi')
     assert @conversation.reload.pending?
+    refute JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation, previous)
     assert_nil @conversation.assignee_id
     assert_nil @conversation.team_id
     assert_equal 'entry', @conversation.branef_attendances.open.sole.resolution.dig('ura_wait', 'state')
   end
 
   def test_assignment_changed_after_close_is_preserved_even_when_returned_to_the_same_user
-    closed_human_attendance(assignee: @user)
+    previous = closed_human_attendance(assignee: @user)
     @conversation.update!(assignee: nil)
     @conversation.update!(assignee: @user)
+    refute JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation.reload, previous)
     mirror('incoming', 'oi')
     assert_equal @user.id, @conversation.reload.assignee_id
     assert_nil @conversation.branef_attendances.open.sole.resolution['ura_wait']

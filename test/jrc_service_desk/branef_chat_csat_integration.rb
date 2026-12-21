@@ -3,6 +3,49 @@
 require_relative 'branef_resolution_integration'
 
 class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
+  def test_independent_weighted_chat_review_only_for_the_identified_agent
+    previous = ENV['BRANEF_GLPI_RESPONSE_RUBRIC_ACCOUNT_ID']
+    ENV['BRANEF_GLPI_RESPONSE_RUBRIC_ACCOUNT_ID'] = @account.id.to_s
+    incoming('Preciso de ajuda')
+    write_message(:outgoing, @user, 'Vou verificar o chamado')
+    messages = @conversation.messages.where(private: false, message_type: %i[incoming outgoing]).order(:id).to_a
+    response = messages.last
+    evaluator = JrcAi::ConversationSentiment
+    access = Struct.new(:account).new(@account)
+    fixture = lambda do |_access, _conversation, rows, rubric:|
+      assert_equal %w[customer operator], rows.pluck(:role)
+      score = JrcServiceDesk::Glpi::ResponseQuality::WEIGHTS.transform_values do
+        { 'percent' => 100, 'message_id' => response.id, 'observation' => 'ok' }
+      end
+      { 'report' => { 'customer_sentiment' => 'negative', 'evidence' => [], 'response_quality' => rubric && score } }
+    end
+    evaluator.stub(:infer, fixture) do
+      result = evaluator.review_dialogue(access, @conversation, messages, operator_id: @user.id)
+      assert_equal 100, result.dig(:quality, :score)
+      assert_equal 'negative', result[:sentiment]
+      assert_nil evaluator.review_dialogue(access, @conversation, messages, operator_id: -1)[:quality]
+      ENV.delete('BRANEF_GLPI_RESPONSE_RUBRIC_ACCOUNT_ID')
+      assert_nil evaluator.review_dialogue(access, @conversation, messages, operator_id: @user.id)[:quality]
+    end
+  ensure
+    ENV['BRANEF_GLPI_RESPONSE_RUBRIC_ACCOUNT_ID'] = previous
+  end
+
+  def test_dialogue_rubric_validates_operator_evidence_and_never_fills_missing_points
+    rubric = JrcServiceDesk::Glpi::ResponseQuality
+    rows = [{ id: 1, role: 'operator' }, { id: 2, role: 'customer' }]
+    raw = rubric::WEIGHTS.transform_values { { 'percent' => 100, 'message_id' => 1, 'observation' => 'ok' } }
+    expected = rubric.evaluate(raw, rows, dialogue: true)
+    assert_equal 60, expected[:points]
+    assert_equal 100, expected[:score]
+    raw['writing']['percent'] = 50
+    assert_equal 92, rubric.evaluate(raw, rows, dialogue: true)[:score]
+    raw['writing']['message_id'] = 2
+    assert_raises(JrcNico::RuntimeClient::Error) { rubric.evaluate(raw, rows, dialogue: true) }
+    raw['writing'].merge!('percent' => nil, 'message_id' => nil)
+    assert_nil rubric.evaluate(raw, rows, dialogue: true)[:score]
+  end
+
   def test_review_claim_cannot_be_taken_twice_or_replaced_by_a_stale_worker
     job = JrcServiceDesk::BranefReviewJob.new
     key = JrcServiceDesk::BranefReviewJob.cache_key_for([SecureRandom.uuid])
@@ -44,6 +87,7 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
     assert_equal attendance.protocol, response.message.content_attributes['branef_protocol']
     dashboard = JrcServiceDesk::Glpi::BranefDashboard.allocate
     dashboard.instance_variable_set(:@account, @account)
+    assert_equal attendance.account_user.id, dashboard.send(:attendance_fields, attendance, 5)[:agent_id]
     assert_equal({ attendance.id => 5 }, dashboard.send(:responses, [attendance]))
     another_cycle = attendance.dup
     another_cycle.id = attendance.id + 1
@@ -62,6 +106,15 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
     summary = dashboard.send(:project, ticket)
     assert_equal 1, summary[:days]
     assert_equal true, summary[:on_time]
+    row['opened_at'] = row.delete('date')
+    row['solution_deadline'] = row.delete('time_to_resolve')
+    row['solution_exceeded'] = '1'
+    assert dashboard.send(:project, ticket)[:exceeded]
+    assert_equal '2026-12-10', dashboard.send(:project, ticket)[:day]
+    assert dashboard.send(:project, ticket)[:on_time]
+    dashboard.instance_variable_set(:@names, { 1 => 'Ana', 2 => 'João' })
+    row['assigned_user_ids'] = [1, 2]
+    assert_equal ['Ana', 'João'], dashboard.send(:project, ticket)[:technicians]
     row.delete('solvedate')
     assert_nil dashboard.send(:project, ticket)[:on_time]
   end

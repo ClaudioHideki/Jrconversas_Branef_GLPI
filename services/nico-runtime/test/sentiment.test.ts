@@ -7,6 +7,22 @@ const input = { request_id: 'a56905c4-9a03-4c21-a886-b5d18a3e4c57', account_id: 
 const report = { summary: 'Cliente satisfeito na amostra.', customer_sentiment: 'positive', agent_sentiment: 'insufficient_data',
   quality_score: null, risks: [], recommendations: [], evidence: [{ message_id: 11, observation: 'Agradecimento' }], limitations: 'Uma mensagem pública.' };
 
+test('scores only numeric agent replies on explicit BRANEF dialogue requests', () => {
+  const chat = { ...input, rubric: 'branef_dialogue_v1', messages: [
+    ...input.messages, {id: 16, role:'operator', content:'Acesso verificado.'},
+  ] } as const;
+  const request = validateSentimentInput(chat);
+  const score = {message_id:16,percent:100,observation:'Instrução clara'};
+  const response_quality = {understanding:score, courtesy:score, clarity:score, writing:score, follow_through:score};
+  const result = {...report, response_quality};
+  assert.deepEqual(validateSentimentReport(result, request), result);
+  assert.throws(() => validateSentimentInput({...chat, rubric:'branef_response_v1'}));
+  for (const id of [11, 999, 'ITILSolution/16']) {
+    assert.throws(() => validateSentimentReport({...result, response_quality:{...response_quality, clarity:{...score,message_id:id}}},request));
+  }
+  assert.throws(() => validateSentimentReport(result, input));
+});
+
 test('requires bounded public message projection with an exact account and conversation', () => {
   assert.deepEqual(validateSentimentInput(input), input);
   assert.throws(() => validateSentimentInput({ ...input, account_id: '1' }));
