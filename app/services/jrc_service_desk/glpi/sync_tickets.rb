@@ -53,6 +53,7 @@ class JrcServiceDesk::Glpi::SyncTickets
   def collect_entity(client, entity)
     observed = 0
     indexed = 0
+    reused = 0
     actor_unavailable = 0
     failures = []
     query = JrcServiceDesk::Glpi::TicketQuery.new(@access, { 'entity_id' => entity })
@@ -67,6 +68,18 @@ class JrcServiceDesk::Glpi::SyncTickets
       @seen[id] = true
       observed += 1
       begin
+        item = JrcServiceDesk::Glpi::Normalize.search(row)
+        snapshot = JrcServiceDesk::GlpiTicketSnapshot.find_or_initialize_by(account: @connection.account,
+          glpi_connection: @connection, remote_id: id)
+        if snapshot.persisted? && access.all_tickets? &&
+           JrcServiceDesk::Glpi::ClosedTicketReuse.allowed?(snapshot, item, entity: entity, unit: access.unit_for(entity),
+                                                          version: @version, now: Time.current)
+          access.authorize_ticket!(client, snapshot.payload)
+          snapshot.update!(glpi_sync_run: @run)
+          reused += 1
+          indexed += 1
+          next
+        end
         detail = client.get("Ticket/#{id}")
         actual_entity = JrcServiceDesk::Glpi::Identifiers.remote(detail.fetch('entities_id'))
         unless actual_entity == entity && JrcServiceDesk::Input.id(detail.fetch('id')) == id
@@ -75,10 +88,8 @@ class JrcServiceDesk::Glpi::SyncTickets
         access.authorize_ticket!(client, detail)
         actors = JrcServiceDesk::Glpi::TicketActors.new.call(client: client, ticket_id: id)
         actor_unavailable += 1 unless actors.fetch('actor_scope_available')
-        snapshot = JrcServiceDesk::GlpiTicketSnapshot.find_or_initialize_by(account: @connection.account,
-          glpi_connection: @connection, remote_id: id)
         snapshot.update!(unit_id: access.unit_for(actual_entity), entity_id: actual_entity, connection_version: @version,
-          payload: JrcServiceDesk::Glpi::Normalize.search(row).merge(JrcServiceDesk::Glpi::Normalize.detail(detail)).merge(actors),
+          payload: item.merge(JrcServiceDesk::Glpi::Normalize.detail(detail)).merge(actors),
           observed_at: Time.current, glpi_sync_run: @run, active: true)
         indexed += 1
       rescue JrcServiceDesk::Glpi::Error, Pundit::NotAuthorizedError, KeyError => e
@@ -86,7 +97,7 @@ class JrcServiceDesk::Glpi::SyncTickets
       end
     end
     { 'state' => failures.empty? ? 'complete' : 'partial', 'observed' => observed, 'indexed' => indexed,
-      'error' => failures.first, 'errors' => failures.tally, 'actor_unavailable' => actor_unavailable }
+      'error' => failures.first, 'errors' => failures.tally, 'actor_unavailable' => actor_unavailable, 'reused_closed' => reused }
   rescue JrcServiceDesk::Glpi::Error, Pundit::NotAuthorizedError, KeyError => e
     { 'state' => 'partial', 'observed' => observed, 'indexed' => indexed,
       'error' => e.respond_to?(:code) ? e.code : e.is_a?(KeyError) ? 'invalid_response' : 'access_revoked' }

@@ -3,6 +3,35 @@
 require_relative 'glpi_test_helper'
 
 class GlpiProjectionTest < GlpiIntegrationTest
+  def test_unchanged_closed_ticket_reuses_verified_details_but_not_a_new_observation_time
+    stamp = '2026-12-20 14:02:31'
+    row = { '2' => 101, '1' => 'Synthetic', '12' => 6, '19' => stamp, '8' => 'N3' }
+    detail = { 'id' => 101, 'entities_id' => 0, 'name' => 'Synthetic', 'status' => 6, 'date_mod' => stamp }
+    first = Minitest::Mock.new
+    first.expect(:collection, [row], ['search/Ticket/', Hash])
+    first.expect(:get, detail, ['Ticket/101'])
+    first.expect(:collection, [], ['Ticket/101/Ticket_User/'])
+    sync = ->(client) { JrcServiceDesk::Glpi::SyncTickets.new.call(connection: @connection, actor: @member, client: client) }
+    assert_equal 'complete', sync.call(first).state
+    first.verify
+    snapshot = JrcServiceDesk::GlpiTicketSnapshot.find_by!(glpi_connection: @connection, remote_id: 101)
+    observed_at = snapshot.observed_at
+    unchanged = Minitest::Mock.new
+    unchanged.expect(:collection, [row], ['search/Ticket/', Hash])
+    second = sync.call(unchanged)
+    assert_equal 1, second.coverage.fetch('0').fetch('reused_closed')
+    assert_equal second.id, snapshot.reload.glpi_sync_run_id
+    assert_equal observed_at, snapshot.observed_at
+    unchanged.verify
+    changed = Minitest::Mock.new
+    changed.expect(:collection, [row.merge('12' => 2)], ['search/Ticket/', Hash])
+    changed.expect(:get, detail.merge('status' => 2), ['Ticket/101'])
+    changed.expect(:collection, [], ['Ticket/101/Ticket_User/'])
+    assert_equal 0, sync.call(changed).coverage.fetch('0').fetch('reused_closed')
+    assert_equal 2, snapshot.reload.payload.fetch('status')
+    changed.verify
+  end
+
   def test_native_default_and_account_selected_source
     assert_equal 'native', JrcServiceDesk::Glpi::PrimarySource.for(@identity)
     @connection.update!(primary_source: true)

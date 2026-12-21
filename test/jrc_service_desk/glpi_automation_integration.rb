@@ -228,6 +228,7 @@ class GlpiAutomationTest < GlpiIntegrationTest
     JrcServiceDesk::Glpi::Client.stub(:new, ->(_) { @remote }) do
       result = JrcNico::ToolExecutor.new(access).call('search_glpi_tickets', 'entity_id' => 0, 'search' => 'Synthetic')
       assert_equal @reference, result.fetch(:items).first.fetch(:reference)
+      assert_equal 'Suporte N3', result.fetch(:items).first.fetch(:group)
       refute result.fetch(:items).first.key?(:content)
       assert_equal 20, result.fetch(:meta).fetch(:per_page)
     end

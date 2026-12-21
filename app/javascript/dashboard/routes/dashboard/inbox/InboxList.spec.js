@@ -439,6 +439,46 @@ describe('omnichannel inbox', () => {
     ).toBe('pending');
   });
 
+  it.each([0, 1, 26])(
+    'updates the BRANEF Bot counter on live arrivals and handoff, starting at %i',
+    async total => {
+      store.state.currentUser.accounts[0].role = 'administrator';
+      store.state.currentUser.accounts[0].permissions = ['administrator'];
+      ConversationAPI.sharedContext.mockResolvedValue({
+        data: {
+          meta: { branef_workspace: true, branef_handling_filter: true },
+        },
+      });
+      mocks.route.query = { assignee: 'all', status: 'all', handling: 'bot' };
+      const bot = id => ({
+        id,
+        inbox_id: 11,
+        status: 'pending',
+        branef_resolution_enabled: true,
+        meta: {},
+      });
+      const rows = Array.from({ length: total }, (_, index) => bot(index + 1));
+      store.state.workspaceTotal = total;
+      store.state.workspacePages = [rows.slice(0, 25), rows.slice(25)];
+      const wrapper = mountInbox();
+      await flushPromises();
+      const loaded = Math.min(25, total);
+      const count = () => wrapper.get('h1').text();
+      expect(count()).toContain(`${loaded}/${total}`);
+      store.state.conversations.push(bot(101));
+      await flushPromises();
+      expect(count()).toContain(`${loaded + 1}/${total + 1}`);
+      store.state.conversations.at(-1).meta = { assignee: { id: 5 } };
+      await flushPromises();
+      expect(count()).toContain(`${loaded}/${total}`);
+      if (loaded) {
+        store.state.conversations[0].status = 'resolved';
+        await flushPromises();
+        expect(count()).toContain(`${loaded - 1}/${total - 1}`);
+      }
+    }
+  );
+
   it('keeps realtime rows within the selected pending status', async () => {
     mocks.route.query.status = 'pending';
     store.state.conversationPayload = [

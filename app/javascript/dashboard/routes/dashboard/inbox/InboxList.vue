@@ -15,6 +15,7 @@ import JrcContactCenterAPI from 'dashboard/api/jrcContactCenter';
 import ConversationAPI from 'dashboard/api/conversations';
 
 import HoyaInboxWorkspace from './HoyaInboxWorkspace.vue';
+import { branefHandling } from './branefHandling';
 import {
   ASSIGNEE_FILTERS,
   matchesAssigneeFilter,
@@ -308,10 +309,24 @@ const isCurrentListLoading = computed(() =>
     : isLoading.value || (channelFilter.value === 'all' && voiceLoading.value)
 );
 
+// A page response knows how many rows are still outside the loaded window.
+// Live status/assignment changes affect only the rows visible in that window.
+const workspaceVisibleCount = computed(() => {
+  if (channelFilter.value === 'voice' || handlingFilter.value === 'all') {
+    return conversations.value.length;
+  }
+  return conversations.value.filter(
+    conversation => branefHandling(conversation) === handlingFilter.value
+  ).length;
+});
+const workspaceTotal = computed(() => {
+  if (!Number.isInteger(workspacePage.value?.workspace_total)) return undefined;
+  return workspaceVisibleCount.value + workspacePage.value.remaining;
+});
 const workspaceHasGap = computed(
   () =>
     workspacePage.value?.workspace_has_more === false &&
-    conversations.value.length < workspacePage.value.workspace_total
+    workspacePage.value.remaining > 0
 );
 
 const canLoadMore = computed(
@@ -379,12 +394,22 @@ const fetchConversations = async ({ reset = false } = {}) => {
   try {
     const data = await store.dispatch('fetchAllConversations');
     if (generation === accountGeneration && request === listGeneration) {
-      if (branefWorkspace.value) workspacePage.value = data?.meta ?? null;
       if (
         data?.meta?.shared_scope ||
         assigneeFilter.value === ASSIGNEE_FILTERS.MINE_OR_SHARED
       )
         acceptSharedScope(data?.meta?.shared_scope);
+      if (branefWorkspace.value) {
+        const total = data?.meta?.workspace_total;
+        workspacePage.value = data?.meta
+          ? {
+              ...data.meta,
+              remaining: Number.isInteger(total)
+                ? Math.max(0, total - workspaceVisibleCount.value)
+                : 0,
+            }
+          : null;
+      }
       return true;
     }
     return false;
@@ -669,7 +694,7 @@ onBeforeUnmount(() => {
     :calls="voiceCalls"
     :conversations="conversations"
     :branef-workspace="branefWorkspace"
-    :conversation-total="workspacePage?.workspace_total"
+    :conversation-total="workspaceTotal"
     :channels="channelFilterOptions"
     :assignees="assigneeFilterOptions"
     :shared-open-key="sharedOpenKey"

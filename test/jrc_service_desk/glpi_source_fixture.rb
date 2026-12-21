@@ -30,7 +30,7 @@ class GlpiCommandSource
       '7' => { 'table' => 'glpi_itilcategories', 'field' => 'completename' } } if path == 'listSearchOptions/Ticket/'
     return { 'session' => { 'glpiID' => 900 } } if path == 'getFullSession/'
     return { 'myentities' => [{ 'id' => 0, 'name' => 'Synthetic root' }] } if path == 'getMyEntities/'
-    return { 'totalcount' => 1, 'data' => [{ '2' => 101, '1' => 'Synthetic', '80' => 'Root' }] } if path == 'search/Ticket/'
+    return { 'totalcount' => 1, 'data' => [{ '2' => 101, '1' => 'Synthetic', '80' => 'Root', '8' => 'Suporte N3' }] } if path == 'search/Ticket/'
     if confirmation_error && writes.any? && path == "#{writes.last[1]}/#{writes.last[2] || 501}"
       raise JrcServiceDesk::Glpi::Error.new(confirmation_error, 403)
     end

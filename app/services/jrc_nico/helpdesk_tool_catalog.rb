@@ -1,10 +1,10 @@
 class JrcNico::HelpdeskToolCatalog
   TOOLS = {
-    'search_glpi_tickets' => ['Consultar até 20 chamados GLPI por página e 20 páginas; refine filtros para continuar. Somente metadados e referências; não copia descrições à IA',
+    'search_glpi_tickets' => ['Consultar situação, prioridade, grupo e referência de até 20 chamados GLPI por página em até 20 páginas. Se o grupo não vier, informe que está indisponível. Não inclui descrições.',
       'service_desk_helpdesk', false, %w[entity_id search status priority page]],
     'create_glpi_ticket' => ['Preparar criação GLPI no destino connection_id/connection_version/entity_id autorizado. attributes: name/content/type/urgency/impact; exige confirmação humana',
       'service_desk_helpdesk', true, %w[destination* attributes*]],
-    'read_glpi_reference' => ['Consultar somente o registro GLPI explicitamente identificado e autorizado, sem enviar a base inteira à IA',
+    'read_glpi_reference' => ['Copie o objeto reference de search_glpi_tickets inteiro, com account_id, connection_id, itemtype, remote_id e entity_id. Preserve entity_id zero. Não repita uma consulta que falhou com os mesmos argumentos.',
       'service_desk_helpdesk', false, %w[reference*]],
     'execute_glpi_operation' => ['Preparar uma operação GLPI tipada com usuário técnico e auditoria JRC; exige confirmação humana e versão consultada',
       'service_desk_helpdesk', true, %w[reference* operation* attributes expected_version reason target_id]],

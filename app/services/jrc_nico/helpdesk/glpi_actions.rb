@@ -141,7 +141,8 @@ class JrcNico::Helpdesk::GlpiActions
         record = ref.record!(access: access, client: client)
         resources << [record.class.name, record.id]
         { reference: record.reference, name: JrcServiceDesk::Glpi::Normalize.text(row['name']),
-          status: row['status'], priority: row['priority'], date_mod: row['date_mod'] }
+          status: row['status'], priority: row['priority'], date_mod: row['date_mod'],
+          group: item['group'].is_a?(String) ? item['group'].first(240) : nil }
       end
       { source: 'glpi', items: items, meta: page[:meta], resources: resources, bulk_content: false }
     end
