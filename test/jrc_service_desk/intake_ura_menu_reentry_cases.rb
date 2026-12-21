@@ -62,7 +62,7 @@ module IntakeUraMenuReentryCases
     assert JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation.reload, previous)
     mirror('incoming', 'oi')
     assert @conversation.reload.pending?
-    refute JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation, previous)
+    assert_equal false, JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation, previous)
     assert_nil @conversation.assignee_id
     assert_nil @conversation.team_id
     assert_equal 'entry', @conversation.branef_attendances.open.sole.resolution.dig('ura_wait', 'state')
@@ -72,7 +72,7 @@ module IntakeUraMenuReentryCases
     previous = closed_human_attendance(assignee: @user)
     @conversation.update!(assignee: nil)
     @conversation.update!(assignee: @user)
-    refute JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation.reload, previous)
+    assert_equal false, JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation.reload, previous)
     mirror('incoming', 'oi')
     assert_equal @user.id, @conversation.reload.assignee_id
     assert_nil @conversation.branef_attendances.open.sole.resolution['ura_wait']

@@ -45,7 +45,7 @@ class IntakeHandoffIntegrationTest < IntakeDeliveryTest
     note = @conversation.messages.where(private: true).order(:id).last
     assert_includes note.content, 'Dados da coleta'
     human = Messages::MessageBuilder.new(@user, @conversation, content: note.content, private: true).perform
-    @inbox.channel.update_column(:webhook_url, 'https://broker.example.test/events')
+    @inbox.channel.update!(webhook_url: 'https://broker.example.test/events')
     listener = WebhookListener.instance
     [note, human].each do |message|
       ActiveJob::Base.queue_adapter.enqueued_jobs.clear

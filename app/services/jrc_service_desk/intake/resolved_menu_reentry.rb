@@ -4,10 +4,7 @@ class JrcServiceDesk::Intake::ResolvedMenuReentry
   CONTROL_FIELDS = %w[assignee_id team_id assignee_agent_bot_id jrc_effect_control_revision].freeze
 
   def self.capture(conversation, attendance)
-    unless JrcServiceDesk::Intake::NativeEntryProtocol.selected?(conversation)
-      return unless JrcServiceDesk::Intake::UraMenuClock.configuration_id(conversation)
-      return unless JrcServiceDesk::Intake::UraInactivity.selected_contact?(conversation)
-    end
+    return unless JrcServiceDesk::Intake::NativeEntryProtocol.selected?(conversation) || menu_selected?(conversation)
 
     # A separate read sees the status trigger's revision and keeps the original conversation's commit callbacks intact.
     control = Conversation.where(id: conversation.id).pick(*CONTROL_FIELDS)
@@ -17,13 +14,23 @@ class JrcServiceDesk::Intake::ResolvedMenuReentry
   # The caller supplies the latest cycle. This is a read-only hint for the
   # Broker. Recheck the control revision when the incoming message arrives.
   def self.available?(conversation, attendance)
-    return false unless attendance&.closed_at && attendance.conversation_id == conversation.id
+    return false unless closed_cycle?(conversation, attendance)
     return false unless conversation.resolved? && !conversation.muted? && !conversation.assignee_agent_bot_id
-    return false unless JrcServiceDesk::Intake::UraMenuClock.configuration_id(conversation)
-    return false unless JrcServiceDesk::Intake::UraInactivity.selected_contact?(conversation)
+    return false unless menu_selected?(conversation)
 
     attendance.resolution['closed_control'] == conversation.slice(*CONTROL_FIELDS)
   end
+
+  def self.closed_cycle?(conversation, attendance)
+    attendance&.closed_at && attendance.conversation_id == conversation.id
+  end
+  private_class_method :closed_cycle?
+
+  def self.menu_selected?(conversation)
+    JrcServiceDesk::Intake::UraMenuClock.configuration_id(conversation) &&
+      JrcServiceDesk::Intake::UraInactivity.selected_contact?(conversation)
+  end
+  private_class_method :menu_selected?
 
   def self.permitted?(conversation, attendance)
     previous = conversation.branef_attendances.where.not(closed_at: nil).where('id < ?', attendance.id).order(id: :desc).first
