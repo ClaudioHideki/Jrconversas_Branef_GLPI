@@ -2,6 +2,31 @@ import { mount } from '@vue/test-utils';
 import GlpiFilters from './GlpiFilters.vue';
 
 describe('applied GLPI filters', () => {
+  it.each([
+    [' #7918 ', '7918'],
+    ['GLPI #7918', '7918'],
+    ['glpi 7918', '7918'],
+    ['JRC-33-1032', 'JRC-33-1032'],
+    ['Texto #7918', 'Texto #7918'],
+  ])(
+    'applies the pasted ticket reference %s with its other filters',
+    async (search, expected) => {
+      const wrapper = mount(GlpiFilters, {
+        global: { stubs: { GlpiLookup: true } },
+        props: { initialFilters: { agent_id: '77', status: '4' } },
+      });
+      await wrapper.get('[aria-expanded]').trigger('click');
+      await wrapper.get('input[maxlength]').setValue(search);
+      await wrapper.get('form').trigger('submit');
+      expect(wrapper.emitted('apply').at(-1)[0]).toEqual({
+        search: expected,
+        agent_id: '77',
+        status: '4',
+      });
+      expect(wrapper.get('[data-filter="search"]').text()).toContain(expected);
+    }
+  );
+
   it('retains the selected agent name on the chip and sends the GLPI id', async () => {
     const wrapper = mount(GlpiFilters, {
       global: { stubs: { GlpiLookup: true } },

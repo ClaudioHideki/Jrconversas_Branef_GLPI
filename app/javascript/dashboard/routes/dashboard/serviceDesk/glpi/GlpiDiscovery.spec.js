@@ -97,6 +97,41 @@ const glpi = (admin = true) => {
 };
 
 describe('service scoped discovery', () => {
+  it('shows the SLA action but keeps internal BRANEF commands out of the manual menu', async () => {
+    const client = glpi();
+    client.state.data.capabilities = {
+      operations: ['ticket.sla', 'ticket.plan', 'ticket.branef_new'].map(
+        operation => ({
+          operation,
+          verb: 'patch',
+          fields: [],
+          required: [],
+          supported: true,
+          permitted: true,
+          source_allowed: true,
+        })
+      ),
+    };
+    client.state.data.detail = {
+      ticket: { id: 101, name: 'Synthetic', entities_id: 0, status: 1 },
+      source_version: 'revision',
+    };
+    client.read.mockResolvedValue(client.state.data.detail);
+    const wrapper = mount(Workspace, {
+      props: { glpi: client, ticketId: 101 },
+      global: global(),
+    });
+    await flushPromises();
+    expect(wrapper.get('option[value="ticket.sla"]').text()).toBe(
+      'Alterar SLA do chamado'
+    );
+    expect(wrapper.find('option[value="ticket.plan"]').exists()).toBe(false);
+    expect(wrapper.find('option[value="ticket.branef_new"]').exists()).toBe(
+      false
+    );
+    wrapper.unmount();
+  });
+
   it('selects a discovered typed asset and uses the existing association command', async () => {
     const client = glpi();
     const wrapper = mount(Form, {

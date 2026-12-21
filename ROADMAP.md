@@ -1,6 +1,10 @@
 <!-- jrc-operational-init:v1 -->
 # Roadmap operacional — JRC Conversas Branef — GLPI
 
+## Homologação de 21/12/2026
+
+Conferir o ciclo completo de reentrada e transferência com operador habilitado e uma conversa de teste. Distinguir a nota do cliente, a análise do diálogo e a análise do chamado. Conferir a atualização da coleta e a cobertura das análises antes de aprovar relatórios em lote. O Broker compartilhado tem implantação independente.
+
 ## Incremento 11/12/2026
 
 Separar o historico do robo do dialogo humano conforme o ponto autenticado da transferencia. Preservar protocolo, classificacao e mesmo chamado GLPI no ciclo Planejado -> Solucionado. Validar CI e aceite sem reescrever os registros anteriores; ver ADR 20261211.

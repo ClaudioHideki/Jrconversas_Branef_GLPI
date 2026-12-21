@@ -35,6 +35,18 @@ describe('GLPI display without changing source semantics', () => {
       { code: 'forbidden', operations: ['tickets'] },
     ]);
   });
+  it('normalizes pasted IDs on reload without changing free text or losing precision', () => {
+    expect(selectedFilters({ search: ' GLPI #9007199254740993 ' })).toEqual({
+      search: '9007199254740993',
+    });
+    expect(selectedFilters({ search: '  ', status: '4' })).toEqual({
+      status: '4',
+    });
+    expect(selectedFilters({ search: 'GLPI em teste #123' })).toEqual({
+      search: 'GLPI em teste #123',
+    });
+  });
+
   it('accepts only scalar supported list filters from a route', () => {
     expect(
       selectedFilters({

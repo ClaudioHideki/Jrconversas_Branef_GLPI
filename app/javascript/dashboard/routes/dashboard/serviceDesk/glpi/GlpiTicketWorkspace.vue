@@ -48,7 +48,13 @@ const descriptors = computed(() =>
     if (!item.operation.startsWith('ticket.')) return false;
     if (props.screen === 'new') return item.operation === 'ticket.create';
     if (deleted.value) return item.operation === 'ticket.restore';
-    return !['ticket.create', 'ticket.restore'].includes(item.operation);
+    // The BRANEF workflow is the only authorized caller of plan and branef_new.
+    return ![
+      'ticket.create',
+      'ticket.restore',
+      'ticket.plan',
+      'ticket.branef_new',
+    ].includes(item.operation);
   })
 );
 const allRelations = [
@@ -289,7 +295,11 @@ const create = () =>
           {{ t('JRC_GLPI.workspace.trash') }}
         </p>
         <Button
-          v-if="!trash && !readOnlyQueue && glpi.session.state.context?.data_source === 'glpi'"
+          v-if="
+            !trash &&
+            !readOnlyQueue &&
+            glpi.session.state.context?.data_source === 'glpi'
+          "
           :label="t('JRC_GLPI.new_ticket')"
           @click="create"
         />

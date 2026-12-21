@@ -131,6 +131,7 @@ const filterLabel = (key, value) => {
         {{ t('JRC_GLPI.workspace.search') }}
         <input
           v-model="values.search"
+          :placeholder="t('JRC_GLPI.workspace.search_example')"
           maxlength="200"
           class="!mb-0 w-full rounded-lg border border-n-strong bg-n-solid-1 px-3 py-2.5 text-sm focus:border-n-blue-9 focus:ring-2 focus:ring-n-blue-5"
         />
@@ -143,12 +144,12 @@ const filterLabel = (key, value) => {
           resource="users"
           :filters="values.entity_id ? { entity_id: values.entity_id } : {}"
           :placeholder="t('JRC_GLPI.analysis.agent_filter')"
+          show-selected-reference
           @selected="
             (id, name) => {
               if (id && name) agentNames[id] = name;
             }
           "
-          show-selected-reference
         />
       </div>
       <label

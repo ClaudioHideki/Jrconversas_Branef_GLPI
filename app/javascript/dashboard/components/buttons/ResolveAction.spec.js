@@ -6,6 +6,7 @@ import {
 } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ResolveAction from './ResolveAction.vue';
+import { useAlert } from 'dashboard/composables';
 import ConversationApi from 'dashboard/api/inbox/conversation';
 import { ref } from 'vue';
 
@@ -44,6 +45,28 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = vi.fn();
   HTMLDialogElement.prototype.close = vi.fn();
 });
+
+it.each([
+  ['onCmdOpenBranefTicket', 401, 'vínculo operacional'],
+  ['onCmdResolveConversation', 403, 'vínculo operacional'],
+  ['onCmdOpenBranefTicket', 500, 'abrir o formulário do chamado'],
+  ['onCmdResolveConversation', 500, 'abrir o formulário de resolução'],
+])(
+  'explains preview failure for %s (%i) without submitting',
+  async (action, status, text) => {
+    ConversationApi.branefResolution.mockRejectedValueOnce({
+      response: { status },
+    });
+    const requestClosing = vi.fn();
+    const wrapper = shallowMount(ResolveAction, { props: { requestClosing } });
+    await wrapper.vm.$.setupState[action]();
+    expect(useAlert).toHaveBeenCalledWith(expect.stringContaining(text));
+    expect(ConversationApi.branefResolution).toHaveBeenCalledOnce();
+    expect(ConversationApi.branefResolution).toHaveBeenCalledWith(11);
+    expect(requestClosing).not.toHaveBeenCalled();
+    expect(HTMLDialogElement.prototype.showModal).not.toHaveBeenCalled();
+  }
+);
 
 it('opens a new ticket without asking the generic conversation closer', async () => {
   ConversationApi.branefResolution.mockResolvedValueOnce({

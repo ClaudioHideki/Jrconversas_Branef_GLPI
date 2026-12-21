@@ -200,7 +200,8 @@
       "record_state": "{status} · {priority}",
       "deadline_value": "Prazo de solução: {value}",
       "export_progress": "{state} · {processed} / {total}",
-      "search": "Pesquisar por número ou título",
+      "search": "Número GLPI, protocolo JRC ou título",
+      "search_example": "Ex. #1234 ou JRC-10-123",
       "export_filter_scope": "Filtros registrados para esta exportação",
       "export_scope_unknown": "Filtros originais indisponíveis nesta sessão. O arquivo não representa necessariamente os filtros atuais do relatório.",
       "export_scope_all": "Todos os chamados autorizados, sem filtros adicionais.",
@@ -337,6 +338,7 @@
     "operations": {
       "ticket_create": "Criar · chamado",
       "ticket_update": "Editar · chamado",
+      "ticket_sla": "Alterar SLA do chamado",
       "ticket_delete": "Excluir ou retirar · chamado",
       "ticket_assign": "Atribuir responsáveis · chamado",
       "ticket_transfer": "Transferir · chamado",

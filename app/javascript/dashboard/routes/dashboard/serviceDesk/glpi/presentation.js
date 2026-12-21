@@ -33,8 +33,8 @@ export const groupErrors = errors => {
   return [...groups.values()];
 };
 
-export const selectedFilters = query =>
-  Object.fromEntries(
+export const selectedFilters = query => {
+  const filters = Object.fromEntries(
     Object.entries(query || {}).filter(
       ([key, value]) =>
         [
@@ -50,6 +50,14 @@ export const selectedFilters = query =>
         String(value) !== ''
     )
   );
+  if (typeof filters.search === 'string') {
+    const term = filters.search.trim();
+    const reference = /^(?:GLPI\s*#?\s*|#\s*)([1-9]\d{0,18})$/i.exec(term);
+    if (term) filters.search = reference?.[1] ?? term;
+    else delete filters.search;
+  }
+  return filters;
+};
 
 export const badgeTone = (kind, value) => {
   const tones =

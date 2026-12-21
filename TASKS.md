@@ -1,6 +1,12 @@
 <!-- jrc-operational-init:v1 -->
 # Backlog operacional — JRC Conversas Branef — GLPI
 
+## Homologação de atendimento e GLPI em 21/12/2026
+
+- [x] Validar na revisão 09410d6a a navegação 360°, o editor compacto, os filtros do atendimento, as abas de relatórios e a avaliação individual sem evidência humana.
+- [x] Reproduzir a busca por referência GLPI colada e o aviso incorreto ao abrir o formulário. Corrigir os dois casos e retirar comandos internos da seleção manual. Passaram 78 testes locais em sete arquivos de interface.
+- [ ] Validar a nova interface na imagem publicada. Com um operador previamente autorizado na unidade, encerrar o ciclo de teste e conferir reentrada, transferência, entrega única ao N3 e retorno. A negativa de acesso ao formulário não autoriza alterar as permissões.
+
 ## BRANEF · Validação local de 21/12/2026
 
 - [x] Manter a navegação 360° visível nas ferramentas do atendimento. Troca direta entre seções, retorno aos protocolos, preservação do rascunho, verificação em coluna estreita e saída ao mudar de conversa. Passaram 186 testes de 19 arquivos, com ESLint sem erros nos componentes e no teste alterados.

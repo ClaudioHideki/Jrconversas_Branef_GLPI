@@ -242,6 +242,20 @@ const onCmdOpenConversation = () => {
   toggleStatus(wootConstants.STATUS_TYPE.OPEN);
 };
 
+const branefErrorMessage = (error, intent, preview = false) => {
+  if ([401, 403].includes(error?.response?.status)) {
+    return t('CONVERSATION.BRANEF_RESOLUTION.ACCESS_DENIED');
+  }
+  if (preview) {
+    return intent === 'plan'
+      ? t('CONVERSATION.BRANEF_RESOLUTION.OPEN_PREVIEW_ERROR')
+      : t('CONVERSATION.BRANEF_RESOLUTION.RESOLVE_PREVIEW_ERROR');
+  }
+  return intent === 'plan'
+    ? t('CONVERSATION.BRANEF_RESOLUTION.OPEN_ERROR')
+    : t('CONVERSATION.BRANEF_RESOLUTION.ERROR');
+};
+
 const submitBranefResolution = async draft => {
   if (isLoading.value || selectionKey.value !== draft.selectionKey) return;
   if (
@@ -284,12 +298,13 @@ const submitBranefResolution = async draft => {
         : t('CONVERSATION.BRANEF_RESOLUTION.REGISTERED', args)
     );
   } catch (error) {
+    if (selectionKey.value !== draft.selectionKey) return;
     const stale = error.response?.data?.error === 'conversation_changed';
     if (stale) branefDialog.value?.close();
     useAlert(
       stale
         ? t('CONVERSATION.BRANEF_RESOLUTION.STALE')
-        : t('CONVERSATION.BRANEF_RESOLUTION.ERROR')
+        : branefErrorMessage(error, branefIntent.value)
     );
   } finally {
     isLoading.value = false;
@@ -318,8 +333,9 @@ const onCmdResolveBranef = async (intent = 'resolve') => {
       if (selectionKey.value === key) branefDialog.value?.showModal();
       return false;
     }
-  } catch {
-    useAlert(t('CONVERSATION.BRANEF_RESOLUTION.ERROR'));
+  } catch (error) {
+    if (selectionKey.value === key)
+      useAlert(branefErrorMessage(error, intent, true));
     return false;
   } finally {
     isLoading.value = false;
