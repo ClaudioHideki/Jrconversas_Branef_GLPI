@@ -1370,6 +1370,8 @@
       "MY_OPEN": "Meus abertos",
       "PROTOCOLS": "Protocolos e chamados desta conversa",
       "PROTOCOLS_TAB": "Protocolos",
+      "LOADING_PROTOCOLS": "Consultando protocolos…",
+      "RETRY_PROTOCOLS": "Não foi possível carregar os protocolos. Tentar novamente",
       "NO_PROTOCOL": "Nenhum protocolo disponível nesta conversa.",
       "CYCLE_ACTIVE": "Atendimento atual",
       "CYCLE_CLOSED": "Atendimento encerrado",

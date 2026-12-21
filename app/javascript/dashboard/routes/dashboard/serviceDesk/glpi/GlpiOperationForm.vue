@@ -74,6 +74,14 @@ const reset = () => {
   confirmed.value = false;
   Object.keys(values).forEach(key => delete values[key]);
   (descriptor.value?.fields || []).forEach(field => {
+    // The record can be the parent ticket or a selected row. A new child
+    // must never inherit either one's transcript, markup or privacy flags.
+    if (descriptor.value.verb === 'post' && descriptor.value.parent) {
+      rich[field] = false;
+      values[field] = '';
+      initial[field] = '';
+      return;
+    }
     const aliases = { name: 'title', content: 'description' };
     const html =
       props.record?.[`${field}_html`] ||

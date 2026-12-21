@@ -65,7 +65,9 @@ const labels = Object.freeze({
   painelOperacionalBranef: 'Chamados e qualidade do atendimento',
   chamadosPorDataDeAberturaNo:
     'Chamados da última coleta autorizada do GLPI · Atualização em',
-  atualizarPainel: 'Atualizar painel',
+  atualizarPainel: 'Recarregar dados coletados',
+  avisoColeta:
+    'Chamados posteriores à coleta podem faltar neste período. Recarregar o painel não inicia uma coleta. Para conferir um chamado recente, consulte o GLPI no Service Desk.',
   baixarCsv: 'Baixar CSV',
   carregandoChamados: 'Carregando chamados…',
   dadosIndisponiveisConfiraAPermissaoDe:
@@ -125,9 +127,8 @@ const labels = Object.freeze({
     'CSAT baixo corresponde a 1 ou 2. Uma revisão do diálogo com os cinco critérios pontuados e nota ≥ 90 indica atendimento excelente. Nota ≥ 80 e CSAT baixo sinalizam divergência. Sem nota de diálogo, o GLPI e o sentimento são apenas sinais de triagem. Revise o contexto antes de concluir. A revisão do chat considera até 100 mensagens públicas deste protocolo e vale nesta consulta.',
 });
 const timezone = 'America/Sao_Paulo';
-const today = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(
-  new Date()
-);
+const localDay = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone });
+const today = localDay.format(new Date());
 const from = ref('');
 const to = ref('');
 const dateBasis = ref('day');
@@ -226,6 +227,14 @@ const groupLabel = label =>
 const invalid = computed(
   () => Boolean(from.value) !== Boolean(to.value) || from.value > to.value
 );
+const beyondCollection = computed(() => {
+  if (!date.value || invalid.value) return false;
+  const collected = Date.parse(date.value);
+  return (
+    Number.isFinite(collected) &&
+    (to.value || today) > localDay.format(collected)
+  );
+});
 function setPeriod(key) {
   [from.value, to.value] = periodRange(key, today);
 }
@@ -717,6 +726,14 @@ function downloadSummary() {
       {{ labels.dadosIndisponiveisConfiraAPermissaoDe }}
     </p>
     <template v-else>
+      <p
+        v-if="beyondCollection"
+        role="status"
+        class="mt-3 flex items-start gap-2 rounded-lg border border-n-amber-6 bg-n-amber-2 px-3 py-2 text-xs text-n-amber-11"
+      >
+        <span class="i-lucide-clock-3 size-4 shrink-0" aria-hidden="true" />
+        {{ labels.avisoColeta }}
+      </p>
       <div
         v-if="accesses"
         class="mt-3 rounded-lg border border-n-weak p-3 text-xs"

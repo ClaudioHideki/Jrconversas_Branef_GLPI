@@ -392,14 +392,42 @@ const otherOverviewTools = computed(() =>
       disabled: CONVERSATION_TOOL_KEYS.has(key) && !nativeToolsReady.value,
     }))
 );
-const cycleHistory = computed(() => {
-  if (!nativeToolsReady.value) return [];
-  const current = selectedChat.value.branef_resolution;
-  if (!current?.enabled) return [];
-  return (
-    current.history ||
-    (current.protocol ? [{ ...current, ticket: current.remote_id }] : [])
-  );
+// Live events carry only the current protocol. The detail endpoint scopes
+// the full list and ticket numbers to the operator's current access.
+const cycleContext = computed(() =>
+  compact.value && tab.value === 'OVERVIEW' && nativeToolsReady.value
+    ? selectedChat.value.branef_resolution
+    : null
+);
+const cycleHistory = computed(() =>
+  cycleContext.value?.enabled && Array.isArray(cycleContext.value.history)
+    ? cycleContext.value.history
+    : []
+);
+const partialHistory = computed(() => {
+  const context = cycleContext.value;
+  if (!context?.enabled || Array.isArray(context.history)) return null;
+  return [
+    props.accountId,
+    currentUserId.value,
+    props.currentConversationId,
+    context.protocol,
+  ].join(':');
+});
+const historyFailed = ref(false);
+const retryHistory = ref(0);
+watch([partialHistory, retryHistory], async ([key], _, onCleanup) => {
+  historyFailed.value = false;
+  if (!key) return;
+  let current = true;
+  onCleanup(() => {
+    current = false;
+  });
+  try {
+    await store.dispatch('getConversation', props.currentConversationId);
+  } finally {
+    if (current && partialHistory.value === key) historyFailed.value = true;
+  }
 });
 const selectWorkspaceTab = key => {
   if (key === 'MORE') {
@@ -1658,9 +1686,22 @@ onBeforeUnmount(() => {
           <div class="rounded-lg border border-n-weak bg-n-solid-1 p-4">
             <h2 class="mb-3 text-base font-semibold">
               {{ t('JRC_CONTACT_CENTER.INBOX.PROTOCOLS') }}
-              {{ cycleHistory.length }}
+              <span v-if="!partialHistory">{{ cycleHistory.length }}</span>
             </h2>
-            <p v-if="!cycleHistory.length">
+            <p v-if="partialHistory" role="status">
+              <button
+                v-if="historyFailed"
+                type="button"
+                class="text-n-blue-11 underline"
+                @click="retryHistory++"
+              >
+                {{ t('JRC_CONTACT_CENTER.INBOX.RETRY_PROTOCOLS') }}
+              </button>
+              <span v-else>{{
+                t('JRC_CONTACT_CENTER.INBOX.LOADING_PROTOCOLS')
+              }}</span>
+            </p>
+            <p v-else-if="!cycleHistory.length">
               {{ t('JRC_CONTACT_CENTER.INBOX.NO_PROTOCOL') }}
             </p>
             <div

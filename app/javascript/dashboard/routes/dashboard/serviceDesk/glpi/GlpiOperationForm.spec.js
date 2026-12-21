@@ -69,6 +69,44 @@ const descriptor = values => ({
 });
 
 describe('GLPI human operation forms', () => {
+  it.each([
+    ['ticket.solve', { description: 'Internal transcript' }],
+    ['ticket.solve', { description_html: '<p>Internal transcript</p>' }],
+    ['followup.create', { content: 'Internal transcript' }],
+    ['task.create', { content_html: '<p>Internal transcript</p>' }],
+  ])(
+    'starts %s without copying the parent content %j',
+    async (operation, source) => {
+      const { wrapper, execute } = render(
+        descriptor({
+          operation,
+          fields: ['content'],
+          required: ['content'],
+          parent: 'Ticket',
+          verb: 'post',
+        }),
+        { id: 20, entities_id: 0, ...source },
+        20,
+        0,
+        'parent-version'
+      );
+      const content = wrapper.get('textarea');
+      expect(content.element.value).toBe('');
+      expect(content.element.required).toBe(true);
+      await content.setValue('Operator wrote this');
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(execute.mock.calls[0][1]).toMatchObject({
+        operation,
+        target_id: null,
+        entity_id: 0,
+        expected_version: 'parent-version',
+        attributes: { parent_id: 20, content: 'Operator wrote this' },
+      });
+      wrapper.unmount();
+    }
+  );
+
   it('updates only fields the operator changed and preserves existing rich content', async () => {
     const { wrapper, execute } = render(descriptor(), {
       id: 20,

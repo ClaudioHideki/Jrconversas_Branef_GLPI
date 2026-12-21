@@ -55,6 +55,28 @@ beforeEach(() => {
     })
     .mockResolvedValueOnce({ data: { items, state: 'complete' } });
 });
+it('warns when a period extends beyond the GLPI collection date in São Paulo', async () => {
+  route.query.view = 'tickets';
+  get
+    .mockReset()
+    .mockResolvedValueOnce({
+      data: { branef_workspace: true, can_analyze_batch: true, entities: [] },
+    })
+    .mockResolvedValueOnce({
+      data: { items, state: 'complete', collected_at: '2026-01-11T01:00:00Z' },
+    });
+  const page = mount(LiveReports, options);
+  await flushPromises();
+  expect(findButton(page, 'Recarregar dados coletados')).toBeTruthy();
+  const warning = 'Chamados posteriores à coleta podem faltar';
+  await page.get('[name="branef-opened-from"]').setValue('2026-01-01');
+  await page.get('[name="branef-opened-until"]').setValue('2026-01-11');
+  expect(page.text()).toContain(warning);
+  await page.get('[name="branef-opened-until"]').setValue('2026-01-09');
+  expect(page.text()).not.toContain(warning);
+  expect(get).toHaveBeenCalledTimes(2);
+  page.unmount();
+});
 it('filters all ticket history by membership, technician, number and dates', async () => {
   route.query.view = 'tickets';
   const page = mount(LiveReports, options);

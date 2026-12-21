@@ -300,6 +300,107 @@ describe('inbox native SIP action guards', () => {
     expect(wrapper.find('[data-testid="customer-column"]').exists()).toBe(true);
   });
 
+  it('loads authorized history when a live event supplies only one protocol', async () => {
+    scopedConversation.value.meta.sender.id = 44;
+    scopedConversation.value.branef_resolution = {
+      enabled: true,
+      protocol: 'JRC-21-77',
+      state: 'confirmed',
+    };
+    const dispatch = vi
+      .spyOn(scopedStore, 'dispatch')
+      .mockImplementationOnce(async () => {
+        scopedConversation.value.branef_resolution.history = [
+          { protocol: 'JRC-21-77', closed: true, ticket: 200 },
+          { protocol: 'JRC-21-66', closed: true, ticket: 123 },
+        ];
+        return scopedConversation.value;
+      });
+    try {
+      const wrapper = mount(HoyaInboxWorkspace, {
+        props: {
+          ...props,
+          branefWorkspace: true,
+          context: null,
+          currentCallId: null,
+          currentConversationId: 21,
+          conversations: [scopedConversation.value],
+        },
+        global: {
+          ...global,
+          plugins: [scopedStore],
+          stubs: { ...global.stubs, InboxConversationTools: true },
+        },
+      });
+      await flushPromises();
+      expect(dispatch).not.toHaveBeenCalled();
+      await wrapper.get('nav').findAll('button')[1].trigger('click');
+      await flushPromises();
+      expect(dispatch).toHaveBeenCalledWith('getConversation', 21);
+      const overview = wrapper.get('[data-testid="branef-overview"]');
+      expect(overview.text()).toContain('GLPI #200');
+      expect(overview.text()).toContain('JRC-21-66');
+      await wrapper.get('[data-overview-protocols]').trigger('click');
+      expect(dispatch).toHaveBeenCalledTimes(1);
+      await wrapper.setProps({ currentConversationId: 23 });
+      expect(wrapper.text()).not.toContain('GLPI #200');
+    } finally {
+      dispatch.mockRestore();
+    }
+  });
+
+  it('can retry a partial update without caching a ticket after an access change', async () => {
+    scopedConversation.value.meta.sender.id = 44;
+    scopedConversation.value.branef_resolution = {
+      enabled: true,
+      protocol: 'JRC-21-77',
+      history: [{ protocol: 'JRC-21-77', closed: false, ticket: 200 }],
+    };
+    const dispatch = vi
+      .spyOn(scopedStore, 'dispatch')
+      .mockResolvedValueOnce(null)
+      .mockImplementationOnce(async () => {
+        scopedConversation.value.branef_resolution.history = [];
+        return scopedConversation.value;
+      });
+    try {
+      const wrapper = mount(HoyaInboxWorkspace, {
+        props: {
+          ...props,
+          branefWorkspace: true,
+          context: null,
+          currentCallId: null,
+          currentConversationId: 21,
+          conversations: [scopedConversation.value],
+        },
+        global: {
+          ...global,
+          plugins: [scopedStore],
+          stubs: { ...global.stubs, InboxConversationTools: true },
+        },
+      });
+      await flushPromises();
+      await wrapper.get('nav').findAll('button')[1].trigger('click');
+      const overview = wrapper.get('[data-testid="branef-overview"]');
+      expect(overview.text()).toContain('GLPI #200');
+      expect(dispatch).not.toHaveBeenCalled();
+      scopedConversation.value.branef_resolution = {
+        enabled: true,
+        protocol: 'JRC-21-77',
+      };
+      await flushPromises();
+      expect(overview.text()).not.toContain('GLPI #200');
+      expect(dispatch).toHaveBeenCalledTimes(1);
+      await overview.get('[role="status"] button').trigger('click');
+      await flushPromises();
+      expect(dispatch).toHaveBeenCalledTimes(2);
+      expect(overview.find('[role="status"]').exists()).toBe(false);
+      expect(overview.text()).not.toContain('JRC-21-77');
+    } finally {
+      dispatch.mockRestore();
+    }
+  });
+
   it('keeps BRANEF shortcuts mounted across tools and returns to the same chat without reopening 360', async () => {
     scopedConversation.value.meta.sender.id = 44;
     const openCustomer = vi.fn();
