@@ -17,19 +17,13 @@ module JrcServiceDesk::BranefResolution
 
     def preview
       attendance = @conversation.branef_attendances.open.first
-      if !attendance && @conversation.open? && (finished = completed_without_new_input)
-        return { enabled: true, finish_reopened: true, protocol: finished.protocol, remote_id: finished.remote_id, routes: [] }
-      end
+      reopened = reopened_preview(attendance)
+      return reopened if reopened
 
       demand, link = existing(attendance)
       config = configuration!
       classified = demand.present? && !demand.source_context['ura_inactivity']
-      captured = attendance&.resolution&.fetch('ura_route', nil)
-      selection = if classified
-                    demand.normalized_input if demand.intake_configuration_id == config.id
-                  elsif captured && captured['configuration_id'] == config.id
-                    captured['selectors']
-                  end
+      selection = preview_selection(config, attendance, classified ? demand : nil)
       routes = choices(config, link)
       index = selected_index(config, selection, routes)
       { **requester_preview(attendance),
@@ -82,6 +76,17 @@ module JrcServiceDesk::BranefResolution
     end
 
     private
+
+    def preview_selection(config, attendance, demand)
+      if demand
+        return unless demand.intake_configuration_id == config.id
+
+        return demand.normalized_input
+      end
+
+      captured = attendance&.resolution&.fetch('ura_route', nil)
+      captured['selectors'] if captured && captured['configuration_id'] == config.id
+    end
 
     def delivery_ready!(attendance)
       raise Invalid, 'ticket_delivery_pending' if %w[queued needs_attention].include?(attendance.state)

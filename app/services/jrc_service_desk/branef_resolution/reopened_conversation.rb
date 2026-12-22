@@ -3,6 +3,15 @@
 module JrcServiceDesk::BranefResolution::ReopenedConversation
   private
 
+  def reopened_preview(attendance)
+    return if attendance || !@conversation.open?
+
+    finished = completed_without_new_input
+    return unless finished
+
+    { enabled: true, finish_reopened: true, protocol: finished.protocol, remote_id: finished.remote_id, routes: [] }
+  end
+
   # Reopening the inbox card alone does not create a second customer request.
   # Recheck the latest cycle and the message boundary under the conversation
   # lock when submitting. Never fall back to resolving a newly arrived request.
