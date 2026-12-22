@@ -155,6 +155,20 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
     assert_equal 200, http.response.status, http.response.body
     assert_equal @conversation.branef_attendances.open.sole.protocol, JSON.parse(http.response.body).dig('branef_resolution', 'protocol')
     current = @conversation.branef_attendances.open.sole
+    JrcServiceDesk::Glpi::LinkedReferences.stub(:new, -> { flunk 'live GLPI lookup on the broker attendance path' }) do
+      http.get("#{path}/#{@conversation.display_id}", params: { jrc_view: 'attendance' }, headers: headers, as: :json)
+      assert_equal 200, http.response.status, http.response.body
+      compact = JSON.parse(http.response.body)
+      assert_equal current.protocol, compact.dig('branef_resolution', 'protocol')
+      assert_equal 'open', compact.dig('branef_resolution', 'state')
+      assert_equal true, compact.dig('branef_resolution', 'enabled')
+      assert compact.fetch('branef_resolution').key?('menu_reentry')
+      assert_equal @conversation.contact_id, compact.dig('meta', 'sender', 'id')
+      refute compact.key?('glpi_references')
+      refute compact.fetch('branef_resolution').key?('history')
+    end
+    http.get("#{path}/#{@conversation.display_id}", headers: headers, as: :json)
+    assert JSON.parse(http.response.body).key?('glpi_references')
     assert_equal [{ 'protocol' => current.protocol, 'closed' => false }],
                  JSON.parse(http.response.body).dig('branef_resolution', 'history')
     current.update!(remote_id: 123, state: 'closed', closed_at: Time.current)
