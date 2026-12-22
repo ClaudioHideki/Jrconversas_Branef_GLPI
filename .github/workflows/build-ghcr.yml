@@ -582,16 +582,16 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Confirmar ausencia autenticada da tag imediatamente antes do push
+      - name: Testar repeticao limitada e protecao da tag sem usar o registro
+        if: inputs.publish
+        run: bash test/glpi_lab/ghcr_push.sh
+
+      - name: Publicar exclusivamente a tag imutavel do SHA aprovado
         if: inputs.publish
         env:
           GHCR_ACTOR: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 script/ghcr_tag_absent.py "$IMAGE" "$SOURCE_SHA"
-
-      - name: Publicar exclusivamente a tag imutavel do SHA aprovado
-        if: inputs.publish
-        run: docker push "ghcr.io/$IMAGE:sha-$SOURCE_SHA"
+        run: bash script/ghcr_push.sh
 
       - name: Verificar imagem publicada pelo digest e pela identidade interna
         if: inputs.publish
