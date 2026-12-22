@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { useBranefReports } from './useBranefReports';
 import { normalizeReportText } from './branefMetrics';
 import BranefDashboard from './BranefDashboard.vue';
+import BranefBotReport from './BranefBotReport.vue';
 import PerformanceDashboard from './components/performance/PerformanceDashboard.vue';
 
 const { accountId, isBranefAdmin, view } = useBranefReports();
@@ -123,7 +124,12 @@ function resetSearch() {
 </script>
 
 <template>
-  <div v-if="view === 'tickets'" class="pt-5">
+  <BranefBotReport
+    v-if="view === 'bot'"
+    :key="accountId"
+    :account-id="accountId"
+  />
+  <div v-else-if="view === 'tickets'" class="pt-5">
     <BranefDashboard :key="accountId" :account-id="accountId" />
   </div>
   <PerformanceDashboard v-else :key="accountId" scope="account">

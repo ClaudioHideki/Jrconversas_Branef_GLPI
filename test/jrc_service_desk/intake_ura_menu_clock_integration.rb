@@ -44,6 +44,11 @@ class IntakeUraMenuClockIntegrationTest < IntakeUraInactivityIntegrationTest
     @conversation.branef_attendances.open.sole
   end
 
+  def bot_report_row(attendance)
+    items = JrcServiceDesk::Glpi::BranefBotReport.new(@account).call.fetch(:items)
+    items.select { |item| item[:protocol] == attendance.protocol }.sole
+  end
+
   def test_new_attendance_can_enter_pending_after_the_incoming_mirror
     @conversation.open!
     mirror('incoming', 'Entrada sintética em conversa aberta')
@@ -87,16 +92,27 @@ class IntakeUraMenuClockIntegrationTest < IntakeUraInactivityIntegrationTest
     assert_empty inactivity_demands
   end
 
+  def assert_waiting_without_ticket(attendance)
+    row = bot_report_row(attendance)
+    assert_equal 'waiting', row[:outcome]
+    assert_nil row[:ticket]
+    assert_nil row[:resolution]
+  end
+
   def test_local_clock_waits_for_ten_minutes_and_creates_one_confirmed_ticket_with_the_protocol
     attendance = begin_menu
+    assert_waiting_without_ticket(attendance)
     deadline = scheduled_deadline(attendance)
     travel 9.minutes do
       JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id)
       assert_empty inactivity_demands
     end
     travel_to(deadline, with_usec: true) do
+      assert_equal 'overdue', bot_report_row(attendance)[:outcome]
       2.times { JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id) }
       assert_confirmed_delivery(attendance, inactivity_demands.sole)
+      assert_equal 'inactive', bot_report_row(attendance)[:outcome]
+      assert_equal attendance.remote_id, bot_report_row(attendance)[:ticket]
     end
   end
 

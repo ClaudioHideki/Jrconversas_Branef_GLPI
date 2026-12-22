@@ -330,7 +330,8 @@ class Api::V1::Accounts::JrcServiceDesk::GlpiController < Api::V1::Accounts::Jrc
 
   def branef_dashboard
     permit!(:report?)
-    render json: envelope.merge(::JrcServiceDesk::Glpi::BranefDashboard.new(access).call)
+    dashboard = ::JrcServiceDesk::Glpi::BranefDashboard.new(access)
+    render json: envelope.merge(params[:view] == 'bot' ? dashboard.bot_report : dashboard.call)
   end
 
   def branef_review

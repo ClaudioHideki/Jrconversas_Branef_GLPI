@@ -263,6 +263,7 @@ it('does not expose BRANEF ticket data by changing the route', async () => {
   expect(wrapper.findAll('a').map(a => a.text())).toEqual([
     'Desempenho da operação',
     'Painel operacional BRANEF',
+    'Atendimento do bot',
   ]);
   wrapper.unmount();
   getters.getCurrentRole = 'agent';
@@ -272,6 +273,62 @@ it('does not expose BRANEF ticket data by changing the route', async () => {
   mount(LiveReports, options);
   getters.getCurrentRole = 'administrator';
   currentAccount.value = { branef_workspace: false };
+  mount(LiveReports, options);
+  await flushPromises();
+  expect(get).not.toHaveBeenCalled();
+});
+it('counts protocols without a GLPI ticket and splits customer wait from bot solutions', async () => {
+  route.query.view = 'bot';
+  const itemsBot = ['resolved', 'inactive', 'waiting', 'human', 'active'].map(
+    (outcome, index) => ({
+      outcome,
+      protocol: 'JRC-33-' + (101 + index),
+      conversation: 33,
+      customer: 'Ana',
+      contact_id: 1,
+      stage: 'menu',
+      started_at: new Date().toISOString(),
+      ticket: index < 2 ? 801 + index : null,
+    })
+  );
+  get
+    .mockReset()
+    .mockResolvedValueOnce({
+      data: { branef_workspace: true, can_analyze_batch: true },
+    })
+    .mockResolvedValueOnce({
+      data: { items: itemsBot, observed_at: new Date().toISOString() },
+    });
+  const page = mount(LiveReports, options);
+  await flushPromises();
+  expect(get.mock.calls[1].slice(0, 3)).toEqual([
+    3,
+    'branef_dashboard',
+    { view: 'bot' },
+  ]);
+  const rows = () => page.findAll('tbody tr');
+  expect(rows()).toHaveLength(5);
+  await page.get('[name="bot-status"]').setValue('resolved');
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0].text()).toContain('#801');
+  await page.get('[name="bot-status"]').setValue('inactive');
+  expect(rows()[0].text()).toContain('#802');
+  await page.get('[name="bot-status"]').setValue('waiting');
+  expect(rows()[0].text()).toContain('JRC-33-103');
+  await page.get('[name="bot-search"]').setValue('JRC-33-101');
+  expect(rows()).toHaveLength(0);
+  await findButton(page, 'Limpar filtros').trigger('click');
+  expect(rows()).toHaveLength(5);
+  await page.get('[name="bot-from"]').setValue('2099-01-01');
+  expect(rows()).toHaveLength(0);
+  page.unmount();
+});
+it('blocks the bot tab outside the BRANEF administrator scope', async () => {
+  route.query.view = 'bot';
+  getters.getCurrentRole = 'agent';
+  mount(LiveReports, options);
+  currentAccount.value = { branef_workspace: false };
+  getters.getCurrentRole = 'administrator';
   mount(LiveReports, options);
   await flushPromises();
   expect(get).not.toHaveBeenCalled();

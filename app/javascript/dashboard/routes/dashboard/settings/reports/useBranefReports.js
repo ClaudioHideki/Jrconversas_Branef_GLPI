@@ -2,6 +2,7 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useStore } from 'vuex';
 import { useAccount } from 'dashboard/composables/useAccount';
+import labels from '../../../../i18n/locale/en/jrcGlpi.json';
 
 export const reportViews = [
   {
@@ -14,6 +15,7 @@ export const reportViews = [
     label: 'Painel operacional BRANEF',
     icon: 'i-lucide-tickets',
   },
+  { key: 'bot', label: labels.JRC_GLPI.botReport.title, icon: 'i-lucide-bot' },
 ];
 
 export function useBranefReports() {

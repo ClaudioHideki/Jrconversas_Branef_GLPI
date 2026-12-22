@@ -15,6 +15,10 @@ class JrcServiceDesk::Glpi::BranefDashboard
     @zone = Time.find_zone!(@connection.timezone)
   end
 
+  def bot_report
+    JrcServiceDesk::Glpi::BranefBotReport.new(@account).call
+  end
+
   def call
     data = JrcServiceDesk::Glpi::Overview.new.selection(access: @access, filters: {})
     @names = History.operator_names(@access, @connection.user_mappings.pluck('glpi_user_id'))

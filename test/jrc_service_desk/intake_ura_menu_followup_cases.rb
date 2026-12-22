@@ -67,6 +67,7 @@ module IntakeUraMenuFollowupCases
     assert_equal 'faq', demand.source_context['ura_disposition']
     assert_confirmed_delivery(attendance, demand)
     assert_equal 'ura_faq_resolved', demand.reload.completion_cause
+    assert_equal 'resolved', bot_report_row(attendance)[:outcome]
   end
 
   private
