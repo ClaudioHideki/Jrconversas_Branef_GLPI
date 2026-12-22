@@ -28,6 +28,15 @@ const selectedDateRange = ref(DATE_RANGE_TYPES.LAST_7_DAYS);
 const businessHoursSelected = ref(false);
 
 const updateURLParams = () => {
+  // During account hydration the performance view can mount before the
+  // requested BRANEF tab. Keep its URL intact until access is established.
+  if (
+    route.name === 'account_overview_reports' &&
+    ['bot', 'tickets'].includes(route.query.view)
+  ) {
+    return;
+  }
+
   const params = generateReportURLParams({
     from: getUnixStartOfDay(customDateRange.value[0]),
     to: getUnixEndOfDay(customDateRange.value[1]),

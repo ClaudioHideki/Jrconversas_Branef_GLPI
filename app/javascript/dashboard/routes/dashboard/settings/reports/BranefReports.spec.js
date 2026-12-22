@@ -2,6 +2,7 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { ref } from 'vue';
 import { vi } from 'vitest';
 import LiveReports from './LiveReports.vue';
+import OverviewReportFilters from './components/OverviewReportFilters.vue';
 import ReportsWrapper from './components/ReportsWrapper.vue';
 
 const get = vi.hoisted(() => vi.fn());
@@ -10,7 +11,14 @@ const route = { name: 'account_overview_reports', query: {} };
 const getters = { getCurrentRole: 'administrator' };
 const currentAccount = ref({ branef_workspace: true });
 vi.mock('vuex', () => ({ useStore: () => ({ getters }) }));
-vi.mock('vue-router', () => ({ useRoute: () => route }));
+const replace = vi.hoisted(() => vi.fn());
+vi.mock('vue-router', () => ({
+  useRoute: () => route,
+  useRouter: () => ({ replace }),
+}));
+vi.mock('dashboard/components/ui/DatePicker/DatePicker.vue', () => ({
+  default: { template: '<span />' },
+}));
 vi.mock('dashboard/composables/useAccount', () => ({
   useAccount: () => ({ currentAccount, accountId: ref(3) }),
 }));
@@ -323,6 +331,24 @@ it('counts protocols without a GLPI ticket and splits customer wait from bot sol
   expect(rows()).toHaveLength(0);
   page.unmount();
 });
+it.each(['bot', 'tickets', 'overview'])(
+  'keeps the requested %s tab while account permissions are loading',
+  view => {
+    route.query = { view };
+    replace.mockClear();
+    const page = mount(OverviewReportFilters, {
+      global: { mocks: { $t: key => key }, stubs: { ToggleSwitch: true } },
+    });
+    if (view === 'overview') {
+      expect(replace).toHaveBeenCalledWith({
+        query: expect.objectContaining({ from: expect.any(Number) }),
+      });
+    } else {
+      expect(replace).not.toHaveBeenCalled();
+    }
+    page.unmount();
+  }
+);
 it('blocks the bot tab outside the BRANEF administrator scope', async () => {
   route.query.view = 'bot';
   getters.getCurrentRole = 'agent';
