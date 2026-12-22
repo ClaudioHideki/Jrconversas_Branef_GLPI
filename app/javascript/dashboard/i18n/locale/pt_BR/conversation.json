@@ -100,6 +100,13 @@
       "TRANSCRIPT_SHOW_LESS": "Mostrar menos"
     },
     "BRANEF_RESOLUTION": {
+      "REOPENED_TITLE": "Atendimento já concluído",
+      "REOPENED_NOTICE": "O protocolo {protocol} já foi concluído no chamado GLPI #{ticket}. A conversa foi reaberta sem uma nova mensagem do cliente. Você pode encerrá-la sem criar outro chamado ou enviar outra pesquisa.",
+      "FINISH_ONLY": "Encerrar somente a conversa",
+      "FINISHED": "Conversa encerrada. O protocolo {protocol} foi mantido.",
+      "SUBJECT_HINT": "Resuma o pedido do cliente",
+      "SUBJECT_REQUIRED": "Informe o assunto do atendimento para continuar.",
+      "EMAIL_REQUIRED": "Informe o e-mail do requerente para continuar.",
       "REQUESTER_EMAIL": "E-mail do requerente",
       "ESCALATE": "Escalar ao Suporte N3 no GLPI",
       "STALE": "O protocolo mudou. Reabra o atendimento para conferir os dados.",

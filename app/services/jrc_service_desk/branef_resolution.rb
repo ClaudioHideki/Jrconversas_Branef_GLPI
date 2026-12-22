@@ -6,6 +6,7 @@ module JrcServiceDesk::BranefResolution
 
   class Request
     include RequesterSelection
+    include ReopenedConversation
 
     def initialize(conversation, member)
       @conversation = conversation
@@ -16,6 +17,10 @@ module JrcServiceDesk::BranefResolution
 
     def preview
       attendance = @conversation.branef_attendances.open.first
+      if !attendance && @conversation.open? && (finished = completed_without_new_input)
+        return { enabled: true, finish_reopened: true, protocol: finished.protocol, remote_id: finished.remote_id, routes: [] }
+      end
+
       demand, link = existing(attendance)
       config = configuration!
       classified = demand.present? && !demand.source_context['ura_inactivity']
@@ -55,6 +60,8 @@ module JrcServiceDesk::BranefResolution
 
     def submit(params)
       intent = params[:intent].to_s
+      return finish_reopened(params[:protocol]) if intent == 'finish_reopened'
+
       raise Invalid, 'invalid_ticket_intent' unless %w[plan resolve].include?(intent)
       return close(params) if intent == 'resolve'
 

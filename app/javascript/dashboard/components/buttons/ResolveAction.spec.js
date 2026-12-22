@@ -68,6 +68,66 @@ it.each([
   }
 );
 
+it.each(['onCmdResolveConversation', 'onCmdOpenBranefTicket'])(
+  'offers only a local closure for a reopened, confirmed protocol via %s',
+  async action => {
+    ConversationApi.branefResolution.mockResolvedValueOnce({
+      data: {
+        enabled: true,
+        finish_reopened: true,
+        protocol: 'JRC-11-101',
+        remote_id: 7756,
+        routes: [],
+      },
+    });
+    const wrapper = shallowMount(ResolveAction);
+    await wrapper.vm.$.setupState[action]();
+    await flushPromises();
+    expect(wrapper.get('form').text()).toContain('7756');
+    expect(wrapper.find('form input').exists()).toBe(false);
+    expect(ConversationApi.branefResolution).toHaveBeenCalledOnce();
+    ConversationApi.branefResolution.mockResolvedValueOnce({
+      data: { current_status: 'resolved', protocol: 'JRC-11-101' },
+    });
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(ConversationApi.branefResolution).toHaveBeenLastCalledWith(11, {
+      intent: 'finish_reopened',
+      protocol: 'JRC-11-101',
+    });
+  }
+);
+
+it('fills the subject from the selected category without overriding agent edits', async () => {
+  ConversationApi.branefResolution.mockResolvedValueOnce({
+    data: {
+      enabled: true,
+      linked: false,
+      route_index: 0,
+      routes: [
+        { index: 0, label: 'A', facets: { subject: 'Acesso' } },
+        { index: 1, label: 'B', facets: { subject: 'Cadastro' } },
+      ],
+    },
+  });
+  const wrapper = shallowMount(ResolveAction);
+  const vm = wrapper.vm.$.setupState;
+  await vm.onCmdResolveConversation();
+  await flushPromises();
+  expect(wrapper.get('form input[maxlength="200"]').element.value).toBe(
+    'Acesso'
+  );
+  vm.branefRoute = 1;
+  await flushPromises();
+  expect(vm.branefSubject).toBe('Cadastro');
+  await wrapper.get('input[maxlength="200"]').setValue('Assunto editado');
+  vm.branefRoute = 0;
+  await flushPromises();
+  expect(vm.branefSubject).toBe('Assunto editado');
+  await wrapper.get('input[maxlength="200"]').setValue('');
+  expect(wrapper.get('form').text()).toContain('Informe o assunto');
+});
+
 it('opens a new ticket without asking the generic conversation closer', async () => {
   ConversationApi.branefResolution.mockResolvedValueOnce({
     data: {

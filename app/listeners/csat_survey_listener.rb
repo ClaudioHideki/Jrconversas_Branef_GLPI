@@ -1,5 +1,7 @@
 class CsatSurveyListener < BaseListener
   def conversation_status_changed(event)
+    return if event.data[:branef_reclosure]
+
     conversation = extract_conversation_and_account(event)[0]
 
     return unless conversation.resolved?

@@ -138,6 +138,7 @@ class Conversation < ApplicationRecord
   has_many :branef_attendances, class_name: 'JrcServiceDesk::BranefAttendance'
 
   after_update :end_branef_attendance, if: -> { saved_change_to_status? && resolved? }
+  after_rollback { @finishing_reopened_branef = false }
   after_update_commit :execute_after_update_commit_callbacks
   after_create_commit :notify_conversation_creation
   after_create_commit :load_attributes_created_by_db_triggers
@@ -174,6 +175,11 @@ class Conversation < ApplicationRecord
     resolved!
   ensure
     @closing_branef_attendance = nil
+  end
+
+  def finish_reopened_branef!
+    @finishing_reopened_branef = true
+    resolved!
   end
 
   def toggle_status
@@ -275,6 +281,8 @@ class Conversation < ApplicationRecord
     create_activity
     invalidate_filtered_unread_count_conversation
     notify_conversation_updation
+  ensure
+    @finishing_reopened_branef = false
   end
 
   def branef_support_assignment
@@ -414,9 +422,10 @@ class Conversation < ApplicationRecord
   end
 
   def dispatcher_dispatch(event_name, changed_attributes = nil)
-    Rails.configuration.dispatcher.dispatch(event_name, Time.zone.now, conversation: self, notifiable_assignee_change: notifiable_assignee_change?,
-                                                                       changed_attributes: changed_attributes,
-                                                                       performed_by: Current.executed_by)
+    data = { conversation: self, notifiable_assignee_change: notifiable_assignee_change?,
+             changed_attributes: changed_attributes, performed_by: Current.executed_by }
+    data[:branef_reclosure] = true if @finishing_reopened_branef && resolved? && event_name == CONVERSATION_STATUS_CHANGED
+    Rails.configuration.dispatcher.dispatch(event_name, Time.zone.now, **data)
   end
 
   def set_unread_count_deletion_data

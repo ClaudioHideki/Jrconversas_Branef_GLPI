@@ -57,6 +57,14 @@ const selectedRoute = computed(() =>
         item => item.index === Number(branefRoute.value)
       )
 );
+watch(selectedRoute, (next, previous) => {
+  if (
+    !branefSubject.value ||
+    branefSubject.value === previous?.facets?.subject
+  ) {
+    branefSubject.value = next?.facets?.subject || '';
+  }
+});
 const needsEmail = computed(
   () =>
     branefDraft.value?.requires_requester &&
@@ -246,6 +254,12 @@ const branefErrorMessage = (error, intent, preview = false) => {
   if ([401, 403].includes(error?.response?.status)) {
     return t('CONVERSATION.BRANEF_RESOLUTION.ACCESS_DENIED');
   }
+  const reason = error?.response?.data?.error;
+  if (reason === 'n3_pending')
+    return t('CONVERSATION.BRANEF_RESOLUTION.N3_WAIT');
+  if (reason === 'ticket_delivery_pending') {
+    return t('CONVERSATION.BRANEF_RESOLUTION.PENDING_REVIEW');
+  }
   if (preview) {
     return intent === 'plan'
       ? t('CONVERSATION.BRANEF_RESOLUTION.OPEN_PREVIEW_ERROR')
@@ -256,32 +270,51 @@ const branefErrorMessage = (error, intent, preview = false) => {
     : t('CONVERSATION.BRANEF_RESOLUTION.ERROR');
 };
 
+const formIssue = computed(() => {
+  const draft = branefDraft.value;
+  if (!draft || draft.finish_reopened) return '';
+  if (!draft.linked && branefRoute.value === '') {
+    return t('CONVERSATION.BRANEF_RESOLUTION.SELECT');
+  }
+  if (needsEmail.value && !requesterEmail.value.trim()) {
+    return t('CONVERSATION.BRANEF_RESOLUTION.EMAIL_REQUIRED');
+  }
+  if (showQueue.value && !escalationGroup.value) {
+    return t('CONVERSATION.BRANEF_RESOLUTION.ESCALATE');
+  }
+  if (!branefSubject.value.trim()) {
+    return t('CONVERSATION.BRANEF_RESOLUTION.SUBJECT_REQUIRED');
+  }
+  return untouchedScript.value
+    ? t('CONVERSATION.BRANEF_RESOLUTION.BUG_HINT')
+    : '';
+});
+
 const submitBranefResolution = async draft => {
-  if (isLoading.value || selectionKey.value !== draft.selectionKey) return;
   if (
-    (!draft.linked && branefRoute.value === '') ||
-    (needsEmail.value && !requesterEmail.value) ||
-    (showQueue.value && !escalationGroup.value) ||
-    untouchedScript.value ||
-    !branefSubject.value.trim()
+    isLoading.value ||
+    selectionKey.value !== draft.selectionKey ||
+    formIssue.value
   )
     return;
   isLoading.value = true;
   try {
     const { data } = await ConversationApi.branefResolution(
       draft.conversationId,
-      {
-        configuration_id: draft.configuration_id,
-        protocol: draft.protocol,
-        requester_email: requesterEmail.value,
-        ...(showQueue.value
-          ? { escalation_group_id: escalationGroup.value }
-          : {}),
-        route_index: branefRoute.value,
-        subject: branefSubject.value,
-        solution: branefSolution.value,
-        intent: branefIntent.value,
-      }
+      draft.finish_reopened
+        ? { intent: 'finish_reopened', protocol: draft.protocol }
+        : {
+            configuration_id: draft.configuration_id,
+            protocol: draft.protocol,
+            requester_email: requesterEmail.value,
+            ...(showQueue.value
+              ? { escalation_group_id: escalationGroup.value }
+              : {}),
+            route_index: branefRoute.value,
+            subject: branefSubject.value,
+            solution: branefSolution.value,
+            intent: branefIntent.value,
+          }
     );
     if (selectionKey.value !== draft.selectionKey) return;
     store.commit('CHANGE_CONVERSATION_STATUS', {
@@ -292,11 +325,15 @@ const submitBranefResolution = async draft => {
     branefDialog.value?.close();
     branefDraft.value = null;
     const args = { protocol: data.protocol };
-    useAlert(
-      branefIntent.value === 'plan'
-        ? t('CONVERSATION.BRANEF_RESOLUTION.OPEN_REGISTERED', args)
-        : t('CONVERSATION.BRANEF_RESOLUTION.REGISTERED', args)
-    );
+    if (draft.finish_reopened) {
+      useAlert(t('CONVERSATION.BRANEF_RESOLUTION.FINISHED', args));
+    } else {
+      useAlert(
+        branefIntent.value === 'plan'
+          ? t('CONVERSATION.BRANEF_RESOLUTION.OPEN_REGISTERED', args)
+          : t('CONVERSATION.BRANEF_RESOLUTION.REGISTERED', args)
+      );
+    }
   } catch (error) {
     if (selectionKey.value !== draft.selectionKey) return;
     const stale = error.response?.data?.error === 'conversation_changed';
@@ -326,7 +363,7 @@ const onCmdResolveBranef = async (intent = 'resolve') => {
       branefSubject.value = data.subject || '';
       branefSolution.value = '';
       escalationGroup.value = data.escalation_groups?.[0]?.id ?? null;
-      branefIntent.value = intent;
+      branefIntent.value = data.finish_reopened ? 'finish_reopened' : intent;
       branefDraft.value = draft;
       branefSolution.value = bugTemplate.value;
       await nextTick();
@@ -581,94 +618,118 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
         class="flex flex-col gap-4"
         @submit.prevent="submitBranefResolution(branefDraft)"
       >
-        <h2 id="branef-resolution-title" class="text-lg font-semibold">
-          {{ branefTitle }}
-        </h2>
-        <p v-if="branefDraft.protocol" class="font-medium">
-          {{ branefDraft.protocol }}
+        <template v-if="branefDraft.finish_reopened">
+          <h2 id="branef-resolution-title" class="text-lg font-semibold">
+            {{ t('CONVERSATION.BRANEF_RESOLUTION.REOPENED_TITLE') }}
+          </h2>
+          <p>
+            {{
+              t('CONVERSATION.BRANEF_RESOLUTION.REOPENED_NOTICE', {
+                protocol: branefDraft.protocol,
+                ticket: branefDraft.remote_id,
+              })
+            }}
+          </p>
+        </template>
+        <template v-else>
+          <h2 id="branef-resolution-title" class="text-lg font-semibold">
+            {{ branefTitle }}
+          </h2>
+          <p v-if="branefDraft.protocol" class="font-medium">
+            {{ branefDraft.protocol }}
+          </p>
+          <p v-if="branefDraft.requester_document" class="font-medium">
+            {{ branefDraft.requester_document }}
+          </p>
+          <label
+            v-if="branefDraft.requires_requester"
+            class="flex flex-col gap-1"
+          >
+            {{ t('CONVERSATION.BRANEF_RESOLUTION.REQUESTER_EMAIL') }}
+            <span v-if="needsEmail" aria-hidden="true">*</span>
+            <input
+              v-model.trim="requesterEmail"
+              type="email"
+              maxlength="254"
+              :required="needsEmail"
+              :readonly="branefDraft.requester_locked"
+            />
+          </label>
+          <div
+            v-if="showQueue"
+            class="flex flex-wrap justify-between gap-2 rounded-lg bg-n-blue-2 p-3"
+          >
+            <strong>{{
+              t('CONVERSATION.BRANEF_RESOLUTION.ASSIGNED_QUEUE')
+            }}</strong>
+            <span>{{ branefDraft.escalation_groups[0].name }}</span>
+            <span>{{ t('CONVERSATION.BRANEF_RESOLUTION.OPENING_DATE') }}</span>
+          </div>
+          <div
+            v-if="!branefDraft.linked || branefDraft.routes.length"
+            role="group"
+            aria-labelledby="branef-resolution-category"
+            class="flex flex-col gap-1"
+          >
+            <span id="branef-resolution-category">
+              {{ t('CONVERSATION.BRANEF_RESOLUTION.CATEGORY') }}
+            </span>
+            <BranefCategoryPicker
+              v-model="branefRoute"
+              :routes="branefDraft.routes"
+              :context="branefDraft.category_context"
+              :disabled="branefDraft.linked"
+            />
+          </div>
+          <div
+            v-if="showQueue && selectedRoute"
+            class="flex flex-wrap gap-3 rounded-lg border border-n-strong p-3"
+            aria-live="polite"
+          >
+            <span>{{ t('CONVERSATION.BRANEF_RESOLUTION.ENTITY') }}</span>
+            <strong>{{ entityLabel }}</strong>
+            <strong>{{
+              t(
+                incident
+                  ? 'CONVERSATION.BRANEF_RESOLUTION.INCIDENT'
+                  : 'CONVERSATION.BRANEF_RESOLUTION.REQUEST'
+              )
+            }}</strong>
+            <span>{{ t('CONVERSATION.BRANEF_RESOLUTION.PRIORITY') }}</span>
+            <strong>{{ priorityLabel }}</strong>
+          </div>
+          <label class="flex flex-col gap-1">
+            {{ t('CONVERSATION.BRANEF_RESOLUTION.SUBJECT') }}
+            <input
+              v-model.trim="branefSubject"
+              maxlength="200"
+              required
+              class="w-full rounded-lg border border-n-strong bg-n-solid-1 px-3 py-2 text-n-slate-12"
+              :placeholder="t('CONVERSATION.BRANEF_RESOLUTION.SUBJECT_HINT')"
+            />
+          </label>
+          <label class="flex flex-col gap-1">
+            {{
+              t(
+                branefIntent === 'plan'
+                  ? 'CONVERSATION.BRANEF_RESOLUTION.DESCRIPTION'
+                  : 'CONVERSATION.BRANEF_RESOLUTION.SOLUTION'
+              )
+            }}
+            <small v-if="bugTemplate">{{
+              t('CONVERSATION.BRANEF_RESOLUTION.BUG_HINT')
+            }}</small>
+            <textarea
+              v-model="branefSolution"
+              maxlength="2000"
+              :rows="bugTemplate ? 11 : 2"
+              :required="!!bugTemplate"
+            />
+          </label>
+        </template>
+        <p v-if="formIssue" role="status" class="text-sm text-n-slate-11">
+          {{ formIssue }}
         </p>
-        <p v-if="branefDraft.requester_document" class="font-medium">
-          {{ branefDraft.requester_document }}
-        </p>
-        <label
-          v-if="branefDraft.requires_requester"
-          class="flex flex-col gap-1"
-        >
-          {{ t('CONVERSATION.BRANEF_RESOLUTION.REQUESTER_EMAIL') }}
-          <span v-if="needsEmail" aria-hidden="true">*</span>
-          <input
-            v-model.trim="requesterEmail"
-            type="email"
-            maxlength="254"
-            :required="needsEmail"
-            :readonly="branefDraft.requester_locked"
-          />
-        </label>
-        <div
-          v-if="showQueue"
-          class="flex flex-wrap justify-between gap-2 rounded-lg bg-n-blue-2 p-3"
-        >
-          <strong>{{
-            t('CONVERSATION.BRANEF_RESOLUTION.ASSIGNED_QUEUE')
-          }}</strong>
-          <span>{{ branefDraft.escalation_groups[0].name }}</span>
-          <span>{{ t('CONVERSATION.BRANEF_RESOLUTION.OPENING_DATE') }}</span>
-        </div>
-        <div
-          v-if="!branefDraft.linked || branefDraft.routes.length"
-          role="group"
-          aria-labelledby="branef-resolution-category"
-          class="flex flex-col gap-1"
-        >
-          <span id="branef-resolution-category">
-            {{ t('CONVERSATION.BRANEF_RESOLUTION.CATEGORY') }}
-          </span>
-          <BranefCategoryPicker
-            v-model="branefRoute"
-            :routes="branefDraft.routes"
-            :context="branefDraft.category_context"
-            :disabled="branefDraft.linked"
-          />
-        </div>
-        <div
-          v-if="showQueue && selectedRoute"
-          class="flex flex-wrap gap-3 rounded-lg border border-n-strong p-3"
-          aria-live="polite"
-        >
-          <span>{{ t('CONVERSATION.BRANEF_RESOLUTION.ENTITY') }}</span>
-          <strong>{{ entityLabel }}</strong>
-          <strong>{{
-            t(
-              incident
-                ? 'CONVERSATION.BRANEF_RESOLUTION.INCIDENT'
-                : 'CONVERSATION.BRANEF_RESOLUTION.REQUEST'
-            )
-          }}</strong>
-          <span>{{ t('CONVERSATION.BRANEF_RESOLUTION.PRIORITY') }}</span>
-          <strong>{{ priorityLabel }}</strong>
-        </div>
-        <label class="flex flex-col gap-1">
-          {{ t('CONVERSATION.BRANEF_RESOLUTION.SUBJECT') }}
-          <input v-model.trim="branefSubject" maxlength="200" required />
-        </label>
-        <label class="flex flex-col gap-1">
-          {{
-            t(
-              branefIntent === 'plan'
-                ? 'CONVERSATION.BRANEF_RESOLUTION.DESCRIPTION'
-                : 'CONVERSATION.BRANEF_RESOLUTION.SOLUTION'
-            )
-          }}
-          <small v-if="bugTemplate">{{
-            t('CONVERSATION.BRANEF_RESOLUTION.BUG_HINT')
-          }}</small>
-          <textarea
-            v-model="branefSolution"
-            maxlength="2000"
-            :rows="bugTemplate ? 11 : 2"
-            :required="!!bugTemplate"
-          />
-        </label>
         <div class="flex justify-end gap-2">
           <Button
             type="button"
@@ -678,14 +739,12 @@ useEmitter(CMD_RESOLVE_CONVERSATION, onCmdResolveConversation);
           />
           <Button
             type="submit"
-            :label="branefActionLabel"
-            :disabled="
-              (!branefDraft.linked && branefRoute === '') ||
-              (needsEmail && !requesterEmail) ||
-              untouchedScript ||
-              !branefSubject ||
-              isLoading
+            :label="
+              branefDraft.finish_reopened
+                ? t('CONVERSATION.BRANEF_RESOLUTION.FINISH_ONLY')
+                : branefActionLabel
             "
+            :disabled="!!formIssue || isLoading"
             :is-loading="isLoading"
           />
         </div>

@@ -1,0 +1,31 @@
+# frozen_string_literal: true
+
+module JrcServiceDesk::BranefResolution::ReopenedConversation
+  private
+
+  # Reopening the inbox card alone does not create a second customer request.
+  # Recheck the latest cycle and the message boundary under the conversation
+  # lock when submitting. Never fall back to resolving a newly arrived request.
+  def completed_without_new_input
+    latest = @conversation.branef_attendances.order(id: :desc).first
+    return unless latest&.closed_at && latest.state == 'confirmed' && latest.remote_id.present? && latest.last_message_id
+    return if latest.resolution['intent'] == 'plan'
+    return if latest.resolution['n3_group_id'] && !latest.resolution['n3_return']
+    return if @conversation.messages.incoming.where(private: false).where('id > ?', latest.last_message_id).exists?
+
+    latest
+  end
+
+  def finish_reopened(protocol)
+    @conversation.with_lock('FOR NO KEY UPDATE') do
+      latest = completed_without_new_input
+      unless latest && latest.protocol == protocol && (@conversation.open? || @conversation.resolved?) &&
+             !@conversation.branef_attendances.open.exists?
+        raise JrcServiceDesk::BranefResolution::Invalid, 'conversation_changed'
+      end
+
+      @conversation.finish_reopened_branef! unless @conversation.resolved?
+      latest
+    end
+  end
+end

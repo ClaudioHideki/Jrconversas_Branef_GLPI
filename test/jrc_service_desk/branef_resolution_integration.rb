@@ -53,6 +53,35 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
     end
   end
 
+  def test_reopened_confirmed_ticket_can_finish_without_a_second_delivery_or_survey
+    incoming('Pedido de teste')
+    write_message(:outgoing, @user, 'Resolvido.')
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      finished = close_and_deliver(route_index: 0, subject: 'Resolvido')
+      @conversation.update!(status: :open)
+      request = JrcServiceDesk::BranefResolution::Request.new(@conversation, finished.account_user)
+      assert_equal true, request.preview[:finish_reopened]
+      assert_equal finished.remote_id, request.preview[:remote_id]
+      before = finished.attributes
+      writes = @remote.writes.size
+      assert_raises(JrcServiceDesk::BranefResolution::Invalid) { request.submit(intent: 'finish_reopened', protocol: 'stale') }
+      assert_raises(JrcServiceDesk::BranefResolution::Invalid) { request.submit(intent: 'plan', protocol: finished.protocol) }
+      assert @conversation.reload.open?
+      2.times { assert_equal finished.id, request.submit(intent: 'finish_reopened', protocol: finished.protocol).id }
+      assert @conversation.reload.resolved?
+      assert_equal before, finished.reload.attributes
+      assert_equal writes, @remote.writes.size
+      assert_equal 1, @conversation.branef_attendances.count
+      event = Struct.new(:data).new({ conversation: @conversation, branef_reclosure: true })
+      JrcRelationship::SurveyClosureJob.stub(:perform_later, ->(*) { flunk 'repeated survey' }) do
+        CsatSurveyService.stub(:new, ->(*) { flunk 'repeated CSAT' }) { CsatSurveyListener.instance.conversation_status_changed(event) }
+      end
+      incoming('Nova pergunta')
+      assert_raises(JrcServiceDesk::BranefResolution::Invalid) { request.submit(intent: 'finish_reopened', protocol: finished.protocol) }
+      assert @conversation.branef_attendances.open.exists?
+    end
+  end
+
   def test_ura_reuses_the_confirmed_remote_ticket_and_adds_history_once
     incoming('Escolhi suporte no menu da URA.')
     args = @arguments.merge('configuration_id' => @delivery_configuration.id, 'configuration_revision' => @delivery_configuration.revision,
