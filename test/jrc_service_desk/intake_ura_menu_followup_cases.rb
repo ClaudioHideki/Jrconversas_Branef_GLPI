@@ -5,6 +5,21 @@ require_relative 'intake_ura_menu_closure_cases'
 module IntakeUraMenuFollowupCases
   include IntakeUraMenuClosureCases
 
+  def test_bot_report_tracks_the_deadline_and_confirmed_inactivity
+    attendance = begin_menu
+    row = bot_report_row(attendance)
+    assert_equal 'waiting', row[:outcome]
+    assert_nil row[:ticket]
+    assert_nil row[:resolution]
+    travel_to(scheduled_deadline(attendance), with_usec: true) do
+      assert_equal 'overdue', bot_report_row(attendance)[:outcome]
+      JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id)
+      assert_confirmed_delivery(attendance, inactivity_demands.sole)
+      assert_equal 'inactive', bot_report_row(attendance)[:outcome]
+      assert_equal attendance.remote_id, bot_report_row(attendance)[:ticket]
+    end
+  end
+
   def test_arbitrary_text_does_not_arm_initial_menu
     mirror('incoming', 'oi')
     mirror('outgoing', "Mensagem diferente\n#{self.class::MENU}")
@@ -71,6 +86,11 @@ module IntakeUraMenuFollowupCases
   end
 
   private
+
+  def bot_report_row(attendance)
+    items = JrcServiceDesk::Glpi::BranefBotReport.new(@account).call.fetch(:items)
+    items.select { |item| item[:protocol] == attendance.protocol }.sole
+  end
 
   def assert_prompt_deadline(previous, current)
     assert_equal 'armed', current.fetch('state')
