@@ -9,6 +9,10 @@ module IntakeUraMenuCsatCases
     assert JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation, attendance)
     assert_empty @conversation.branef_attendances.open
     mirror('incoming', 'oi')
+    assert_reentered_after_survey
+  end
+
+  def assert_reentered_after_survey
     assert @conversation.reload.pending?
     assert_nil @conversation.team_id
     assert_equal 'entry', @conversation.branef_attendances.open.sole.resolution.dig('ura_wait', 'state')
@@ -19,7 +23,7 @@ module IntakeUraMenuCsatCases
   def test_only_reviewed_nico_entry_from_the_final_csat_can_recover_once
     attendance, reply = rated_human_closure
     repair = reviewed_csat(attendance, reply)
-    refute JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation, attendance)
+    assert_equal false, JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation, attendance)
     assert repair.call!
     assert JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation.reload, attendance.reload)
     assert_raises(ArgumentError) { repair.call! }
@@ -36,19 +40,19 @@ module IntakeUraMenuCsatCases
     @conversation.update!(team: nil)
     @conversation.update!(team: team)
     assert_raises(ArgumentError) { repair.call! }
-    refute JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation.reload, attendance.reload)
-    refute attendance.resolution.key?('csat_control_review')
+    assert_equal false, JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation.reload, attendance.reload)
+    assert_nil attendance.resolution['csat_control_review']
   end
 
   private
 
   def rated_human_closure
-    original = ENV['BRANEF_CSAT_CHAT_SCOPE']
+    original = ENV.fetch('BRANEF_CSAT_CHAT_SCOPE', nil)
     ENV['BRANEF_CSAT_CHAT_SCOPE'] = [@account.id, @inbox.id, @conversation.contact_id].join('/')
     enable_nico_guidance
     attendance = closed_human_attendance(assignee: @user)
     attrs = JrcServiceDesk::BranefAttendance.survey_attributes(@conversation)
-            .merge(CsatSurveys::ChatReply.invitation_attributes(@conversation))
+    attrs.merge!(CsatSurveys::ChatReply.invitation_attributes(@conversation))
     @conversation.messages.create!(account: @account, inbox: @inbox, message_type: :template, content_type: :input_csat,
                                    content: 'Pesquisa', content_attributes: attrs)
     mirror('incoming', '1')
@@ -63,7 +67,7 @@ module IntakeUraMenuCsatCases
     attendance.update!(state: 'confirmed', remote_id: 123)
     guidance = JrcNico::IntentClassifier.call(reply)
     @conversation.reload.update!(custom_attributes: @conversation.custom_attributes.merge('nico_assistance' => guidance))
-    JrcServiceDesk::Intake::CsatControlReview.new(@conversation.reload, protocol: attendance.protocol,
-                                                 reply_id: reply.id, revision: @conversation.jrc_effect_control_revision)
+    revision = @conversation.reload.jrc_effect_control_revision
+    JrcServiceDesk::Intake::CsatControlReview.new(@conversation, protocol: attendance.protocol, reply_id: reply.id, revision: revision)
   end
 end

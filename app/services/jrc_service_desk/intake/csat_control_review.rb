@@ -30,14 +30,21 @@ class JrcServiceDesk::Intake::CsatControlReview
 
   def confirmed_cycle?
     @cycle && @cycle.protocol == @protocol && @cycle.closed_at && @cycle.state == 'confirmed' && @cycle.remote_id &&
-      !@cycle.resolution.key?('csat_control_review') && @conversation.resolved? && !@conversation.assignee_agent_bot_id &&
+      !@cycle.resolution.key?('csat_control_review') && resolved_menu?
+  end
+
+  def resolved_menu?
+    @conversation.resolved? && !@conversation.assignee_agent_bot_id &&
       !@conversation.branef_attendances.open.exists? && JrcServiceDesk::Intake::UraMenuClock.configuration_id(@conversation) &&
       JrcServiceDesk::Intake::UraInactivity.selected_contact?(@conversation)
   end
 
   def captured_reply?
-    @reply && @reply.id == @reply_id && @reply.incoming? && !@reply.private? && @reply.text? &&
-      @reply.created_at >= @cycle.closed_at && @reply.sender == @conversation.contact &&
+    @reply && @reply.id == @reply_id && @reply.incoming? && !@reply.private? && @reply.text? && current_customer_reply?
+  end
+
+  def current_customer_reply?
+    @reply.created_at >= @cycle.closed_at && @reply.sender == @conversation.contact &&
       @reply.content_attributes.values_at('jrc_broker_historical', 'jrc_broker_message_origin').none? &&
       CsatSurveys::ChatReply.captured?(@reply)
   end
@@ -46,13 +53,20 @@ class JrcServiceDesk::Intake::CsatControlReview
     id = @reply.content_attributes.fetch('branef_csat_reply_to')
     prompt = @conversation.messages.where(content_type: :input_csat).reorder(id: :desc).lock.first
     return false unless prompt && prompt.id.to_s == id.to_s && CsatSurveys::ChatReply.invitation?(prompt)
-    return false unless prompt.content_attributes['branef_protocol'] == @protocol &&
-                        prompt.content_attributes['branef_attendance_id'].to_s == @cycle.id.to_s
+    return false unless prompt.content_attributes['branef_protocol'] == @protocol
+    return false unless prompt.content_attributes['branef_attendance_id'].to_s == @cycle.id.to_s
 
-    survey = prompt.csat_survey_response
-    survey && survey.account_id == @conversation.account_id && survey.conversation_id == @conversation.id &&
-      survey.contact_id == @conversation.contact_id && survey.rating.to_s == @reply.content.to_s.strip &&
-      survey.assigned_agent_id.present? && survey.assigned_agent_id == @cycle.account_user&.user_id
+    same_respondent?(prompt.csat_survey_response)
+  end
+
+  def same_respondent?(survey)
+    return false unless survey && survey.account_id == @conversation.account_id && survey.conversation_id == @conversation.id
+
+    survey.contact_id == @conversation.contact_id && survey.rating.to_s == @reply.content.to_s.strip && same_operator?(survey)
+  end
+
+  def same_operator?(survey)
+    survey.assigned_agent_id.present? && survey.assigned_agent_id == @cycle.account_user&.user_id
   end
 
   def exact_revision?

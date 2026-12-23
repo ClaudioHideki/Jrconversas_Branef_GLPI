@@ -21,7 +21,7 @@ class JrcNicoListener < BaseListener
       JrcNico::CustomerTurnJob.set(wait: 2.seconds).perform_later(delegation.id)
       return
     end
-    return unless message.content.present?
+    return if message.content.blank?
 
     allowed_inboxes = Array(account.custom_attributes['nico_inbox_ids']).map(&:to_i)
     return if allowed_inboxes.any? && allowed_inboxes.exclude?(message.inbox_id)
