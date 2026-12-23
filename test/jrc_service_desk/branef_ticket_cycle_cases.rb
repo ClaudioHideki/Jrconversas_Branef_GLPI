@@ -8,7 +8,7 @@ module BranefTicketCycleCases
     message = Message.new(source_id: "jrc-history:#{SecureRandom.uuid}:#{id}", content_attributes: data)
     assert request.send(:silent_history?, message)
     message.source_id = nil
-    assert_not request.send(:silent_history?, message)
+    assert_equal false, request.send(:silent_history?, message)
   end
 
   def test_ticket_can_continue_at_n3_while_next_customer_message_starts_a_new_protocol
@@ -32,7 +32,7 @@ module BranefTicketCycleCases
         @conversation.update!(status: :pending, assignee: nil)
         incoming('Another request')
         current = @conversation.branef_attendances.open.sole
-        assert_not_equal previous.protocol, current.protocol
+        assert previous.protocol != current.protocol
         status = @conversation.reload.status
         ticket['status'] = 5
         simulate_solution(previous)
@@ -59,7 +59,7 @@ module BranefTicketCycleCases
         JrcServiceDesk::BranefResolutionJob.perform_now(previous.id)
         assert_equal 'confirmed', previous.reload.state
         assert_nil previous.closed_at
-        assert_not @conversation.reload.resolved?
+        assert_equal false, @conversation.reload.resolved?
       end
     end
   end
