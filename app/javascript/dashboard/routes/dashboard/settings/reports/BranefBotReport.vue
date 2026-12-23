@@ -29,15 +29,14 @@ const status = ref('');
 const stage = ref('');
 const queue = ref('');
 const collected = ref('');
-const queueName = row => {
-  if (!row.ticket) return 'Sem chamado';
-  return (
-    sourcePath(row.queue) ||
-    (row.indexed ? 'Fila não informada' : 'Aguardando coleta')
-  );
+const queueNames = row => {
+  if (!row.ticket) return ['Sem chamado'];
+  if (row.queues?.length) return row.queues.map(sourcePath);
+  return [row.indexed ? 'Fila não informada' : 'Aguardando coleta'];
 };
+const queueName = row => queueNames(row).join(', ');
 const queues = computed(() =>
-  [...new Set(entries.value.map(queueName))].sort((a, b) =>
+  [...new Set(entries.value.flatMap(queueNames))].sort((a, b) =>
     a.localeCompare(b, 'pt-BR')
   )
 );
@@ -106,7 +105,7 @@ const filtered = computed(() => {
       (!start.value || row.day >= start.value) &&
       (!end.value || row.day <= end.value) &&
       (!stage.value || row.stage === stage.value) &&
-      (!queue.value || queueName(row) === queue.value) &&
+      (!queue.value || queueNames(row).includes(queue.value)) &&
       row.lookup.includes(query)
   );
 });

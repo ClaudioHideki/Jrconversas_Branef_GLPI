@@ -23,13 +23,13 @@ class JrcServiceDesk::Glpi::BranefDashboard
     # Reuse the operator's authorized snapshot, never fetch one GLPI record per protocol.
     data = JrcServiceDesk::Glpi::Overview.new.selection(access: @access, filters: {})
     queues = data.scope.where(remote_id: tickets).pluck(:remote_id, :payload).to_h do |id, payload|
-      [id.to_s, label(payload['group'], nil)]
+      [id.to_s, Array(History.source_label(payload['group'])).uniq]
     end
     report[:items].each do |row|
       next unless row[:ticket]
 
       key = row[:ticket].to_s
-      row.merge!(queue: queues[key], indexed: queues.key?(key))
+      row.merge!(queues: queues[key], indexed: queues.key?(key))
     end
     report.merge(collected_at: data.coverage[:collected_at] || data.observed_at)
   end
@@ -99,10 +99,11 @@ class JrcServiceDesk::Glpi::BranefDashboard
     records = CsatSurveyResponse.where(account_id: @account.id, conversation_id: cycles.map(&:conversation_id)).includes(:message)
     records.filter_map do |response|
       message = response.message
-      next unless message && message.account_id == @account.id && CsatSurveys::ChatReply.invitation?(message)
+      next unless message && message.account_id == @account.id && message.input_csat? && message.template?
 
       cycle = lookup[message.content_attributes['branef_attendance_id'].to_s]
       next unless cycle && cycle.conversation_id == message.conversation_id && cycle.conversation_id == response.conversation_id
+      next unless cycle.conversation.contact_id == response.contact_id && cycle.conversation.inbox_id == message.inbox_id
       next unless cycle.protocol == message.content_attributes['branef_protocol']
 
       [cycle.id, response]
@@ -158,6 +159,7 @@ class JrcServiceDesk::Glpi::BranefDashboard
     member = cycle.account_user
     member = nil unless member&.account_id == @account.id
     { protocol: cycle.protocol, agent_id: member&.id, agent: member&.user&.name, profile: member&.role, rating: survey&.rating,
+      csat_source: (CsatSurveys::ChatReply.invitation?(survey.message) ? 'chat' : 'survey' if survey),
       agent_conflict: survey.present? && (member.nil? || member.user_id != survey.assigned_agent_id),
       attendance_day: cycle.created_at&.in_time_zone(@zone)&.to_date&.iso8601,
       closed_day: cycle.closed_at&.in_time_zone(@zone)&.to_date&.iso8601,

@@ -14,16 +14,14 @@ class JrcNicoListener < BaseListener
   def message_created(event)
     message, account = extract_message_and_account(event)
     return unless account.custom_attributes['nico_enabled'] == true
-    # A recorded CSAT is feedback on the closed cycle. Guidance would change
-    # the control revision and block the customer's next public greeting.
-    return if CsatSurveys::ChatReply.captured?(message)
+    return unless customer_input?(message)
 
     delegation = JrcNico::Delegation.find_by(conversation_id: message.conversation_id, account_id: account.id)
-    if delegation&.live? && message.incoming? && !message.private?
+    if delegation&.live?
       JrcNico::CustomerTurnJob.set(wait: 2.seconds).perform_later(delegation.id)
       return
     end
-    return unless message.incoming? && !message.private? && message.content.present?
+    return unless message.content.present?
 
     allowed_inboxes = Array(account.custom_attributes['nico_inbox_ids']).map(&:to_i)
     return if allowed_inboxes.any? && allowed_inboxes.exclude?(message.inbox_id)
@@ -32,6 +30,12 @@ class JrcNicoListener < BaseListener
   end
 
   private
+
+  # Guidance on a recorded survey would change the closed cycle's control
+  # revision, blocking the next public greeting.
+  def customer_input?(message)
+    message.incoming? && !message.private? && !CsatSurveys::ChatReply.captured?(message)
+  end
 
   def recommend_guidance(message)
     message.conversation.with_lock do

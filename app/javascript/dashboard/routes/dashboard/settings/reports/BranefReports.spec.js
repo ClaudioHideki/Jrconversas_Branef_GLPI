@@ -329,7 +329,7 @@ it('counts protocols without a GLPI ticket and splits customer wait from bot sol
       started_at: new Date().toISOString(),
       ticket: index < 2 ? 801 + index : null,
       indexed: index === 0,
-      queue: index === 0 ? 'Suporte do bot' : null,
+      queues: index === 0 ? ['Suporte do bot', 'Suporte N3'] : null,
     })
   );
   get
@@ -353,6 +353,9 @@ it('counts protocols without a GLPI ticket and splits customer wait from bot sol
   expect(page.text()).toContain('Suporte do bot');
   await page.get('[name="bot-queue"]').setValue('Suporte do bot');
   expect(page.text()).toContain('JRC-33-101');
+  await page.get('[name="bot-queue"]').setValue('Suporte N3');
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0].text()).toContain('Suporte do bot, Suporte N3');
   expect(page.text()).not.toContain('JRC-33-102');
   await page.get('[name="bot-queue"]').setValue('');
   expect(rows()).toHaveLength(1);

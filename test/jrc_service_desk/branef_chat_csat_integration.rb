@@ -94,8 +94,10 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
     fields = dashboard.send(:attendance_fields, attendance, response)
     assert_equal attendance.account_user.id, fields[:agent_id]
     assert_equal 5, fields[:rating]
+    assert_equal 'chat', fields[:csat_source]
     refute fields[:agent_conflict]
     other = response.dup
+    other.message = invitation
     other.assigned_agent_id = -1
     assert dashboard.send(:attendance_fields, attendance, other)[:agent_conflict]
     another_cycle = attendance.dup
@@ -103,6 +105,11 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
     assert_empty dashboard.send(:responses, [another_cycle])
     CsatSurveys::ChatReply.new(reply).capture!
     assert_equal 1, CsatSurveyResponse.where(message: invitation).count
+    invitation.reload.update!(content_attributes: invitation.content_attributes.except('branef_csat_chat'))
+    survey = dashboard.send(:responses, [attendance]).fetch(attendance.id)
+    assert_equal 'survey', dashboard.send(:attendance_fields, attendance, survey)[:csat_source]
+    invitation.update!(content_attributes: invitation.content_attributes.except('branef_protocol'))
+    assert_empty dashboard.send(:responses, [attendance])
   end
 
   def test_bot_preserves_protocols_without_ticket_or_visibility_into_the_glpi_group
@@ -121,7 +128,7 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
     JrcServiceDesk::Glpi::BranefBotReport.stub(:new, ->(_) { Struct.new(:call).new(report) }) do
       JrcServiceDesk::Glpi::Overview.stub(:new, overview) do
         rows = source.bot_report.fetch(:items)
-        assert_equal ['Suporte N3', nil, nil, nil], rows.pluck(:queue)
+        assert_equal [['Suporte N3'], nil, nil, []], rows.pluck(:queues)
         assert_equal [true, nil, false, true], rows.pluck(:indexed)
       end
     end

@@ -37,6 +37,7 @@ const labels = Object.freeze({
   type: 'Tipo',
   link: 'Vínculo JRC',
   onlyLow: 'CSAT baixo',
+  csatSource: { chat: 'Chat', survey: 'Pesquisa por link' },
   full: 'CSAT baixo · 5/5 critérios',
   fullColumn: 'Nota baixa · 5/5',
   insufficient: 'CSAT baixo · diálogo insuficiente',
@@ -599,6 +600,7 @@ function download() {
       'Dias',
       'Primeira resposta (min)',
       'CSAT',
+      'Origem do CSAT',
       'NICO /100',
       'Sentimento GLPI',
       'Sentimento JRC',
@@ -629,6 +631,7 @@ function download() {
       format(x.days),
       format(x.minutes),
       x.rating,
+      labels.csatSource[x.csat_source],
       x.score,
       sentiments[x.sentiment],
       sentiments[x.chat],
@@ -1226,6 +1229,9 @@ function downloadSummary() {
                     :class="low(row) ? 'text-n-ruby-11' : ''"
                   >
                     {{ format(row.rating, '/5') }}
+                    <small v-if="row.csat_source" class="block text-n-slate-11">
+                      {{ labels.csatSource[row.csat_source] }}
+                    </small>
                   </td>
                   <td class="p-2">
                     {{ format(row.score, '/100') }}<br />{{
