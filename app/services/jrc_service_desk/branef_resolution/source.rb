@@ -25,7 +25,7 @@ class JrcServiceDesk::BranefResolution::Source
     outcome = deliver_history(ticket, attributes)
     verify_escalation!(ticket) if @selection['n3_group_id']
     verify_delivery!(attributes, ticket)
-    @attendance.update!(state: 'confirmed', remote_id: outcome.fetch('id'), error_code: nil)
+    JrcServiceDesk::BranefResolution::TicketCycle.confirm(@attendance, outcome.fetch('id'))
   end
 
   def deliver_history(ticket, attributes)

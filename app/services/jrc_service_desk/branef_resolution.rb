@@ -69,8 +69,8 @@ module JrcServiceDesk::BranefResolution
 
         delivery_ready!(attendance)
         stage_attendance(attendance, params, closing: false)
+        TicketCycle.snooze(@conversation, attendance)
         attendance.save!
-        @conversation.update!(status: :snoozed, snoozed_until: nil)
         attendance
       end
     end

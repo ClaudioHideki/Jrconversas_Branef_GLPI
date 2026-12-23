@@ -20,9 +20,23 @@ module JrcServiceDesk::BranefResolution::ReopenedConversation
     return unless latest&.closed_at && latest.state == 'confirmed' && latest.remote_id.present? && latest.last_message_id
     return if latest.resolution['intent'] == 'plan'
     return if latest.resolution['n3_group_id'] && !latest.resolution['n3_return']
-    return if @conversation.messages.incoming.where(private: false).where('id > ?', latest.last_message_id).exists?
+    return if new_incoming?(latest)
 
     latest
+  end
+
+  def new_incoming?(latest)
+    @conversation.messages.incoming.where(private: false).where('id > ?', latest.last_message_id)
+                 .where("NOT (coalesce(source_id, '') LIKE 'jrc-history:%' AND coalesce(content_attributes->>'jrc_broker_historical', '') = 'true'
+                   AND coalesce(content_attributes->>'jrc_history_request_hash', '') ~ '^[a-f0-9]{64}$')").exists?
+  end
+
+  def close_empty_cycle(latest)
+    @conversation.finish_reopened_branef!
+    return unless JrcServiceDesk::Intake::ResolvedMenuReentry.menu_selected?(@conversation)
+
+    JrcServiceDesk::Intake::ResolvedMenuReentry.capture(@conversation, latest)
+    latest.save!
   end
 
   def finish_reopened(protocol)
@@ -33,7 +47,7 @@ module JrcServiceDesk::BranefResolution::ReopenedConversation
         raise JrcServiceDesk::BranefResolution::Invalid, 'conversation_changed'
       end
 
-      @conversation.finish_reopened_branef! unless @conversation.resolved?
+      close_empty_cycle(latest) unless @conversation.resolved?
       latest
     end
   end

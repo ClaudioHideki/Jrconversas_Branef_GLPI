@@ -17,7 +17,8 @@ class JrcServiceDesk::BranefResolution::N3Return
 
     @conversation.with_lock do
       @attendance.lock!
-      return if @attendance.closed_at || @attendance.resolution['n3_return']
+      return if @attendance.resolution['n3_return']
+      return if @attendance.closed_at && !@attendance.resolution['ticket_continues']
       return unless @attendance.state == 'confirmed' && @attendance.resolution['intent'] == 'plan'
       return unless @attendance.remote_id.to_s == result.fetch('ticket_id')
 
@@ -25,7 +26,7 @@ class JrcServiceDesk::BranefResolution::N3Return
       @attendance.update!(resolution: @attendance.resolution.merge('n3_return' => result.except('content')))
       body = "Retorno automático do GLPI · N3 · #{@attendance.protocol} · GLPI ##{@attendance.remote_id}\n#{result.fetch('content')}"
       Messages::MessageBuilder.new(@identity.fetch(:user), @conversation, content: body, private: true).perform
-      @conversation.update!(status: :open, snoozed_until: nil) if @conversation.snoozed?
+      @conversation.update!(status: :open, snoozed_until: nil) if !@attendance.closed_at && @conversation.snoozed?
     end
   end
 

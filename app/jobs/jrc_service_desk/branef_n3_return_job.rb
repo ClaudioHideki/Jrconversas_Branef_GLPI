@@ -17,9 +17,10 @@ class JrcServiceDesk::BranefN3ReturnJob < ApplicationJob
   private
 
   def pending
-    JrcServiceDesk::BranefAttendance.open.joins(:conversation).where(
+    JrcServiceDesk::BranefAttendance.joins(:conversation).where(
       "jrc_sd_branef_attendances.state = 'confirmed' OR (jrc_sd_branef_attendances.state = 'needs_attention' AND error_code = 'n3_group_unconfirmed')"
     )
+      .where("closed_at IS NULL OR (resolution ->> 'ticket_continues' = 'true' AND jrc_sd_branef_attendances.state = 'confirmed')")
       .where(conversations: { account_id: ENV.fetch('BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'),
                               inbox_id: JrcServiceDesk::BranefAttendance.inbox_ids })
       .where.not(remote_id: nil)

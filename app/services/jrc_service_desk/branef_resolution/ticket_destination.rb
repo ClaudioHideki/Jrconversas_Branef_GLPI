@@ -5,11 +5,13 @@ module JrcServiceDesk::BranefResolution::TicketDestination
     stamp = @attendance.updated_at
     return unless recoverable_n3? && verified_creation? && destination_matches?
 
-    @attendance.with_lock do
+    @conversation.with_lock do
+      @attendance.lock!
       next unless @attendance.updated_at == stamp && recoverable_n3?
 
       authorize!
       @attendance.update!(state: 'confirmed', error_code: nil)
+      JrcServiceDesk::BranefResolution::TicketCycle.finish(@attendance, @conversation)
     end
   end
 
