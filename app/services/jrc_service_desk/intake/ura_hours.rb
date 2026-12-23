@@ -2,8 +2,8 @@
 
 class JrcServiceDesk::Intake::UraHours
   HEADER = "No momento, estamos fora do nosso horário de atendimento.\n\n" \
-           "Retornaremos o contato para te auxiliar de segunda a quinta-feira, das 09h às 17h, " \
-           "e às sextas-feiras, das 09h às 16h, exceto feriados."
+           'Retornaremos o contato para te auxiliar de segunda a quinta-feira, das 09h às 17h, ' \
+           'e às sextas-feiras, das 09h às 16h, exceto feriados.'
   INTRO = 'Enquanto isso, você pode registrar um chamado através de um dos links abaixo, de acordo com'
   URL = 'https://atendimento.branef.com.br/plugins/formcreator/front/formdisplay.php?id='
   SECTIONS = {

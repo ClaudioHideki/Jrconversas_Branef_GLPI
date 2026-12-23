@@ -77,7 +77,7 @@ class JrcServiceDesk::Intake::UraBotTransfer
     return :done if rows.one? && bot.one?
 
     reject! unless original_link?(rows)
-    return :original if rows.one? && ticket['date_mod'] == @proof.fetch('version')
+    return :original if unchanged_assignment?(rows, ticket)
     return :both if dual_assignment?(rows, bot)
 
     reject!
@@ -85,6 +85,10 @@ class JrcServiceDesk::Intake::UraBotTransfer
 
   def original_link?(rows)
     rows.one? { |r| default?(r) && r['id'].to_s == @link_id.to_s }
+  end
+
+  def unchanged_assignment?(rows, ticket)
+    rows.one? && ticket['date_mod'] == @proof.fetch('version')
   end
 
   def dual_assignment?(rows, bot)
