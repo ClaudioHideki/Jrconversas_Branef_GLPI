@@ -26,7 +26,7 @@ module IntakeUraDefaultQueueCases
     travel(11.minutes) { JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id) }
     demand = inactivity_demands.sole
     assert_confirmed_delivery(attendance, demand)
-    assert_equal [20], @remote.collection("Ticket/#{demand.remote_id}/Group_Ticket/").map { |g| g['groups_id'] }
+    assert_equal [20], @remote.collection("Ticket/#{demand.remote_id}/Group_Ticket/").pluck('groups_id')
     assert_equal %i[post delete], @remote.writes.select { |w| w[1] == 'Group_Ticket' }.map(&:first)
     assert_equal true, bot_report_row(attendance)[:bot_assignment_verified]
   ensure
@@ -40,7 +40,7 @@ module IntakeUraDefaultQueueCases
     travel(11.minutes) { JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id) }
     repeat_delivery(inactivity_demands.sole)
     assert_equal false, @conversation.reload.resolved?
-    assert_equal ['Ticket'], @remote.writes.map { |w| w[1] }
+    assert_equal ['Ticket'], @remote.writes.pluck(1)
     assert @remote.rows.key?('Group_Ticket/811')
   ensure
     ENV['BRANEF_GLPI_BOT_GROUP_ID'] = @previous_bot
@@ -61,9 +61,9 @@ module IntakeUraDefaultQueueCases
   def test_all_hours_notice_has_every_form_once
     notices = JrcServiceDesk::Intake::UraHours::NOTICES
     assert_equal [2, 4, 5, 11, 14, 15, 16, 17, 18, 20, 21], notices.fetch('all').scan(/php\?id=(\d+)/).flatten.map(&:to_i).sort
-    assert_equal 3, notices.fetch('sivisa_plus').scan(/https:/).size
-    assert_equal 5, notices.fetch('sisvisa').scan(/https:/).size
-    assert_equal 3, notices.fetch('pgcp').scan(/https:/).size
+    assert_equal 3, notices.fetch('sivisa_plus').scan('https:').size
+    assert_equal 5, notices.fetch('sisvisa').scan('https:').size
+    assert_equal 3, notices.fetch('pgcp').scan('https:').size
   end
 
   private

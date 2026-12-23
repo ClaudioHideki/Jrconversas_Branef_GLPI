@@ -44,20 +44,23 @@ class JrcServiceDesk::Intake::UraBotTransfer
 
     # The second command removes only the original relationship, after a
     # separate, durable and verified BOT assignment. Never retry unknown writes.
-    state = inspect_assignment
+    state = ensure_bot_assignment
     return if state == :done
 
-    if state == :original
-      command!('group.create', attributes: { 'groups_id' => @bot.id, 'type' => 2 }, expected_version: @proof.fetch('version'))
-      state = inspect_assignment
-      return if state == :done
-    end
     reject! unless state == :both
     command!('group.delete', attributes: {}, target_id: @link_id, reason: 'Transferência da atribuição automática N1/N2 para BOT')
     reject! unless inspect_assignment == :done
   end
 
   private
+
+  def ensure_bot_assignment
+    state = inspect_assignment
+    return state unless state == :original
+
+    command!('group.create', attributes: { 'groups_id' => @bot.id, 'type' => 2 }, expected_version: @proof.fetch('version'))
+    inspect_assignment
+  end
 
   def inspect_assignment
     access = @authorize.call
@@ -73,12 +76,19 @@ class JrcServiceDesk::Intake::UraBotTransfer
     bot = rows.select { |r| r['groups_id'].to_s == @bot.id.to_s }
     return :done if rows.one? && bot.one?
 
-    old = rows.select { |r| default?(r) && r['id'].to_s == @link_id.to_s }
-    reject! unless old.one?
+    reject! unless original_link?(rows)
     return :original if rows.one? && ticket['date_mod'] == @proof.fetch('version')
-    return :both if rows.size == 2 && bot.one? && verified_bot_link?(bot.first)
+    return :both if dual_assignment?(rows, bot)
 
     reject!
+  end
+
+  def original_link?(rows)
+    rows.one? { |r| default?(r) && r['id'].to_s == @link_id.to_s }
+  end
+
+  def dual_assignment?(rows, bot)
+    rows.size == 2 && bot.one? && verified_bot_link?(bot.first)
   end
 
   def verified_bot_link?(link)
@@ -99,8 +109,11 @@ class JrcServiceDesk::Intake::UraBotTransfer
 
   def original?(row)
     row['id'].to_s == @ticket_id.to_s && row['entities_id'].to_s == @creation.entity_id.to_s &&
-      row['status'].to_s == '2' && row['is_deleted'].to_i.zero? && @creation.technical_user_id.present? &&
-      row['users_id_lastupdater'].to_s == @creation.technical_user_id.to_s &&
+      row['status'].to_s == '2' && row['is_deleted'].to_i.zero? && matches_creation?(row)
+  end
+
+  def matches_creation?(row)
+    @creation.technical_user_id.present? && row['users_id_lastupdater'].to_s == @creation.technical_user_id.to_s &&
       row['name'] == @creation.request_payload['name'] &&
       JrcServiceDesk::Glpi::Normalize.text(row['content']).include?(@creation.correlation_marker)
   end
