@@ -18,10 +18,10 @@ module IntakeUraMenuClosureCases
     prompt = JrcServiceDesk::Intake::UraPrompt
     prompt::FAQ_CLOSURES.each_key do |farewell|
       assert prompt.faq_closure?(farewell, standard_menu, '3')
-      assert_not prompt.faq_closure?(farewell, standard_menu, '1')
-      assert_not prompt.faq_closure?(farewell, standard_menu, '2')
+      assert_equal false, prompt.faq_closure?(farewell, standard_menu, '1')
+      assert_equal false, prompt.faq_closure?(farewell, standard_menu, '2')
     end
-    assert_not prompt.faq_closure?('Outra mensagem', standard_menu, '3')
+    assert_equal false, prompt.faq_closure?('Outra mensagem', standard_menu, '3')
   end
 
   def test_legacy_menus_require_their_original_key
@@ -31,8 +31,8 @@ module IntakeUraMenuClosureCases
     [pgcp, sisvisa].zip(%w[2 1]).each do |farewell, key|
       menu = "#{key} - Não, pode encerrar o atendimento.\n3 - Sim, quero falar com um atendente."
       assert prompt.faq_closure?(farewell, menu, key)
-      assert_not prompt.faq_closure?(farewell, menu, '3')
-      assert_not prompt.faq_closure?(farewell, '3 - Encerrar atendimento', '3')
+      assert_equal false, prompt.faq_closure?(farewell, menu, '3')
+      assert_equal false, prompt.faq_closure?(farewell, '3 - Encerrar atendimento', '3')
     end
   end
 
