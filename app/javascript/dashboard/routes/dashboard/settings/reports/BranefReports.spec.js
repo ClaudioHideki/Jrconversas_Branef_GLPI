@@ -151,7 +151,32 @@ it('requests only the filtered low score on demand, keeps original CSAT and expo
   reviewAttendance.mockResolvedValue({
     data: {
       review: {
-        quality: { score: 100, points: 60, maximum: 60, criteria: {} },
+        quality_scope: 'single_agent',
+        verified_agent: true,
+        full_dialogue: true,
+        quality: {
+          version: 'branef_dialogue_v1',
+          score: 100,
+          points: 60,
+          maximum: 60,
+          criteria: Object.fromEntries(
+            Object.entries({
+              understanding: 15,
+              courtesy: 10,
+              clarity: 10,
+              writing: 10,
+              follow_through: 15,
+            }).map(([key, maximum]) => [
+              key,
+              {
+                maximum,
+                points: maximum,
+                message_id: 42,
+                observation: 'Evidência',
+              },
+            ])
+          ),
+        },
         count: 2,
         evidence: [],
         sentiment: 'negative',
@@ -173,6 +198,8 @@ it('requests only the filtered low score on demand, keeps original CSAT and expo
     'JRC-13-9',
   ]);
   await page.get('[aria-label="Filtrar detalhes"]').setValue('excellent');
+  expect(page.text()).toContain('CSAT baixo · 5/5 critérios (1)');
+  await page.get('[aria-label="Filtrar detalhes"]').setValue('full');
   expect(page.text()).toContain('1/5');
   expect(page.text()).toContain('100/100');
   const click = vi
@@ -194,6 +221,9 @@ it('requests only the filtered low score on demand, keeps original CSAT and expo
     expect(csv).not.toContain('JRC-13-11');
     expect(csv).not.toContain('JRC-13-12');
     expect(csv).toContain('CSAT baixo · diálogo excelente');
+    expect(csv).toContain('5/5 critérios atendidos · revisar com o gestor');
+    expect(csv).toContain('42, 42, 42, 42, 42');
+    expect(csv).not.toContain('Evidência');
     await findButton(page, 'Exportar resumo por atendente JRC').trigger(
       'click'
     );
@@ -205,6 +235,7 @@ it('requests only the filtered low score on demand, keeps original CSAT and expo
     expect(summary).toContain('Ana');
     expect(summary).toContain('Início no JRC');
     expect(summary).toContain('CSAT positivo');
+    expect(summary).toContain('5/5');
     expect(summary).not.toContain('JRC-13-9');
   } finally {
     click.mockRestore();
