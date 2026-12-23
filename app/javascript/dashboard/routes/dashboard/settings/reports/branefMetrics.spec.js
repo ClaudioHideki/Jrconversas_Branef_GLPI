@@ -1,4 +1,6 @@
 import {
+  fullCriteriaLow,
+  reviewState,
   panel,
   groupBy,
   review,
@@ -8,6 +10,88 @@ import {
   periodRange,
 } from './branefMetrics';
 describe('Busca gerencial da BRANEF', () => {
+  const complete = {
+    id: 8024,
+    protocol: 'JRC-33-1110',
+    agent_id: 17,
+    rating: 1,
+    closed_day: '2026-12-21',
+    dialogueScore: 100,
+    qualityScope: 'single_agent',
+    fullDialogue: true,
+    verifiedAgent: true,
+    quality: {
+      version: 'branef_dialogue_v1',
+      points: 60,
+      maximum: 60,
+      criteria: Object.fromEntries(
+        [
+          'understanding',
+          'courtesy',
+          'clarity',
+          'writing',
+          'follow_through',
+        ].map((name, i) => {
+          const maximum = [15, 10, 10, 10, 15][i];
+          return [
+            name,
+            {
+              points: maximum,
+              maximum,
+              message_id: i + 1,
+              observation: 'Evidência',
+            },
+          ];
+        })
+      ),
+    },
+  };
+  it('destaca os cinco critérios sem substituir a nota original e separa o mês de encerramento', () => {
+    const other = { ...complete, rating: 2, closed_day: '2027-01-01' };
+    expect(fullCriteriaLow(other)).toBe(true);
+    const result = panel(
+      [complete, other],
+      '2026-12-01',
+      '2026-12-31',
+      'closed_day'
+    );
+    expect(result.fullCriteria).toBe(1);
+    expect(result.csat).toBe(0);
+    expect(result.rows[0].rating).toBe(1);
+    expect(reviewState(complete)).toContain('5/5');
+  });
+  it('não considera excelência parcial, amostra truncada, autoria incerta ou nota GLPI como prova de todos os critérios', () => {
+    const variants = [
+      { rating: 4 },
+      { fullDialogue: false },
+      { verifiedAgent: false },
+      { qualityScope: 'unverified_agent' },
+      { agent_id: null },
+      { dialogueScore: 95 },
+      { quality: null, score: 100 },
+      { quality: { ...complete.quality, criteria: {} } },
+      {
+        quality: {
+          ...complete.quality,
+          criteria: {
+            ...complete.quality.criteria,
+            clarity: {
+              maximum: 10,
+              points: 10,
+              message_id: null,
+              observation: 'Sem prova',
+            },
+          },
+        },
+      },
+    ];
+    variants.forEach(change => {
+      expect(fullCriteriaLow({ ...complete, ...change })).toBe(false);
+    });
+    expect(
+      reviewState({ rating: 1, qualityScope: 'insufficient_dialogue' })
+    ).toContain('insuficiente');
+  });
   it('uses the complete previous calendar month at year and leap boundaries', () => {
     expect(periodRange('previous', '2026-01-01')).toEqual([
       '2025-12-01',

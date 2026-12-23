@@ -15,7 +15,9 @@ class JrcAi::ConversationSentiment
 
   def self.review_dialogue(access, conversation, messages, operator_id: nil)
     rows = message_rows(messages).select { |row| %w[customer operator].include?(row[:role]) }
-    raise ArgumentError unless rows.pluck(:role).uniq.sort == %w[customer operator]
+    unless rows.pluck(:role).uniq.sort == %w[customer operator]
+      return { sentiment: 'insufficient_data', count: rows.length, quality: nil, quality_scope: 'insufficient_dialogue', evidence: [] }
+    end
 
     rows.each { |row| row[:content] = JrcServiceDesk::Glpi::SentimentEvidence.mask(row[:content]) }
     # A shared conversation must never count other agents' work towards one

@@ -20,6 +20,9 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
       { 'report' => { 'customer_sentiment' => 'negative', 'evidence' => [], 'response_quality' => rubric && score } }
     end
     evaluator.stub(:infer, fixture) do
+      incomplete = evaluator.review_dialogue(access, @conversation, [response], operator_id: @user.id)
+      assert_equal 'insufficient_dialogue', incomplete[:quality_scope]
+      assert_nil incomplete[:quality]
       result = evaluator.review_dialogue(access, @conversation, messages, operator_id: @user.id)
       assert_equal 100, result.dig(:quality, :score)
       assert_equal 'negative', result[:sentiment]
@@ -87,13 +90,41 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
     assert_equal attendance.protocol, response.message.content_attributes['branef_protocol']
     dashboard = JrcServiceDesk::Glpi::BranefDashboard.allocate
     dashboard.instance_variable_set(:@account, @account)
-    assert_equal attendance.account_user.id, dashboard.send(:attendance_fields, attendance, 5)[:agent_id]
-    assert_equal({ attendance.id => 5 }, dashboard.send(:responses, [attendance]))
+    assert_equal({ attendance.id => response }, dashboard.send(:responses, [attendance]))
+    fields = dashboard.send(:attendance_fields, attendance, response)
+    assert_equal attendance.account_user.id, fields[:agent_id]
+    assert_equal 5, fields[:rating]
+    refute fields[:agent_conflict]
+    other = response.dup
+    other.assigned_agent_id = -1
+    assert dashboard.send(:attendance_fields, attendance, other)[:agent_conflict]
     another_cycle = attendance.dup
     another_cycle.id = attendance.id + 1
     assert_empty dashboard.send(:responses, [another_cycle])
     CsatSurveys::ChatReply.new(reply).capture!
     assert_equal 1, CsatSurveyResponse.where(message: invitation).count
+  end
+
+  def test_bot_preserves_protocols_without_ticket_or_visibility_into_the_glpi_group
+    report = { items: [{ ticket: 10 }, { ticket: nil }, { ticket: 12 }, { ticket: 13 }] }
+    scope = Object.new
+    scope.define_singleton_method(:where) do |remote_id:|
+      raise unless remote_id == [10, 12, 13]
+
+      self
+    end
+    scope.define_singleton_method(:pluck) { |*| [[10, { 'group' => ['Suporte N3'] }], [13, {}]] }
+    data = Struct.new(:scope, :coverage).new(scope, { collected_at: '2026-12-22' })
+    overview = Object.new
+    overview.define_singleton_method(:selection) { |**| data }
+    source = JrcServiceDesk::Glpi::BranefDashboard.allocate
+    JrcServiceDesk::Glpi::BranefBotReport.stub(:new, ->(_) { Struct.new(:call).new(report) }) do
+      JrcServiceDesk::Glpi::Overview.stub(:new, overview) do
+        rows = source.bot_report.fetch(:items)
+        assert_equal ['Suporte N3', nil, nil, nil], rows.pluck(:queue)
+        assert_equal [true, nil, false, true], rows.pluck(:indexed)
+      end
+    end
   end
 
   def test_panel_uses_glpi_solution_time_and_not_last_modification

@@ -2,7 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { createServiceDeskGlpiClient } from 'dashboard/api/serviceDeskGlpi';
 import labels from '../../../../i18n/locale/en/jrcGlpi.json';
-import { csvCell, normalizeReportText, periodRange } from './branefMetrics';
+import {
+  csvCell,
+  normalizeReportText,
+  periodRange,
+  sourcePath,
+} from './branefMetrics';
 
 const props = defineProps({ accountId: { type: Number, required: true } });
 const t = labels.JRC_GLPI.botReport;
@@ -22,6 +27,20 @@ const end = ref('');
 const term = ref('');
 const status = ref('');
 const stage = ref('');
+const queue = ref('');
+const collected = ref('');
+const queueName = row => {
+  if (!row.ticket) return 'Sem chamado';
+  return (
+    sourcePath(row.queue) ||
+    (row.indexed ? 'Fila não informada' : 'Aguardando coleta')
+  );
+};
+const queues = computed(() =>
+  [...new Set(entries.value.map(queueName))].sort((a, b) =>
+    a.localeCompare(b, 'pt-BR')
+  )
+);
 const page = ref(1);
 const size = 20;
 const period = key => periodRange(key, day.format(new Date()));
@@ -32,6 +51,7 @@ function reset() {
   choosePeriod('all');
   term.value = '';
   stage.value = '';
+  queue.value = '';
   status.value = '';
 }
 const controller = new AbortController();
@@ -54,14 +74,18 @@ async function load() {
     const { items, observed_at: at } = response.data;
     if (!at) throw Error();
     observed.value = at;
+    collected.value = response.data.collected_at;
     entries.value = items
       .map(row => ({
         ...row,
         day: day.format(new Date(row.started_at)),
         lookup: normalizeReportText(
-          [row.customer, row.protocol, row.ticket ? '#' + row.ticket : ''].join(
-            ' '
-          )
+          [
+            row.customer,
+            row.protocol,
+            row.ticket ? '#' + row.ticket : '',
+            queueName(row),
+          ].join(' ')
         ),
       }))
       .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
@@ -82,6 +106,7 @@ const filtered = computed(() => {
       (!start.value || row.day >= start.value) &&
       (!end.value || row.day <= end.value) &&
       (!stage.value || row.stage === stage.value) &&
+      (!queue.value || queueName(row) === queue.value) &&
       row.lookup.includes(query)
   );
 });
@@ -148,6 +173,8 @@ function download() {
       t.customer,
       t.protocol,
       t.ticket,
+      'Fila GLPI na coleta',
+      'Coleta GLPI',
       t.status,
       t.stage,
       t.deadline,
@@ -158,6 +185,8 @@ function download() {
       row.customer,
       row.protocol,
       row.ticket,
+      queueName(row),
+      showTime(collected.value),
       t.outcomes[row.outcome],
       t.stages[row.stage],
       showTime(row.deadline),
@@ -227,7 +256,7 @@ function download() {
           </button>
         </div>
         <div
-          class="grid gap-3 text-xs font-medium text-n-slate-11 sm:grid-cols-2 lg:grid-cols-5"
+          class="grid gap-3 text-xs font-medium text-n-slate-11 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
         >
           <label>
             <span>{{ t.from }}</span>
@@ -262,6 +291,15 @@ function download() {
             </select>
           </label>
           <label>
+            <span>{{ t.queue }}</span>
+            <select v-model="queue" name="bot-queue" :class="field">
+              <option value="">{{ t.any }}</option>
+              <option v-for="name in queues" :key="name" :value="name">
+                {{ name }}
+              </option>
+            </select>
+          </label>
+          <label>
             <span>{{ t.search }}</span>
             <input
               v-model="term"
@@ -271,6 +309,9 @@ function download() {
             />
           </label>
         </div>
+        <p class="text-xs text-n-slate-11">
+          {{ t.queueAsOf }} · {{ showTime(collected) }}. {{ t.queueHelp }}
+        </p>
         <p v-if="invalid" role="alert" class="text-sm text-n-ruby-11">
           {{ t.invalid }}
         </p>
@@ -343,6 +384,7 @@ function download() {
                     t.deadline,
                     t.closed,
                     t.ticket,
+                    'Fila GLPI',
                   ]"
                   :key="heading"
                   scope="col"
@@ -403,6 +445,7 @@ function download() {
                   </a>
                   <span v-else>{{ t.missing }}</span>
                 </td>
+                <td class="px-4 py-3">{{ queueName(row) }}</td>
               </tr>
             </tbody>
           </table>

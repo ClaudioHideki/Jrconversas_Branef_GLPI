@@ -1,6 +1,9 @@
 {
   "JRC_GLPI": {
     "botReport": {
+      "queue": "Fila GLPI",
+      "queueAsOf": "Fila na última coleta do GLPI",
+      "queueHelp": "Para verificar a atribuição atual, abra o chamado e consulte Grupos vinculados.",
       "title": "Atendimento do bot",
       "subtitle": "Cada protocolo conta como uma entrada, mesmo antes da abertura de um chamado no GLPI.",
       "all": "Entradas na URA",

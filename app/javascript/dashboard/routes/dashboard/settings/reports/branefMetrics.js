@@ -83,6 +83,56 @@ export function periodRange(key, today) {
   return [start.toISOString().slice(0, 10), today];
 }
 export const low = row => [1, 2].includes(row.rating);
+// A high weighted score alone does not establish full marks in every criterion.
+const weights = {
+  understanding: 15,
+  courtesy: 10,
+  clarity: 10,
+  writing: 10,
+  follow_through: 15,
+};
+export function fullCriteriaLow(row) {
+  const q = row.quality;
+  return Boolean(
+    low(row) &&
+      row.protocol &&
+      row.agent_id &&
+      row.closed_day &&
+      row.verifiedAgent === true &&
+      !row.agent_conflict &&
+      row.fullDialogue === true &&
+      row.qualityScope === 'single_agent' &&
+      row.dialogueScore === 100 &&
+      q?.version === 'branef_dialogue_v1' &&
+      q.maximum === 60 &&
+      q.points === 60 &&
+      Object.entries(weights).every(([key, max]) => {
+        const item = q.criteria?.[key];
+        return (
+          item?.maximum === max &&
+          item.points === max &&
+          Number.isInteger(item.message_id) &&
+          item.message_id > 0 &&
+          !!item.observation?.trim()
+        );
+      })
+  );
+}
+export function reviewState(row) {
+  if (!low(row)) return '';
+  if (row.agent_conflict) return 'Conferir autoria da pesquisa';
+  if (row.qualityScope === 'insufficient_dialogue')
+    return 'Diálogo insuficiente';
+  if (row.qualityScope === 'disabled') return 'Avaliação desativada';
+  if (row.qualityScope === 'unverified_agent') return 'Autoria não confirmada';
+  if (row.fullDialogue === false) return 'Amostra parcial';
+  if (fullCriteriaLow(row))
+    return '5/5 critérios atendidos · revisar com o gestor';
+  if (!row.evidence) return 'Aguardando revisão';
+  return Number.isFinite(row.dialogueScore)
+    ? 'Conferir critérios'
+    : 'Avaliação incompleta';
+}
 export const excellentLow = row =>
   low(row) && Number.isFinite(row.dialogueScore) && row.dialogueScore >= 90;
 export function review(row) {
@@ -148,6 +198,10 @@ export function panel(input, from, to, dateField = 'day') {
     score: average(rows.map(x => x.score).filter(Number.isFinite)),
     divergent: answered.filter(divergent).length,
     excellentLow: answered.filter(excellentLow).length,
+    fullCriteria: answered.filter(fullCriteriaLow).length,
+    insufficient: answered.filter(
+      row => row.qualityScope === 'insufficient_dialogue'
+    ).length,
     dialogueScore: average(
       answered.map(row => row.dialogueScore).filter(Number.isFinite)
     ),

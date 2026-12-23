@@ -6,6 +6,8 @@ import {
   agentOptions,
   divergent,
   excellentLow,
+  fullCriteriaLow,
+  reviewState,
   periodRange,
   selectTickets,
   panel,
@@ -35,6 +37,11 @@ const labels = Object.freeze({
   type: 'Tipo',
   link: 'Vínculo JRC',
   onlyLow: 'CSAT baixo',
+  full: 'CSAT baixo · 5/5 critérios',
+  fullColumn: 'Nota baixa · 5/5',
+  insufficient: 'CSAT baixo · diálogo insuficiente',
+  monthly:
+    'Para a revisão mensal, filtre pelo encerramento JRC e pelo atendente. O destaque 5/5 exige pontuação máxima nos cinco critérios, autoria confirmada e evidências no texto analisado. A nota do cliente é preservada. Confira o contexto antes de decidir sobre a comissão.',
   excellent: 'CSAT baixo · diálogo excelente',
   nicoChat: 'NICO · chat',
   quality: 'Qualidade da conversa',
@@ -434,6 +441,9 @@ const filtered = computed(() =>
     if (tab.value === 'answered') return !!row.rating;
     if (tab.value === 'alert') return divergent(row);
     if (tab.value === 'excellent') return excellentLow(row);
+    if (tab.value === 'full') return fullCriteriaLow(row);
+    if (tab.value === 'insufficient')
+      return low(row) && row.qualityScope === 'insufficient_dialogue';
     if (tab.value === 'late') return row.on_time === false;
     if (tab.value === 'open') return row.status < 5;
     return true;
@@ -506,6 +516,8 @@ async function analyze(row) {
     row.dialogueScore = result.quality?.score ?? null;
     row.quality = result.quality;
     row.qualityScope = result.quality_scope;
+    row.fullDialogue = result.full_dialogue;
+    row.verifiedAgent = result.verified_agent;
     row.chat = result.sentiment;
     row.evidence = result.evidence;
     row.count = result.count;
@@ -592,6 +604,9 @@ function download() {
       'Sentimento JRC',
       'Revisão',
       'NICO diálogo /100',
+      'Revisão gerencial',
+      'Versão dos critérios',
+      'Mensagens de evidência',
       ...Object.values(criteria),
     ],
     ...filtered.value.map(x => [
@@ -619,6 +634,12 @@ function download() {
       sentiments[x.chat],
       review(x),
       x.dialogueScore,
+      reviewState(x),
+      x.quality?.version,
+      Object.values(x.quality?.criteria || {})
+        .map(item => item.message_id)
+        .filter(Boolean)
+        .join(', '),
       ...Object.keys(criteria).map(key => x.quality?.criteria?.[key]?.points),
     ]),
   ];
@@ -648,6 +669,8 @@ function downloadSummary() {
       'NICO chat /100',
       'Diálogos pontuados',
       'CSAT baixo · diálogo excelente',
+      'CSAT baixo · 5/5 critérios atendidos',
+      'CSAT baixo · diálogo insuficiente',
       'Divergências',
     ],
     ...groups.value.map(r => [
@@ -667,6 +690,8 @@ function downloadSummary() {
       format(r.dialogueScore),
       r.reviewed,
       r.excellentLow,
+      r.fullCriteria,
+      r.insufficient,
       r.divergent,
     ]),
   ];
@@ -936,6 +961,16 @@ function downloadSummary() {
           >
             {{ labels.excellent }} ({{ report.excellentLow }})
           </button>
+          <button
+            class="rounded-lg bg-n-teal-3 px-3 py-2 font-medium text-n-teal-11"
+            :aria-pressed="tab === 'full'"
+            @click="
+              tab = 'full';
+              detailList?.focus();
+            "
+          >
+            {{ labels.full }} ({{ report.fullCriteria }})
+          </button>
           <span class="ml-auto font-medium"
             >{{ labels.nicoChat }} ·
             {{ format(report.dialogueScore, '/100') }} ({{
@@ -1030,6 +1065,7 @@ function downloadSummary() {
                 <th>{{ labels.nicoGlpi }}</th>
                 <th>{{ labels.nicoChat }}</th>
                 <th>{{ labels.excellent }}</th>
+                <th>{{ labels.fullColumn }}</th>
               </tr>
             </thead>
             <tbody>
@@ -1067,6 +1103,7 @@ function downloadSummary() {
                 <td>{{ format(row.score) }}</td>
                 <td>{{ format(row.dialogueScore) }}</td>
                 <td>{{ row.excellentLow }}</td>
+                <td>{{ row.fullCriteria }}</td>
               </tr>
             </tbody>
           </table>
@@ -1086,6 +1123,10 @@ function downloadSummary() {
             <option value="answered">{{ labels.comCsat }}</option>
             <option value="low">{{ labels.notasBaixas1E2 }}</option>
             <option value="excellent">{{ labels.excellent }}</option>
+            <option value="full">{{ labels.full }}</option>
+            <option value="insufficient">
+              {{ labels.insufficient }}
+            </option>
             <option value="alert">{{ labels.divergencias }}</option>
           </select>
         </div>
@@ -1096,6 +1137,7 @@ function downloadSummary() {
             <strong class="text-n-slate-12">{{ labels.customerScore }}</strong>
             <p class="text-n-slate-11">
               {{ labels.reviewInfo }}
+              {{ labels.monthly }}
               <span v-if="!rubricEnabled">{{ labels.disabled }}</span>
             </p>
           </div>
@@ -1199,6 +1241,17 @@ function downloadSummary() {
                       "
                       >{{ review(row) }}</span
                     >
+                    <p
+                      v-if="low(row)"
+                      class="mt-1 text-xs"
+                      :class="
+                        fullCriteriaLow(row)
+                          ? 'font-semibold text-n-teal-11'
+                          : 'text-n-slate-11'
+                      "
+                    >
+                      {{ reviewState(row) }}
+                    </p>
                     <button
                       v-if="
                         row.rating &&

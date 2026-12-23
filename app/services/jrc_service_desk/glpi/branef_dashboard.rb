@@ -16,7 +16,22 @@ class JrcServiceDesk::Glpi::BranefDashboard
   end
 
   def bot_report
-    JrcServiceDesk::Glpi::BranefBotReport.new(@account).call
+    report = JrcServiceDesk::Glpi::BranefBotReport.new(@account).call
+    tickets = report[:items].filter_map { |row| row[:ticket] }.uniq
+    return report if tickets.empty?
+
+    # Reuse the operator's authorized snapshot, never fetch one GLPI record per protocol.
+    data = JrcServiceDesk::Glpi::Overview.new.selection(access: @access, filters: {})
+    queues = data.scope.where(remote_id: tickets).pluck(:remote_id, :payload).to_h do |id, payload|
+      [id.to_s, label(payload['group'], nil)]
+    end
+    report[:items].each do |row|
+      next unless row[:ticket]
+
+      key = row[:ticket].to_s
+      row.merge!(queue: queues[key], indexed: queues.key?(key))
+    end
+    report.merge(collected_at: data.coverage[:collected_at] || data.observed_at)
   end
 
   def call
@@ -47,25 +62,27 @@ class JrcServiceDesk::Glpi::BranefDashboard
     snapshot = scope.find_by!(remote_id: id)
     cycle = attendances([id])[id]
     raise ArgumentError unless cycle && cycle.closed_at && cycle.last_message_id && cycle.protocol == protocol
-    raise ArgumentError unless responses([cycle]).key?(cycle.id)
+    survey = responses([cycle])[cycle.id]
+    raise ArgumentError unless survey
 
     reader = JrcNico::OperationalAccess.new(account: @account, user: @access.context.user).authorize!
     conversation = reader.conversation(cycle.conversation.display_id)
     raise Pundit::NotAuthorizedError unless conversation.id == cycle.conversation_id
-    [snapshot, cycle, reader, conversation]
+    [snapshot, cycle, reader, conversation, survey]
   end
 
   def review(id, protocol)
-    snapshot, cycle, reader, conversation = review_context(id, protocol)
+    snapshot, cycle, reader, conversation, survey = review_context(id, protocol)
     JrcServiceDesk::Glpi::Client.new(@connection).session(read_only: true) do |client|
       ticket = JrcServiceDesk::Glpi::ResourceQuery.new.raw(access: @access, client: client, kind: 'tickets', id: id)
       raise Pundit::NotAuthorizedError unless ticket.fetch('entities_id').to_s == snapshot.entity_id.to_s
       raise Pundit::NotAuthorizedError if [1, '1', true].include?(ticket['is_deleted'])
     end
-    messages = JrcServiceDesk::BranefResolution::Transcript.new(cycle).public_dialogue
+    messages = JrcServiceDesk::BranefResolution::Transcript.new(cycle).public_dialogue(limit: 101)
     member = cycle.account_user
-    operator_id = member.user_id if member&.account_id == @account.id
-    JrcAi::ConversationSentiment.review_dialogue(reader, conversation, messages, operator_id: operator_id)
+    verified = member&.account_id == @account.id && member.user_id == survey.assigned_agent_id
+    result = JrcAi::ConversationSentiment.review_dialogue(reader, conversation, messages.last(100), operator_id: verified ? member.user_id : nil)
+    result.merge(verified_agent: verified, full_dialogue: messages.size <= 100 && messages.none? { |m| m.content.to_s.length > 1000 })
   end
 
   private
@@ -88,7 +105,7 @@ class JrcServiceDesk::Glpi::BranefDashboard
       next unless cycle && cycle.conversation_id == message.conversation_id && cycle.conversation_id == response.conversation_id
       next unless cycle.protocol == message.content_attributes['branef_protocol']
 
-      [cycle.id, response.rating]
+      [cycle.id, response]
     end.group_by(&:first).filter_map { |id, list| [id, list.first.last] if list.one? }.to_h
   end
 
@@ -137,10 +154,11 @@ class JrcServiceDesk::Glpi::BranefDashboard
       on_time: (solved <= deadline if deadline && solved && opened && solved >= opened) }
   end
 
-  def attendance_fields(cycle, rating)
+  def attendance_fields(cycle, survey)
     member = cycle.account_user
     member = nil unless member&.account_id == @account.id
-    { protocol: cycle.protocol, agent_id: member&.id, agent: member&.user&.name, profile: member&.role, rating: rating,
+    { protocol: cycle.protocol, agent_id: member&.id, agent: member&.user&.name, profile: member&.role, rating: survey&.rating,
+      agent_conflict: survey.present? && (member.nil? || member.user_id != survey.assigned_agent_id),
       attendance_day: cycle.created_at&.in_time_zone(@zone)&.to_date&.iso8601,
       closed_day: cycle.closed_at&.in_time_zone(@zone)&.to_date&.iso8601,
       conversation: cycle.conversation.display_id }
