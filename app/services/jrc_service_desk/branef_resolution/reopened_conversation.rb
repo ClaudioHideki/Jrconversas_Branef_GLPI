@@ -26,9 +26,16 @@ module JrcServiceDesk::BranefResolution::ReopenedConversation
   end
 
   def new_incoming?(latest)
-    @conversation.messages.incoming.where(private: false).where('id > ?', latest.last_message_id)
-                 .where("NOT (coalesce(source_id, '') LIKE 'jrc-history:%' AND coalesce(content_attributes->>'jrc_broker_historical', '') = 'true'
-                   AND coalesce(content_attributes->>'jrc_history_request_hash', '') ~ '^[a-f0-9]{64}$')").exists?
+    incoming = @conversation.messages.incoming.where(private: false).where('id > ?', latest.last_message_id)
+    incoming.select(:id, :source_id, :content_attributes).any? { |message| !silent_history?(message) }
+  end
+
+  def silent_history?(message)
+    data = message.content_attributes
+    return false unless data['jrc_broker_historical'] == true && data['jrc_history_request_hash'].to_s.match?(/\A[a-f0-9]{64}\z/)
+
+    message.source_id.to_s.match?(/\Ajrc-history:[a-f0-9-]{36}:[a-f0-9-]{36}\z/) &&
+      message.source_id.split(':').last == data['jrc_broker_message_id']
   end
 
   def close_empty_cycle(latest)

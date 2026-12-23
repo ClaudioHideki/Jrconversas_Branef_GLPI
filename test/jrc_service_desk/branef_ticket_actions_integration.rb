@@ -5,61 +5,11 @@
 
 require_relative 'branef_resolution_integration'
 require_relative 'branef_n3_rule_cases'
+require_relative 'branef_ticket_cycle_cases'
 
 class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
   include BranefN3RuleCases
-
-  def test_ticket_can_continue_at_n3_while_next_customer_message_starts_a_new_protocol
-    incoming('Synthetic opening')
-    @conversation.update!(status: :open, assignee: @user)
-    ENV['BRANEF_GLPI_N3_GROUP_ID'] = '21'
-    @remote.rows['Group/21'] = @remote.rows.fetch('Group/20').merge('id' => 21)
-    request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
-    params = { configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Synthetic request',
-               protocol: request.preview.fetch(:protocol), requester_email: 'client@example.org', intent: 'plan' }
-    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
-      JrcServiceDesk::Intake::ResolvedMenuReentry.stub(:menu_selected?, true) do
-        previous = request.submit(params)
-        assert @conversation.reload.snoozed?
-        JrcServiceDesk::BranefResolutionJob.perform_now(previous.id)
-        assert @conversation.reload.resolved?
-        assert previous.reload.closed_at
-        assert JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation, previous)
-        ticket = @remote.rows.fetch("Ticket/#{previous.remote_id}")
-        assert_equal 1, ticket.fetch('status').to_i
-        @conversation.update!(status: :pending, assignee: nil)
-        incoming('Another request')
-        current = @conversation.branef_attendances.open.sole
-        refute_equal previous.protocol, current.protocol
-        ticket['status'] = 5
-        simulate_solution(previous)
-        assert previous.reload.resolution['n3_return']
-        assert_equal 1, @conversation.messages.where(private: true).where('content LIKE ?', '%Synthetic N3 solution%').count
-        assert_equal current.id, @conversation.branef_attendances.open.sole.id
-        assert @conversation.reload.pending?
-        assert_nil current.reload.remote_id
-      end
-    end
-  ensure
-    ENV.delete('BRANEF_GLPI_N3_GROUP_ID')
-  end
-
-  def test_new_input_during_ticket_creation_keeps_human_control
-    incoming('Synthetic request')
-    @conversation.update!(status: :open, assignee: @user)
-    request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
-    params = { configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Synthetic request', intent: 'plan' }
-    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
-      JrcServiceDesk::Intake::ResolvedMenuReentry.stub(:menu_selected?, true) do
-        previous = request.submit(params)
-        incoming('Additional information')
-        JrcServiceDesk::BranefResolutionJob.perform_now(previous.id)
-        assert_equal 'confirmed', previous.reload.state
-        assert_nil previous.closed_at
-        refute @conversation.reload.resolved?
-      end
-    end
-  end
+  include BranefTicketCycleCases
 
   def test_escalation_keeps_support_owner_and_imports_solution_once
     incoming('Synthetic escalation')

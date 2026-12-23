@@ -30,7 +30,6 @@ class JrcServiceDesk::Intake::ResolvedMenuReentry
     JrcServiceDesk::Intake::UraMenuClock.configuration_id(conversation) &&
       JrcServiceDesk::Intake::UraInactivity.selected_contact?(conversation)
   end
-  private_class_method :menu_selected?
 
   def self.permitted?(conversation, attendance)
     previous = conversation.branef_attendances.where.not(closed_at: nil).where('id < ?', attendance.id).order(id: :desc).first
