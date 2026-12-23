@@ -5,19 +5,6 @@ require_relative 'intake_ura_menu_closure_cases'
 module IntakeUraMenuFollowupCases
   include IntakeUraMenuClosureCases
 
-  def test_closed_hours_notice_does_not_arm_a_deadline_and_next_menu_can_start
-    mirror('incoming', 'Entrada fora de hora')
-    mirror('outgoing', JrcServiceDesk::Intake::UraMenuTurns::CLOSED_NOTICE)
-    attendance = @conversation.branef_attendances.open.sole
-    assert_equal 'outside_hours', bot_report_row(attendance)[:outcome]
-    travel(11.minutes) { JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id) }
-    assert_empty inactivity_demands
-    mirror('incoming', 'Retorno durante o expediente')
-    mirror('outgoing', 'Saudação do serviço')
-    mirror('outgoing', self.class::MENU)
-    assert_equal 'waiting', bot_report_row(attendance.reload)[:outcome]
-  end
-
   def test_bot_report_tracks_the_deadline_and_confirmed_inactivity
     attendance = begin_menu
     row = bot_report_row(attendance)

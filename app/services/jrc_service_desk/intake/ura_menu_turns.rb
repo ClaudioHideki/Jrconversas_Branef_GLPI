@@ -13,20 +13,25 @@ module JrcServiceDesk::Intake::UraMenuTurns
       update('entry', 'last_incoming_id' => message.id)
     elsif subsequent_input?(message)
       update('cancelled', 'revision' => @conversation.jrc_effect_control_revision, 'last_incoming_id' => message.id)
-    elsif %w[entry cancelled armed].include?(@wait['state']) && message.outgoing? && message.sender == user
+    elsif prompt_from_service?(message, user)
       capture_prompt(message)
     end
   end
 
+  def prompt_from_service?(message, user)
+    %w[entry cancelled armed].include?(@wait['state']) && message.outgoing? && message.sender == user
+  end
+
   def return_from_closed_hours?(message)
-    @wait['state'] == 'outside_hours' && message.incoming? && message.sender == @conversation.contact &&
-      message.id > last_incoming_id && !self.class.survey_or_non_live?(message) && same_prompt_owner? &&
+    @wait['state'] == 'outside_hours' && new_customer_input?(message) && same_prompt_owner? &&
       selected_menu? && @conversation.jrc_effect_control_revision == @wait.fetch('revision')
   end
 
   def subsequent_input?(message)
-    return false unless %w[armed cancelled].include?(@wait['state']) && @wait['menu_id'] && continuing_episode?
+    %w[armed cancelled].include?(@wait['state']) && @wait['menu_id'] && continuing_episode? && new_customer_input?(message)
+  end
 
+  def new_customer_input?(message)
     message.incoming? && message.sender == @conversation.contact &&
       message.id > last_incoming_id && !self.class.survey_or_non_live?(message)
   end
@@ -47,11 +52,15 @@ module JrcServiceDesk::Intake::UraMenuTurns
 
     @wait = @wait.merge('revision' => @conversation.jrc_effect_control_revision,
                         'origin' => @wait.fetch('origin').merge('conversation_status' => @conversation.status))
-    return update('outside_hours') if @wait['state'] == 'entry' && text.strip == CLOSED_NOTICE
+    return update('outside_hours') if absence_notice?(text)
     return admit_faq if faq_closure?(text.strip)
     return update(@wait.fetch('state')) unless menu
 
     update('armed', 'menu_id' => message.id, 'deadline' => 10.minutes.from_now.iso8601(6))
+  end
+
+  def absence_notice?(text)
+    @wait['state'] == 'entry' && text.strip == CLOSED_NOTICE
   end
 
   def menu_prompt?(text)

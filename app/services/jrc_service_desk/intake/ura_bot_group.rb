@@ -8,6 +8,26 @@ class JrcServiceDesk::Intake::UraBotGroup
     new(JrcServiceDesk::Input.id(ENV.fetch('BRANEF_GLPI_BOT_GROUP_ID'))) if ENV.key?('BRANEF_GLPI_BOT_GROUP_ID')
   end
 
+  def self.template_version!(access, route, group)
+    JrcServiceDesk::Glpi::Client.new(access.connection).session do |client|
+      group&.verify_destination!(client, route.fetch('entity_id'))
+      filters = route.slice('entity_id', 'type', 'category_id')
+      form = JrcServiceDesk::Glpi::TicketForm.new.call(access: access, client: client, filters: filters)
+      omitted = %w[slas_id_tto slas_id_ttr]
+      omitted << '_groups_id_assign' unless group
+      omitted << 'itilcategories_id' if unclassified_template?(form, route)
+      if !form.fetch(:supported) || form.fetch(:required).intersect?(omitted)
+        raise JrcServiceDesk::Glpi::Error.new('ura_template_requires_classification', 422)
+      end
+
+      form.fetch(:version)
+    end
+  end
+
+  def self.unclassified_template?(form, route)
+    !route['category_id'] && !form.fetch(:predefined).fetch('itilcategories_id', 0).to_i.positive?
+  end
+
   def initialize(id)
     @id = id
   end

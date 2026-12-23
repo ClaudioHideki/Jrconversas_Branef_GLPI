@@ -239,24 +239,7 @@ class JrcServiceDesk::Intake::UraInactivity
   end
 
   def template_version!
-    access = access!
-    JrcServiceDesk::Glpi::Client.new(access.connection).session do |client|
-      @bot_group&.verify_destination!(client, @route.fetch('entity_id'))
-      filters = @route.slice('entity_id', 'type', 'category_id')
-      form = JrcServiceDesk::Glpi::TicketForm.new.call(access: access, client: client, filters: filters)
-      omitted = %w[slas_id_tto slas_id_ttr]
-      omitted << '_groups_id_assign' unless @bot_group
-      omitted << 'itilcategories_id' if unclassified_template?(form)
-      if !form.fetch(:supported) || form.fetch(:required).intersect?(omitted)
-        raise JrcServiceDesk::Glpi::Error.new('ura_template_requires_classification', 422)
-      end
-
-      form.fetch(:version)
-    end
-  end
-
-  def unclassified_template?(form)
-    !@route['category_id'] && !form.fetch(:predefined).fetch('itilcategories_id', 0).to_i.positive?
+    JrcServiceDesk::Intake::UraBotGroup.template_version!(access!, @route, @bot_group)
   end
 
   def access! = JrcServiceDesk::Intake::UraInactivityAccess.new(@demand, @destination).authorize!
