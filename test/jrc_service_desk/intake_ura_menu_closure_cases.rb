@@ -1,6 +1,51 @@
 # frozen_string_literal: true
 
 module IntakeUraMenuClosureCases
+  def test_standard_menu_closes_pgcp_once_with_option_three
+    attendance = begin_menu
+    mirror('incoming', '1')
+    mirror('outgoing', standard_menu)
+    mirror('incoming', '3')
+    mirror('outgoing', 'Agradecemos seu contato e até mais! 🥰')
+    demand = inactivity_demands.sole
+    assert_equal 'faq', demand.source_context['ura_disposition']
+    assert_confirmed_delivery(attendance, demand)
+    assert_equal 'ura_faq_resolved', demand.reload.completion_cause
+    assert_equal 'resolved', bot_report_row(attendance)[:outcome]
+  end
+
+  def test_standard_menu_requires_the_displayed_exit_and_a_known_farewell
+    prompt = JrcServiceDesk::Intake::UraPrompt
+    prompt::FAQ_CLOSURES.each_key do |farewell|
+      assert prompt.faq_closure?(farewell, standard_menu, '3')
+      refute prompt.faq_closure?(farewell, standard_menu, '1')
+      refute prompt.faq_closure?(farewell, standard_menu, '2')
+    end
+    refute prompt.faq_closure?('Outra mensagem', standard_menu, '3')
+  end
+
+  def test_legacy_menus_require_their_original_key
+    prompt = JrcServiceDesk::Intake::UraPrompt
+    pgcp = 'Agradecemos seu contato e até mais! 🥰'
+    sisvisa = 'Suporte SISVISA agradece o seu contato e qualquer dúvida é só mandar um oi.'
+    [pgcp, sisvisa].zip(%w[2 1]).each do |farewell, key|
+      menu = "#{key} - Não, pode encerrar o atendimento.\n3 - Sim, quero falar com um atendente."
+      assert prompt.faq_closure?(farewell, menu, key)
+      refute prompt.faq_closure?(farewell, menu, '3')
+      refute prompt.faq_closure?(farewell, '3 - Encerrar atendimento', '3')
+    end
+  end
+
+  def test_document_with_return_hint_keeps_the_inactivity_clock
+    attendance = begin_menu
+    original = attendance.resolution.fetch('ura_wait')
+    travel(2.minutes) do
+      mirror('incoming', '1')
+      mirror('outgoing', "Informe o CPF relacionado ao atendimento:\nDigite 0 ou voltar para retornar ao menu anterior.")
+      assert_prompt_deadline(original, attendance.reload.resolution.fetch('ura_wait'))
+    end
+  end
+
   def test_invalid_option_before_initial_menu_still_starts_the_clock
     @inbox.channel.update!(webhook_url: 'https://broker.example.test/callback')
     mirror('incoming', 'oi')
@@ -40,5 +85,12 @@ module IntakeUraMenuClosureCases
     assert_equal @conversation.display_id, body.fetch(:id)
     assert_equal :api_inbox_webhook, kind
     assert_equal key, delivery
+  end
+
+  private
+
+  def standard_menu
+    "Posso ajudar em algo mais?\n1 - Outra dúvida\n2 - Falar com um atendente\n3 - Encerrar atendimento\n" \
+      'Digite 0 ou voltar para retornar ao menu anterior.'
   end
 end

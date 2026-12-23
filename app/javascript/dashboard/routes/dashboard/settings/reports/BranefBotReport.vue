@@ -29,10 +29,12 @@ const status = ref('');
 const stage = ref('');
 const queue = ref('');
 const collected = ref('');
+const coverage = ref('');
 const queueNames = row => {
-  if (!row.ticket) return ['Sem chamado'];
+  if (!row.ticket) return [t.queueNoTicket];
   if (row.queues?.length) return row.queues.map(sourcePath);
-  return [row.indexed ? 'Fila não informada' : 'Aguardando coleta'];
+  if (row.indexed) return [t.queueMissing];
+  return [coverage.value === 'complete' ? t.queueOutside : t.queueWaiting];
 };
 const queueName = row => queueNames(row).join(', ');
 const queues = computed(() =>
@@ -73,6 +75,7 @@ async function load() {
     const { items, observed_at: at } = response.data;
     if (!at) throw Error();
     observed.value = at;
+    coverage.value = response.data.state;
     collected.value = response.data.collected_at;
     entries.value = items
       .map(row => ({
@@ -88,6 +91,7 @@ async function load() {
         ),
       }))
       .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+    if (!queues.value.includes(queue.value)) queue.value = '';
     state.value = 'done';
   } catch {
     state.value = 'error';
@@ -308,8 +312,12 @@ function download() {
             />
           </label>
         </div>
+        <p v-if="coverage && coverage !== 'complete'" role="status">
+          {{ t.queueIncomplete }}
+        </p>
         <p class="text-xs text-n-slate-11">
-          {{ t.queueAsOf }} · {{ showTime(collected) }}. {{ t.queueHelp }}
+          {{ t.queueAsOf.replace('{time}', showTime(collected)) }}
+          {{ t.queueHelp }}
         </p>
         <p v-if="invalid" role="alert" class="text-sm text-n-ruby-11">
           {{ t.invalid }}

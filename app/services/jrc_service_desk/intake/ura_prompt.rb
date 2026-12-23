@@ -4,16 +4,21 @@ class JrcServiceDesk::Intake::UraPrompt
   BACK_HINT = 'Digite 0 ou voltar para retornar ao menu anterior.'
   DESCRIPTION_PROMPT = 'Descreva o que precisa e o que já tentou (de preferência até 1.500 caracteres). ' \
                        'Se for erro, informe a tela, a mensagem exibida e o impacto. Não envie senhas ou códigos de acesso.'
-  FORM_PROMPTS = [
-    'Não consegui validar a informação. Confira e tente novamente.',
+  IDENTITY_PROMPTS = [
     'Informe o CPF relacionado ao atendimento:',
     'Qual é o seu e-mail para retorno sobre o atendimento?',
     'Informe o CNPJ relacionado ao atendimento:',
-    'Informe um e-mail para retorno sobre o pedido:',
+    'Informe um e-mail para retorno sobre o pedido:'
+  ].freeze
+  FORM_PROMPTS = [
+    *IDENTITY_PROMPTS,
+    *IDENTITY_PROMPTS.map { |question| "#{question}\n#{BACK_HINT}" },
+    'Não consegui validar a informação. Confira e tente novamente.',
     'Informe seu nome completo para registrar junto ao pedido:',
     DESCRIPTION_PROMPT,
     'Não consegui validar a informação. Confira e tente novamente; se não for possível, encaminharei à equipe.'
   ].freeze
+  STANDARD_EXIT = "Posso ajudar em algo mais?\n1 - Outra dúvida\n2 - Falar com um atendente\n3 - Encerrar atendimento\n#{BACK_HINT}".freeze
   FAQ_CLOSURES = {
     'Agradecemos seu contato e até mais! 🥰' => '2',
     'Suporte SISVISA agradece o seu contato e qualquer dúvida é só mandar um oi.' => '1',
@@ -38,7 +43,12 @@ class JrcServiceDesk::Intake::UraPrompt
 
   def self.faq_closure?(text, prompt, input)
     choice = FAQ_CLOSURES[text]
-    choice && input.strip == choice && prompt.match?(/^#{choice} - (?:Não, pode encerrar o atendimento\.|Encerrar atendimento)\s*$/)
+    return false unless choice
+    menu = prompt.gsub("\r\n", "\n").strip.sub(/\AOpção inválida[.!][^\n]{0,180}\n/i, '')
+    return input.strip == '3' if menu == STANDARD_EXIT
+
+    # Sessions already waiting on the previous publication keep the number they displayed.
+    input.strip == choice && prompt.match?(/^#{choice} - (?:Não, pode encerrar o atendimento\.|Encerrar atendimento)\s*$/)
   end
 
   def self.ticket_text(demand, description)

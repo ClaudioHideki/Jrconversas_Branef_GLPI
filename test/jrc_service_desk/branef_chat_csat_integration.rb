@@ -121,13 +121,15 @@ class BranefChatCsatIntegrationTest < BranefResolutionIntegrationTest
       self
     end
     scope.define_singleton_method(:pluck) { |*| [[10, { 'group' => ['Suporte N3'] }], [13, {}]] }
-    data = Struct.new(:scope, :coverage).new(scope, { collected_at: '2026-12-22' })
+    data = Struct.new(:scope, :coverage).new(scope, { collected_at: '2026-12-22', state: 'complete' })
     overview = Object.new
     overview.define_singleton_method(:selection) { |**| data }
     source = JrcServiceDesk::Glpi::BranefDashboard.allocate
     JrcServiceDesk::Glpi::BranefBotReport.stub(:new, ->(_) { Struct.new(:call).new(report) }) do
       JrcServiceDesk::Glpi::Overview.stub(:new, overview) do
-        rows = source.bot_report.fetch(:items)
+        result = source.bot_report
+        assert_equal 'complete', result.fetch(:state)
+        rows = result.fetch(:items)
         assert_equal [['Suporte N3'], nil, nil, []], rows.pluck(:queues)
         assert_equal [true, nil, false, true], rows.pluck(:indexed)
       end

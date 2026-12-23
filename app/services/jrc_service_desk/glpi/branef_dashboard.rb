@@ -31,7 +31,7 @@ class JrcServiceDesk::Glpi::BranefDashboard
       key = row[:ticket].to_s
       row.merge!(queues: queues[key], indexed: queues.key?(key))
     end
-    report.merge(collected_at: data.coverage[:collected_at] || data.observed_at)
+    report.merge(state: data.coverage[:state], collected_at: data.coverage[:collected_at])
   end
 
   def call

@@ -316,6 +316,38 @@ it('does not expose BRANEF ticket data by changing the route', async () => {
   await flushPromises();
   expect(get).not.toHaveBeenCalled();
 });
+it.each([
+  ['complete', 'Fora da última coleta'],
+  ['partial', 'Aguardando coleta'],
+])(
+  'distinguishes missing tickets when GLPI coverage is %s',
+  async (state, label) => {
+    route.query.view = 'bot';
+    const item = {
+      outcome: 'human',
+      protocol: 'JRC-7-202',
+      conversation: 7,
+      ticket: 802,
+      indexed: false,
+      started_at: new Date().toISOString(),
+    };
+    get
+      .mockReset()
+      .mockResolvedValueOnce({
+        data: { branef_workspace: true, can_analyze_batch: true },
+      })
+      .mockResolvedValueOnce({
+        data: { items: [item], observed_at: item.started_at, state },
+      });
+    const page = mount(LiveReports, options);
+    await flushPromises();
+    expect(page.get('tbody tr').text()).toContain(label);
+    await page.get('[name="bot-queue"]').setValue(label);
+    expect(page.get('tbody tr').text()).toContain('#802');
+    page.unmount();
+  }
+);
+
 it('counts protocols without a GLPI ticket and splits customer wait from bot solutions', async () => {
   route.query.view = 'bot';
   const itemsBot = ['resolved', 'inactive', 'waiting', 'human', 'active'].map(
