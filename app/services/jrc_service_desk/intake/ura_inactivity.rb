@@ -172,13 +172,7 @@ class JrcServiceDesk::Intake::UraInactivity
   end
 
   def transfer_default_queue(ticket)
-    creation = JrcServiceDesk::GlpiCommand.find_by!(
-      id: ticket.fetch(:id), account_id: @demand.account_id, account_user_id: @demand.account_user_id,
-      idempotency_key: "intake/#{@demand.episode_key}/ticket", state: 'succeeded', remote_id: @demand.remote_id
-    )
-    raise JrcServiceDesk::Glpi::Error, 'ura_bot_assignment_unconfirmed' unless @bot_group
-
-    transfer = JrcServiceDesk::Intake::UraBotTransfer.new(creation, @bot_group.id)
+    transfer = JrcServiceDesk::Intake::UraBotTransfer.for_creation(@demand, ticket, @bot_group)
     transfer.call(@command, ticket_reference) { access! }
   end
 

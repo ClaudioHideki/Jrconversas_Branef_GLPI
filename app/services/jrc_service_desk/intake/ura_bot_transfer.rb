@@ -6,6 +6,16 @@
 class JrcServiceDesk::Intake::UraBotTransfer
   DEFAULT_GROUP = 1
 
+  def self.for_creation(demand, ticket, bot_group)
+    raise JrcServiceDesk::Glpi::Error, 'ura_bot_assignment_unconfirmed' unless bot_group
+
+    creation = JrcServiceDesk::GlpiCommand.find_by!(
+      id: ticket.fetch(:id), account_id: demand.account_id, account_user_id: demand.account_user_id,
+      idempotency_key: "intake/#{demand.episode_key}/ticket", state: 'succeeded', remote_id: demand.remote_id
+    )
+    new(creation, bot_group.id)
+  end
+
   def initialize(creation, bot_id)
     @creation = creation
     @ticket_id = creation.remote_id
