@@ -44,6 +44,7 @@ class JrcServiceDesk::Intake::UraPrompt
   def self.faq_closure?(text, prompt, input)
     choice = FAQ_CLOSURES[text]
     return false unless choice
+
     menu = prompt.gsub("\r\n", "\n").strip.sub(/\AOpção inválida[.!][^\n]{0,180}\n/i, '')
     return input.strip == '3' if menu == STANDARD_EXIT
 
