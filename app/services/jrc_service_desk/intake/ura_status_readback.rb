@@ -3,7 +3,7 @@
 # GLPI can promote a new ticket after assigning a group. This recognizes only the
 # scoped robot creation, with the original principal and a verified source actor.
 class JrcServiceDesk::Intake::UraStatusReadback
-  attr_reader :transition
+  attr_reader :transition, :default_assignment
 
   def initialize(access:, client:, command:)
     @access = access
@@ -12,6 +12,8 @@ class JrcServiceDesk::Intake::UraStatusReadback
   end
 
   def match?(field, expected, row)
+    return deferred_bot_assignment?(expected, row) if field == '_groups_id_assign'
+
     return false unless field == 'status' && expected.to_s == '1' && row['status'].to_s == '2'
     return false unless eligible?(row)
 
@@ -23,6 +25,17 @@ class JrcServiceDesk::Intake::UraStatusReadback
   end
 
   private
+
+  # Record an intermediate assignment, never a successful BOT transfer. The
+  # delivery must create the BOT link and verify exclusive ownership separately.
+  def deferred_bot_assignment?(expected, row)
+    return false unless expected.to_s == ENV['BRANEF_GLPI_BOT_GROUP_ID'] && expected.to_i.positive?
+    return false unless row['status'].to_s == '2' && eligible?(row) && assigned_groups(row) == [1]
+
+    transfer = JrcServiceDesk::Intake::UraBotTransfer.new(@command, expected.to_i)
+    @default_assignment = transfer.initial_link(@client, row)
+    @default_assignment.present?
+  end
 
   def eligible?(row)
     return false unless candidate? && correlated?(row)

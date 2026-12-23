@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
+require_relative 'intake_ura_default_queue_cases'
+
 module IntakeUraBotQueueCases
+  include IntakeUraDefaultQueueCases
+
   def test_bot_queue_receives_a_solved_inactivity_without_counting_it_as_a_customer_resolution
     configure_bot_queue
     attendance = begin_menu

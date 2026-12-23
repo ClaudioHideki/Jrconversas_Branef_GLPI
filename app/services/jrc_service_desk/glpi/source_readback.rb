@@ -29,6 +29,7 @@ class JrcServiceDesk::Glpi::SourceReadback
     result['source_sla_review'] = @reviewed.confirmation if @reviewed.confirmation
     result['source_sla_substitutions'] = @slas.substitutions if @slas.substitutions.present?
     result['source_status_transition'] = @ura.transition if @ura.transition
+    result['ura_default_assignment'] = @ura.default_assignment if @ura.default_assignment
     result['source_status_transition'] = @assignment_transition if @assignment_transition
     result
   end

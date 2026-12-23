@@ -167,7 +167,19 @@ class JrcServiceDesk::Intake::UraInactivity
     return finish(ticket[:state] == 'rejected' ? 'rejected' : 'indeterminate', ticket[:error_code]) unless ticket[:state] == 'succeeded'
 
     @demand.update!(remote_id: JrcServiceDesk::Input.id(ticket.fetch(:remote_id)))
+    transfer_default_queue(ticket) if ticket.dig(:result, 'ura_default_assignment')
     solve(ticket_reference)
+  end
+
+  def transfer_default_queue(ticket)
+    creation = JrcServiceDesk::GlpiCommand.find_by!(
+      id: ticket.fetch(:id), account_id: @demand.account_id, account_user_id: @demand.account_user_id,
+      idempotency_key: "intake/#{@demand.episode_key}/ticket", state: 'succeeded', remote_id: @demand.remote_id
+    )
+    raise JrcServiceDesk::Glpi::Error, 'ura_bot_assignment_unconfirmed' unless @bot_group
+
+    transfer = JrcServiceDesk::Intake::UraBotTransfer.new(creation, @bot_group.id)
+    transfer.call(@command, ticket_reference) { access! }
   end
 
   def creation_attributes

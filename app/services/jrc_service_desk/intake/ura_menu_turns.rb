@@ -60,7 +60,8 @@ module JrcServiceDesk::Intake::UraMenuTurns
   end
 
   def absence_notice?(text)
-    @wait['state'] == 'entry' && text.strip == CLOSED_NOTICE
+    normalized = text.gsub("\r\n", "\n").strip
+    normalized == CLOSED_NOTICE || JrcServiceDesk::Intake::UraHours::NOTICES.value?(normalized)
   end
 
   def menu_prompt?(text)
