@@ -382,6 +382,7 @@ it('counts protocols without a GLPI ticket and splits customer wait from bot sol
   const rows = () => page.findAll('tbody tr');
   expect(rows()).toHaveLength(5);
   await page.get('[name="bot-status"]').setValue('resolved');
+    expect(rows()[0].text()).toContain('Encerrados pelo cliente na URA');
   expect(page.text()).toContain('Suporte do bot');
   await page.get('[name="bot-queue"]').setValue('Suporte do bot');
   expect(page.text()).toContain('JRC-33-101');
@@ -393,6 +394,7 @@ it('counts protocols without a GLPI ticket and splits customer wait from bot sol
   expect(rows()).toHaveLength(1);
   expect(rows()[0].text()).toContain('#801');
   await page.get('[name="bot-status"]').setValue('inactive');
+    expect(rows()[0].text()).toContain('Encerrados por inatividade');
   expect(page.text()).toContain('Aguardando coleta');
   expect(rows()[0].text()).toContain('#802');
   await page.get('[name="bot-status"]').setValue('waiting');

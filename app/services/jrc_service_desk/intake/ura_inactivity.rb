@@ -143,6 +143,7 @@ class JrcServiceDesk::Intake::UraInactivity
 
   def deliver_with_origin
     @route = self.class.route!(@demand.intake_configuration.mappings.fetch('ura_inactivity_test'))
+    @bot_group = JrcServiceDesk::Intake::UraBotGroup.configured
     return finish_failure('ura_template_requires_classification') unless self.class.classification_ready?(@demand.intake_configuration)
 
     @destination = @demand.source_context.slice('connection_id', 'connection_version').merge('entity_id' => @route.fetch('entity_id'))
@@ -170,7 +171,8 @@ class JrcServiceDesk::Intake::UraInactivity
   end
 
   def creation_attributes
-    ticket_fields.merge(JrcServiceDesk::Intake::UraPrompt.ticket_text(@demand, faq? ? FAQ_DESCRIPTION : DESCRIPTION))
+    text = JrcServiceDesk::Intake::UraPrompt.ticket_text(@demand, faq? ? FAQ_DESCRIPTION : DESCRIPTION)
+    ticket_fields.merge(text).merge('_groups_id_assign' => @bot_group&.id).compact
   end
 
   def ticket_reference
@@ -221,6 +223,7 @@ class JrcServiceDesk::Intake::UraInactivity
 
     attendance = @demand.conversation.branef_attendances.open.find(id)
     resolution = attendance.resolution.merge('ura_completion_cause' => faq? ? FAQ_CAUSE : CAUSE)
+    resolution['ura_verified_bot_group_id'] = @bot_group.id if @bot_group
     attendance.assign_attributes(state: 'confirmed', closed_at: Time.current, remote_id: @demand.remote_id,
                                  last_message_id: @demand.source_context.fetch('last_incoming_id'), resolution: resolution)
     attendance
@@ -238,9 +241,11 @@ class JrcServiceDesk::Intake::UraInactivity
   def template_version!
     access = access!
     JrcServiceDesk::Glpi::Client.new(access.connection).session do |client|
+      @bot_group&.verify_destination!(client, @route.fetch('entity_id'))
       filters = @route.slice('entity_id', 'type', 'category_id')
       form = JrcServiceDesk::Glpi::TicketForm.new.call(access: access, client: client, filters: filters)
-      omitted = %w[_groups_id_assign slas_id_tto slas_id_ttr]
+      omitted = %w[slas_id_tto slas_id_ttr]
+      omitted << '_groups_id_assign' unless @bot_group
       omitted << 'itilcategories_id' if unclassified_template?(form)
       if !form.fetch(:supported) || form.fetch(:required).intersect?(omitted)
         raise JrcServiceDesk::Glpi::Error.new('ura_template_requires_classification', 422)
@@ -270,7 +275,11 @@ class JrcServiceDesk::Intake::UraInactivity
 
   def source!(ref)
     access = access!
-    JrcServiceDesk::Glpi::Client.new(access.connection).session { |client| ref.authorize!(access: access, client: client, operational: true) }
+    JrcServiceDesk::Glpi::Client.new(access.connection).session do |client|
+      ticket = ref.authorize!(access: access, client: client, operational: true)
+      @bot_group&.verify_assignment!(client, @demand.remote_id)
+      ticket
+    end
   end
 
   def record_stage(name, result)

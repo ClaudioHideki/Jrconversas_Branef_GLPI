@@ -2,6 +2,8 @@
   "JRC_GLPI": {
     "botReport": {
       "queue": "Fila GLPI",
+      "botQueue": "BOT",
+      "verifiedAtClose": "Confirmada no encerramento",
       "queueAsOf": "Fila na última coleta do GLPI · {time}.",
       "queueHelp": "Para confirmar a fila atual, consulte Grupos vinculados no chamado. Um número fora da coleta pode ser recente ou estar indisponível para a integração.",
       "queueIncomplete": "Coleta incompleta. As filas e os totais por grupo ainda podem mudar.",
@@ -16,9 +18,10 @@
       "tickets": "Chamados vinculados",
       "status": "Situação",
       "outcomes": {
-        "resolved": "Resolvidos pelo bot",
+        "resolved": "Encerrados pelo cliente na URA",
         "waiting": "Aguardando cliente",
         "inactive": "Encerrados por inatividade",
+        "outside_hours": "Aviso fora do expediente",
         "human": "Transferidos à equipe",
         "active": "Em andamento",
         "overdue": "Prazo vencido",
@@ -59,7 +62,7 @@
       "next": "Próxima",
       "asOf": "Posição em",
       "zone": "Horário de Brasília",
-      "explain": "A solução pelo bot exige confirmação de encerramento após a orientação. A inatividade de 10 minutos é contabilizada separadamente, mesmo que o GLPI mostre o chamado como solucionado.",
+      "explain": "A fila BOT recebe chamados solucionados no GLPI por dois motivos. O cliente escolheu encerrar após a orientação ou ficou 10 minutos sem responder. Transferências para a equipe aparecem separadamente.",
       "notice": "O prazo venceu e o encerramento ainda não foi confirmado. Verifique os protocolos.",
       "view": "Ver prazos vencidos",
       "missing": "—"

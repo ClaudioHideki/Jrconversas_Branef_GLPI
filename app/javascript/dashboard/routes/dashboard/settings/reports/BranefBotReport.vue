@@ -33,6 +33,7 @@ const coverage = ref('');
 const queueNames = row => {
   if (!row.ticket) return [t.queueNoTicket];
   if (row.queues?.length) return row.queues.map(sourcePath);
+  if (!row.indexed && row.bot_assignment_verified) return [t.botQueue];
   if (row.indexed) return [t.queueMissing];
   return [coverage.value === 'complete' ? t.queueOutside : t.queueWaiting];
 };
@@ -176,7 +177,8 @@ function download() {
       t.customer,
       t.protocol,
       t.ticket,
-      'Fila GLPI na coleta',
+      t.queue,
+      t.verifiedAtClose,
       'Coleta GLPI',
       t.status,
       t.stage,
@@ -189,6 +191,7 @@ function download() {
       row.protocol,
       row.ticket,
       queueName(row),
+      row.bot_assignment_verified ? t.botQueue : '',
       showTime(collected.value),
       t.outcomes[row.outcome],
       t.stages[row.stage],
@@ -452,7 +455,15 @@ function download() {
                   </a>
                   <span v-else>{{ t.missing }}</span>
                 </td>
-                <td class="px-4 py-3">{{ queueName(row) }}</td>
+                <td class="px-4 py-3">
+                  {{ queueName(row) }}
+                  <small
+                    v-if="!row.indexed && row.bot_assignment_verified"
+                    class="block text-n-slate-11"
+                  >
+                    {{ t.verifiedAtClose }}
+                  </small>
+                </td>
               </tr>
             </tbody>
           </table>

@@ -1,16 +1,27 @@
 # frozen_string_literal: true
 
 module JrcServiceDesk::Intake::UraMenuTurns
+  CLOSED_NOTICE = 'Estamos fora do horário de atendimento. Atendemos de segunda a quinta, das 9h às 17h, ' \
+                  'e sexta, das 9h às 16h (horário de Brasília). Envie uma nova mensagem durante o expediente.'
+
   private
 
   def observe_turn(message, user, token)
     return unless @wait && original_actor?(user, token)
 
-    if subsequent_input?(message)
+    if return_from_closed_hours?(message)
+      update('entry', 'last_incoming_id' => message.id)
+    elsif subsequent_input?(message)
       update('cancelled', 'revision' => @conversation.jrc_effect_control_revision, 'last_incoming_id' => message.id)
     elsif %w[entry cancelled armed].include?(@wait['state']) && message.outgoing? && message.sender == user
       capture_prompt(message)
     end
+  end
+
+  def return_from_closed_hours?(message)
+    @wait['state'] == 'outside_hours' && message.incoming? && message.sender == @conversation.contact &&
+      message.id > last_incoming_id && !self.class.survey_or_non_live?(message) && same_prompt_owner? &&
+      selected_menu? && @conversation.jrc_effect_control_revision == @wait.fetch('revision')
   end
 
   def subsequent_input?(message)
@@ -36,6 +47,7 @@ module JrcServiceDesk::Intake::UraMenuTurns
 
     @wait = @wait.merge('revision' => @conversation.jrc_effect_control_revision,
                         'origin' => @wait.fetch('origin').merge('conversation_status' => @conversation.status))
+    return update('outside_hours') if @wait['state'] == 'entry' && text.strip == CLOSED_NOTICE
     return admit_faq if faq_closure?(text.strip)
     return update(@wait.fetch('state')) unless menu
 

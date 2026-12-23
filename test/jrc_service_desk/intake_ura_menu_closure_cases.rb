@@ -2,6 +2,7 @@
 
 module IntakeUraMenuClosureCases
   def test_standard_menu_closes_pgcp_once_with_option_three
+    configure_bot_queue
     attendance = begin_menu
     mirror('incoming', '1')
     mirror('outgoing', standard_menu)
@@ -12,6 +13,33 @@ module IntakeUraMenuClosureCases
     assert_confirmed_delivery(attendance, demand)
     assert_equal 'ura_faq_resolved', demand.reload.completion_cause
     assert_equal 'resolved', bot_report_row(attendance)[:outcome]
+    assert_bot_destination(demand, attendance)
+  ensure
+    ENV['BRANEF_GLPI_BOT_GROUP_ID'] = @previous_bot
+  end
+
+  def test_bot_queue_receives_a_solved_inactivity_without_counting_it_as_a_customer_resolution
+    configure_bot_queue
+    attendance = begin_menu
+    travel(11.minutes) { JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id) }
+    demand = inactivity_demands.sole
+    assert_confirmed_delivery(attendance, demand)
+    assert_equal 'inactive', bot_report_row(attendance)[:outcome]
+    assert_bot_destination(demand, attendance)
+  ensure
+    ENV['BRANEF_GLPI_BOT_GROUP_ID'] = @previous_bot
+  end
+
+  def test_unverified_bot_destination_blocks_creation
+    configure_bot_queue
+    @remote.rows.fetch('Group/20')['name'] = 'Suporte'
+    demand = admit
+    repeat_delivery(demand)
+    assert_equal 'ura_bot_group_invalid', demand.reload.error_code
+    assert_nil demand.remote_id
+    assert_equal false, @conversation.reload.resolved?
+  ensure
+    ENV['BRANEF_GLPI_BOT_GROUP_ID'] = @previous_bot
   end
 
   def test_standard_menu_requires_the_displayed_exit_and_a_known_farewell
@@ -88,6 +116,19 @@ module IntakeUraMenuClosureCases
   end
 
   private
+
+  def configure_bot_queue
+    @previous_bot = ENV.fetch('BRANEF_GLPI_BOT_GROUP_ID', nil)
+    ENV['BRANEF_GLPI_BOT_GROUP_ID'] = '20'
+    @remote.rows.fetch('Group/20')['name'] = 'BOT'
+  end
+
+  def assert_bot_destination(demand, attendance)
+    ticket = @remote.rows.fetch("Ticket/#{demand.remote_id}")
+    assert_equal 20, ticket.fetch('_groups_id_assign')
+    assert_equal 5, ticket.fetch('status')
+    assert_equal true, bot_report_row(attendance)[:bot_assignment_verified]
+  end
 
   def standard_menu
     "Posso ajudar em algo mais?\n1 - Outra dúvida\n2 - Falar com um atendente\n3 - Encerrar atendimento\n" \

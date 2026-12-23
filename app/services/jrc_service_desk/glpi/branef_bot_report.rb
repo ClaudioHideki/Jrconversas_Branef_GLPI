@@ -65,6 +65,7 @@ class JrcServiceDesk::Glpi::BranefBotReport
       protocol: record.protocol, conversation: conversation.display_id,
       contact_id: conversation.contact_id, customer: contact&.account_id == @account.id ? contact.name : nil,
       ticket: record.remote_id, started_at: record.created_at, closed_at: record.closed_at,
+      bot_assignment_verified: %w[resolved inactive].include?(status) && record.resolution['ura_verified_bot_group_id'].present?,
       outcome: status, stage: stages.fetch([record.conversation_id, prompt['menu_id']], 'unknown'),
       deadline: %w[waiting overdue inactive].include?(status) ? deadline : nil
     }
@@ -81,6 +82,7 @@ class JrcServiceDesk::Glpi::BranefBotReport
     end
     return 'other' if record.closed_at
     return 'human' if record.conversation.team_id || record.conversation.assignee_id
+    return 'outside_hours' if prompt['state'] == 'outside_hours'
     return 'attention' unless %w[entry armed cancelled admitted].include?(prompt['state'])
     return 'active' unless prompt['state'] == 'armed' && deadline
 
