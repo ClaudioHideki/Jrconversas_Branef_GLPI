@@ -38,7 +38,7 @@ class Conversations::EventDataPresenter < SimpleDelegator
     attendance = branef_attendances.order(id: :desc).first
     payload = { enabled: true, protocol: attendance&.protocol, state: attendance&.state }
     if attendance&.state == 'confirmed' && attendance.resolution['n3_group_id']
-      payload.merge!(escalated: true, n3_waiting: !attendance.resolution.key?('n3_return'))
+      payload.merge!(escalated: true, n3_waiting: !attendance.closed_at && !attendance.resolution.key?('n3_return'))
     end
     { branef_resolution_enabled: true, branef_resolution: payload }
   end

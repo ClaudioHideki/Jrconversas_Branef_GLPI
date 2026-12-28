@@ -6,6 +6,8 @@ class JrcServiceDesk::BranefResolution::N3WhatsappNotice
   PENDING = 'n3_whatsapp_pending'
 
   def self.production_start
+    return unless ENV['BRANEF_N3_RETURN_CHANNEL'] == 'whatsapp'
+
     value = ENV.fetch('BRANEF_N3_WHATSAPP_START_AT', '')
     return unless value.match?(/T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})\z/)
 
@@ -46,7 +48,7 @@ class JrcServiceDesk::BranefResolution::N3WhatsappNotice
   end
 
   def eligible?(result)
-    eligible_contact? && (test_contact? || production_eligible?(result))
+    ENV['BRANEF_N3_RETURN_CHANNEL'] == 'whatsapp' && eligible_contact? && (test_contact? || production_eligible?(result))
   end
 
   def test_contact?

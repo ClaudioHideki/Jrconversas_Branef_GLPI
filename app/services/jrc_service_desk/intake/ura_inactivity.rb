@@ -142,7 +142,7 @@ class JrcServiceDesk::Intake::UraInactivity
   private
 
   def deliver_with_origin
-    @route = self.class.route!(@demand.intake_configuration.mappings.fetch('ura_inactivity_test'))
+    @route = JrcServiceDesk::Intake::UraSelection.destination(@demand)
     @bot_group = JrcServiceDesk::Intake::UraBotGroup.configured
     return finish_failure('ura_template_requires_classification') unless self.class.classification_ready?(@demand.intake_configuration)
 
@@ -213,7 +213,9 @@ class JrcServiceDesk::Intake::UraInactivity
       attendance = completed_attendance
       @demand.update!(state: 'confirmed', completion_cause: faq? ? FAQ_CAUSE : CAUSE, completed_at: Time.current, error_code: nil)
       JrcServiceDesk::NativeExecutionContext.with(identity) do
-        if attendance
+        if attendance&.resolution&.key?(JrcServiceDesk::Intake::UraCycleBoundary::KEY)
+          attendance.save!
+        elsif attendance
           @demand.conversation.resolve_branef_attendance!(attendance)
         else
           @demand.conversation.resolved!
@@ -227,10 +229,10 @@ class JrcServiceDesk::Intake::UraInactivity
     id = @demand.source_context['attendance_id']
     return unless id
 
-    attendance = @demand.conversation.branef_attendances.open.find(id)
+    attendance = JrcServiceDesk::Intake::UraCycleBoundary.sealed(@demand) || @demand.conversation.branef_attendances.open.find(id)
     resolution = attendance.resolution.merge('ura_completion_cause' => faq? ? FAQ_CAUSE : CAUSE)
     resolution['ura_verified_bot_group_id'] = @bot_group.id if @bot_group
-    attendance.assign_attributes(state: 'confirmed', closed_at: Time.current, remote_id: @demand.remote_id,
+    attendance.assign_attributes(state: 'confirmed', closed_at: attendance.closed_at || Time.current, remote_id: @demand.remote_id,
                                  last_message_id: @demand.source_context.fetch('last_incoming_id'), resolution: resolution)
     attendance
   end

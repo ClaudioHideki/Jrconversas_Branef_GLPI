@@ -5,6 +5,11 @@ class JrcServiceDesk::BranefResolution::TicketCycle
   KEY = 'ticket_open_control'
 
   def self.snooze(conversation, attendance)
+    if attendance.resolution['n3_group_id'] && Reentry.menu_selected?(conversation)
+      finish_local(attendance, conversation)
+      return
+    end
+
     conversation.update!(status: :snoozed, snoozed_until: nil)
     return unless Reentry.menu_selected?(conversation)
 
@@ -28,11 +33,14 @@ class JrcServiceDesk::BranefResolution::TicketCycle
     return if conversation.messages.where(private: false, message_type: %i[incoming outgoing])
                           .where('id > ?', attendance.last_message_id).exists?
 
-    attendance.update!(closed_at: Time.current, resolution: attendance.resolution.merge('ticket_continues' => true))
-    conversation.finish_reopened_branef!
-    Reentry.capture(conversation, attendance)
-    attendance.save!
+    finish_local(attendance, conversation)
   end
+
+  def self.finish_local(attendance, conversation)
+    attendance.assign_attributes(closed_at: Time.current, resolution: attendance.resolution.merge('ticket_continues' => true))
+    conversation.finish_reopened_branef!(attendance)
+  end
+  private_class_method :finish_local
 
   def self.waiting?(attendance, conversation)
     attendance.resolution['intent'] == 'plan' && attendance.closed_at.nil? && attendance.last_message_id &&

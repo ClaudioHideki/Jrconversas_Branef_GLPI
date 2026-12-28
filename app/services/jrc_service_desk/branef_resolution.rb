@@ -70,7 +70,7 @@ module JrcServiceDesk::BranefResolution
         delivery_ready!(attendance)
         stage_attendance(attendance, params, closing: false)
         TicketCycle.snooze(@conversation, attendance)
-        attendance.save!
+        attendance.save! if attendance.changed?
         attendance
       end
     end
@@ -141,8 +141,7 @@ module JrcServiceDesk::BranefResolution
         previous_close = @conversation.branef_attendances.where('id < ?', attendance.id).maximum(:closed_at)
         first = previous_close || @conversation.messages.find_by(id: attendance.first_message_id)&.created_at || attendance.created_at
         intake = intake.where(created_at: first..)
-        previous_ids = @conversation.branef_attendances.where('id < ?', attendance.id).where.not(remote_id: nil).select(:remote_id)
-        links = links.where(created_at: first..).where.not(JrcServiceDesk::GlpiReference.table_name => { remote_id: previous_ids })
+        links = current_links(links, attendance, first)
       end
       demands = intake.limit(2).to_a
       references = links.limit(2).map(&:glpi_reference)
@@ -152,6 +151,16 @@ module JrcServiceDesk::BranefResolution
       end
 
       [demands.first, references.first]
+    end
+
+    # A delayed GLPI link can be written after the next customer message.
+    def current_links(links, attendance, first)
+      history = @conversation.branef_attendances.where('id < ?', attendance.id)
+      prior = JrcServiceDesk::IntakeDemand.where(conversation: @conversation, account_id: @conversation.account_id)
+                                         .where("source_context->>'attendance_id' IN (?)", history.select('id::text'))
+      table = JrcServiceDesk::GlpiReference.table_name
+      links.where(created_at: first..).where.not(table => { remote_id: history.where.not(remote_id: nil).select(:remote_id) })
+           .where.not(table => { remote_id: prior.where.not(remote_id: nil).select(:remote_id) })
     end
 
     def choices(config, link)

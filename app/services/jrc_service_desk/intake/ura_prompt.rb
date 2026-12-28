@@ -54,10 +54,9 @@ class JrcServiceDesk::Intake::UraPrompt
 
   def self.ticket_text(demand, description)
     protocol = demand.source_context['branef_protocol']
-    title = "Atendimento pela URA - #{demand.episode_key}"
-    title = "[#{protocol}] #{title}" if protocol
+    title = "[#{protocol}] Atendimento pela URA" if protocol.present?
     attendance = demand.conversation.branef_attendances.find_by(id: demand.source_context['attendance_id'])
-    body = ["Protocolo #{protocol || demand.episode_key}. #{description}", attendance&.transcript.presence].compact.join("\n\n")
-    { 'name' => title, 'content' => body }
+    body = [("Protocolo #{protocol}." if protocol.present?), description, attendance&.transcript.presence].compact.join("\n\n")
+    { 'name' => title || 'Atendimento pela URA', 'content' => body }
   end
 end

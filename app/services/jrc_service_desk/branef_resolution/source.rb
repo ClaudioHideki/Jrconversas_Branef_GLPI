@@ -118,7 +118,7 @@ class JrcServiceDesk::BranefResolution::Source
 
   def inactivity_ticket
     if @demand.remote_id
-      entity = @demand.intake_configuration.mappings.fetch('ura_inactivity_test').fetch('entity_id')
+      entity = JrcServiceDesk::Intake::UraSelection.destination(@demand).fetch('entity_id')
       raise JrcServiceDesk::Glpi::Error.new('entity_mismatch', 409) unless entity.to_i == route.fetch('entity_id').to_i
 
       reference(@demand.remote_id, entity)

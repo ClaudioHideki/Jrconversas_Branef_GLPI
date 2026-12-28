@@ -140,7 +140,7 @@ class JrcServiceDesk::Intake::UraBotTransfer
     @bot.verify_destination!(client, @creation.entity_id)
     fallback = client.get("Group/#{DEFAULT_GROUP}")
     reject! unless fallback['id'].to_s == DEFAULT_GROUP.to_s && fallback['name'].to_s.strip == 'Suporte N1/N2' &&
-                   fallback['entities_id'].to_s == @creation.entity_id.to_s && @bot.id != DEFAULT_GROUP
+                   JrcServiceDesk::Intake::UraBotGroup.applies?(client, fallback, @creation.entity_id) && @bot.id != DEFAULT_GROUP
   end
 
   def reject! = raise(JrcServiceDesk::Glpi::Error.new('ura_bot_assignment_unconfirmed', 409))

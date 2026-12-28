@@ -32,10 +32,35 @@ class JrcServiceDesk::Intake::UraBotGroup
     @id = id
   end
 
+  def self.applies?(client, group, entity)
+    parent = group['entities_id'].to_s
+    return false unless parent.match?(/\A[1-9]\d*\z/)
+    return true if parent == entity.to_s
+    return false unless [1, '1', true].include?(group['is_recursive'])
+
+    ancestor?(client, entity.to_s, parent)
+  end
+
+  def self.ancestor?(client, current, parent)
+    seen = []
+    5.times do
+      return false if seen.include?(current) || !current.match?(/\A[1-9]\d*\z/)
+
+      seen << current
+      row = client.get("Entity/#{current}")
+      return false if row['id'].to_s != current || [1, '1', true].include?(row['is_deleted'])
+
+      current = row['entities_id'].to_s
+      return true if parent == current
+    end
+    false
+  end
+  private_class_method :ancestor?
+
   def verify_destination!(client, entity)
     group = client.get("Group/#{id}")
     return if group['id'].to_s == id.to_s && group['name'].to_s.strip.casecmp?('BOT') &&
-              group['entities_id'].to_s == entity.to_s && [1, '1', true].include?(group['is_assign']) &&
+              self.class.applies?(client, group, entity) && [1, '1', true].include?(group['is_assign']) &&
               [1, '1', true].exclude?(group['is_deleted'])
 
     raise JrcServiceDesk::Glpi::Error.new('ura_bot_group_invalid', 422)

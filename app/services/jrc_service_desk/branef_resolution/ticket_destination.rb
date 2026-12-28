@@ -19,7 +19,7 @@ module JrcServiceDesk::BranefResolution::TicketDestination
 
   def recoverable_n3?
     @attendance.state == 'needs_attention' && @attendance.error_code == 'n3_group_unconfirmed' &&
-      @attendance.closed_at.nil? && @attendance.resolution['intent'] == 'plan' &&
+      (@attendance.closed_at.nil? || @attendance.resolution['ticket_continues'] == true) && @attendance.resolution['intent'] == 'plan' &&
       @attendance.resolution['n3_group_id'].to_s == ENV.fetch('BRANEF_GLPI_N3_GROUP_ID')
   end
 

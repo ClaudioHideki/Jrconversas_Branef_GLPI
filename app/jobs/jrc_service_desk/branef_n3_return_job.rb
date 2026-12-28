@@ -20,7 +20,7 @@ class JrcServiceDesk::BranefN3ReturnJob < ApplicationJob
     scoped = JrcServiceDesk::BranefAttendance.joins(:conversation).where(
       "jrc_sd_branef_attendances.state = 'confirmed' OR (jrc_sd_branef_attendances.state = 'needs_attention' AND error_code = 'n3_group_unconfirmed')"
     )
-      .where("closed_at IS NULL OR (resolution ->> 'ticket_continues' = 'true' AND jrc_sd_branef_attendances.state = 'confirmed')")
+      .where("closed_at IS NULL OR resolution ->> 'ticket_continues' = 'true'")
       .where(conversations: { account_id: ENV.fetch('BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'),
                               inbox_id: JrcServiceDesk::BranefAttendance.inbox_ids })
       .where.not(remote_id: nil)

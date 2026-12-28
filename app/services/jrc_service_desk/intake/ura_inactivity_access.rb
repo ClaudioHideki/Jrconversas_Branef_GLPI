@@ -8,9 +8,9 @@ class JrcServiceDesk::Intake::UraInactivityAccess
 
   def authorize!
     conversation = @demand.conversation.reload
-    raise Pundit::NotAuthorizedError unless still_waiting?(conversation)
+    raise Pundit::NotAuthorizedError unless JrcServiceDesk::Intake::UraInactivity.enabled?(@demand.intake_configuration.reload, conversation)
 
-    access = JrcServiceDesk::Glpi::Destination.new(@destination).access!(authorized_identity(conversation))
+    access = JrcServiceDesk::Glpi::Destination.new(@destination).access!(identity(conversation))
     raise Pundit::NotAuthorizedError unless access.context.capability?(:conversations_link)
 
     access
@@ -18,10 +18,17 @@ class JrcServiceDesk::Intake::UraInactivityAccess
 
   private
 
-  def still_waiting?(conversation)
-    JrcServiceDesk::Intake::UraInactivity.enabled?(@demand.intake_configuration.reload, conversation) &&
-      JrcServiceDesk::Intake::UraInactivity.waiting_for_customer?(conversation) &&
-      conversation.jrc_effect_control_revision == @demand.source_context.fetch('control_revision')
+  def identity(conversation)
+    # Only a previously sealed episode can finish independently. Origin still
+    # checks credentials, scope, routing, membership and connection version.
+    if JrcServiceDesk::Intake::UraCycleBoundary.sealed(@demand)
+      return JrcServiceDesk::Intake::Origin.new(@demand).authorize!(conversation_control: false)
+    end
+
+    raise Pundit::NotAuthorizedError unless JrcServiceDesk::Intake::UraInactivity.waiting_for_customer?(conversation)
+    raise Pundit::NotAuthorizedError unless conversation.jrc_effect_control_revision == @demand.source_context.fetch('control_revision')
+
+    authorized_identity(conversation)
   end
 
   def authorized_identity(conversation)

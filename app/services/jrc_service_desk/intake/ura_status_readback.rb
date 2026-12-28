@@ -70,7 +70,7 @@ class JrcServiceDesk::Intake::UraStatusReadback
     configuration = @demand.intake_configuration
     selected = JrcServiceDesk::Intake::UraInactivityScope.configuration_id(@demand.conversation)
     configuration.id.to_s == selected &&
-      configuration.mappings.dig('ura_inactivity_test', 'entity_id').to_s == @command.entity_id.to_s
+      JrcServiceDesk::Intake::UraSelection.destination(@demand).fetch('entity_id').to_s == @command.entity_id.to_s
   end
 
   def authorized_origin?

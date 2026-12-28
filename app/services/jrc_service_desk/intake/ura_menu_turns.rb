@@ -9,13 +9,34 @@ module JrcServiceDesk::Intake::UraMenuTurns
   def observe_turn(message, user, token)
     return unless @wait && original_actor?(user, token)
 
-    if awaiting_first_prompt?(message)
+    if @wait['state'] == 'admitted'
+      begin_next_cycle(message, user, token)
+    elsif awaiting_first_prompt?(message)
       update('entry', 'last_incoming_id' => message.id)
     elsif subsequent_input?(message)
-      update('cancelled', 'revision' => @conversation.jrc_effect_control_revision, 'last_incoming_id' => message.id)
+      record_choice(message)
     elsif prompt_from_service?(message, user)
       capture_prompt(message)
     end
+  end
+
+  def record_choice(message)
+    path = @wait.fetch('navigation', {})
+    if @wait['state'] == 'armed'
+      menu = @conversation.messages.outgoing.where(id: @wait['menu_id']).pick(:content)
+      path = JrcServiceDesk::Intake::UraSelection.select(path, menu.to_s, message.content.to_s.strip)
+    end
+    update('cancelled', 'revision' => @conversation.jrc_effect_control_revision, 'last_incoming_id' => message.id, 'navigation' => path)
+  end
+
+  def begin_next_cycle(message, user, token)
+    return unless new_customer_input?(message) && continuing_episode? && @attendance.state == 'open'
+
+    next_cycle = JrcServiceDesk::Intake::UraCycleBoundary.split(@attendance, message, @wait)
+    return unless next_cycle
+
+    @attendance = next_cycle
+    capture_entry(user, token)
   end
 
   def prompt_from_service?(message, user)

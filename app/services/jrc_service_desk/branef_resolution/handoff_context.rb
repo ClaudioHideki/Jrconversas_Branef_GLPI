@@ -40,7 +40,7 @@ class JrcServiceDesk::BranefResolution::HandoffContext
     attendance = @conversation.branef_attendances.open.first
     labels = apply_label(profile, attendance)
     if attendance
-      selectors = selected_route
+      selectors = selected_route || navigation_hint(attendance, profile)
       context = attendance.resolution.merge(contact_fields)
       context['automatic_labels'] = labels if labels
       attendance.update!(resolution: context.merge('ura_route' => {
@@ -52,6 +52,17 @@ class JrcServiceDesk::BranefResolution::HandoffContext
   end
 
   private
+
+  def navigation_hint(attendance, profile)
+    path = attendance.resolution.dig('ura_wait', 'navigation')
+    return unless path && path.values_at('system', 'profile', 'location') == profile
+
+    route = JrcServiceDesk::Intake::UraSelection.match(@configuration, path)
+    return path.slice('system', 'location', 'profile') unless route
+
+    facets = JrcServiceDesk::BranefResolution::CategoryChoices.new(@configuration).facets(route)
+    path.merge('subject_label' => facets['subject'])
+  end
 
   def contact_fields
     nodes = JrcFlows::BranefUraNodes

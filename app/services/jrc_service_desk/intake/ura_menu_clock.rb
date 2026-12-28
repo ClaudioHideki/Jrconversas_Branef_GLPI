@@ -205,6 +205,7 @@ class JrcServiceDesk::Intake::UraMenuClock
                                          'control_revision' => @wait.fetch('revision'), 'attendance_id' => @attendance.id,
                                          'branef_protocol' => @attendance.protocol)
     origin['ura_disposition'] = disposition if disposition
+    origin['bot_route'] = JrcServiceDesk::Intake::UraSelection.bot_route(@conversation, @wait['navigation'])
     demand = JrcServiceDesk::IntakeDemand.create!(
       account: @conversation.account, inbox: @conversation.inbox, contact: @conversation.contact, conversation: @conversation,
       account_user_id: @wait.fetch('member_id'), intake_configuration: config, episode_key: @wait.fetch('episode_key'),

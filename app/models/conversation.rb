@@ -177,9 +177,9 @@ class Conversation < ApplicationRecord
     @closing_branef_attendance = nil
   end
 
-  def finish_reopened_branef!
+  def finish_reopened_branef!(attendance = nil)
     @finishing_reopened_branef = true
-    resolved!
+    attendance ? resolve_branef_attendance!(attendance) : resolved!
   end
 
   def toggle_status
