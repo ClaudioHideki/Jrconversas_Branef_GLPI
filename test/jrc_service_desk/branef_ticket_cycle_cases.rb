@@ -133,10 +133,13 @@ module BranefTicketCycleCases
     @conversation.update!(status: :pending, assignee: nil)
     incoming('Different request while N3 was working')
     current = @conversation.branef_attendances.open.sole
+    active_control = @conversation.reload.jrc_effect_control_revision
     ticket = @remote.rows.fetch("Ticket/#{previous.remote_id}")
     ticket.merge!('status' => 5, 'solvedate' => Time.current.iso8601)
     simulate_solution(previous)
     assert_equal true, previous.reload.resolution['n3_whatsapp_pending']
+    assert_equal active_control, @conversation.reload.jrc_effect_control_revision
+    assert_empty @conversation.messages.where(private: true).where('content LIKE ?', '%Synthetic N3 solution%')
     assert_empty @conversation.messages.outgoing.where(private: false)
     current.update!(closed_at: Time.current, state: 'closed')
     @conversation.update!(status: :resolved)

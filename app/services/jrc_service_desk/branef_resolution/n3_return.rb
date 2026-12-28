@@ -33,14 +33,18 @@ class JrcServiceDesk::BranefResolution::N3Return
   private
 
   def record_solution(result)
+    notice = Notice.new(@attendance, @conversation, @identity.fetch(:user))
+    resolution = @attendance.resolution.except(Notice::PENDING, 'n3_source_retry_at')
+    resolution['n3_return'] = result.except('content')
+    if notice.pending?(result)
+      @attendance.update!(resolution: resolution.merge(Notice::PENDING => true))
+      return
+    end
+
     preserve_closed_reentry do
-      record_note(result) unless @attendance.resolution['n3_return']
-      notice = Notice.new(@attendance, @conversation, @identity.fetch(:user))
+      record_note(result) if !@attendance.resolution['n3_return'] || @attendance.resolution[Notice::PENDING]
       receipt = notice.enqueue(result)
-      resolution = @attendance.resolution.except(Notice::PENDING, 'n3_source_retry_at')
-      resolution['n3_return'] = result.except('content')
       resolution['n3_whatsapp'] = receipt if receipt
-      resolution[Notice::PENDING] = true if !receipt && notice.pending?(result)
       @attendance.resolution = resolution
     end
     @attendance.save!
