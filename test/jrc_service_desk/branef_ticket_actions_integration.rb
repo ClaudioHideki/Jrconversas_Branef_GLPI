@@ -31,8 +31,10 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
       assert_equal 1, ticket.fetch('status').to_i
       assert_raises(JrcServiceDesk::BranefResolution::Invalid) { request.submit(params.merge(intent: 'resolve')) }
       verify_read_only_recovery(attendance, ticket)
+      verify_missing_ticket_is_deferred(attendance)
       ticket['status'] = 6
       simulate_solution(attendance)
+      assert_nil attendance.reload.resolution['n3_source_retry_at']
       assert_equal @user.id, @conversation.reload.assignee_id
       assert_equal 1, @conversation.messages.where(private: true).where('content LIKE ?', '%Synthetic N3 solution%').count
       request.submit(params.merge(intent: 'resolve', solution: 'Confirmed'))
@@ -43,6 +45,22 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
     end
   ensure
     ENV.delete('BRANEF_GLPI_N3_GROUP_ID')
+  end
+
+  def verify_missing_ticket_is_deferred(attendance)
+    reads = 0
+    missing = lambda do |_path, *_args|
+      reads += 1
+      raise JrcServiceDesk::Glpi::Error.new('ERROR_ITEM_NOT_FOUND', 404)
+    end
+    @remote.stub(:get, missing) do
+      JrcServiceDesk::BranefN3ReturnJob.perform_now(attendance.id)
+      JrcServiceDesk::BranefN3ReturnJob.perform_now(attendance.id)
+    end
+    assert_equal 1, reads
+    assert_in_delta 6.hours, Time.iso8601(attendance.reload.resolution.fetch('n3_source_retry_at')) - Time.current, 2
+    assert_nil attendance.resolution['n3_return']
+    attendance.update!(resolution: attendance.resolution.merge('n3_source_retry_at' => 1.minute.ago.utc.iso8601))
   end
 
   def verify_read_only_recovery(attendance, ticket)

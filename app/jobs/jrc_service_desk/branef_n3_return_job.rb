@@ -24,6 +24,7 @@ class JrcServiceDesk::BranefN3ReturnJob < ApplicationJob
       .where(conversations: { account_id: ENV.fetch('BRANEF_GLPI_RESOLUTION_ACCOUNT_ID'),
                               inbox_id: JrcServiceDesk::BranefAttendance.inbox_ids })
       .where.not(remote_id: nil)
+      .where("COALESCE(resolution ->> 'n3_source_retry_at', '') <= ?", Time.current.utc.iso8601)
       .where("resolution ->> 'intent' = 'plan' AND resolution ->> 'n3_group_id' = ?", ENV.fetch('BRANEF_GLPI_N3_GROUP_ID'))
     unresolved = scoped.where("resolution ->> 'n3_return' IS NULL")
     return unresolved unless JrcServiceDesk::BranefResolution::N3WhatsappNotice.production_start

@@ -37,7 +37,7 @@ class JrcServiceDesk::BranefResolution::N3Return
       record_note(result) unless @attendance.resolution['n3_return']
       notice = Notice.new(@attendance, @conversation, @identity.fetch(:user))
       receipt = notice.enqueue(result)
-      resolution = @attendance.resolution.except(Notice::PENDING)
+      resolution = @attendance.resolution.except(Notice::PENDING, 'n3_source_retry_at')
       resolution['n3_return'] = result.except('content')
       resolution['n3_whatsapp'] = receipt if receipt
       resolution[Notice::PENDING] = true if !receipt && notice.pending?(result)
@@ -93,6 +93,20 @@ class JrcServiceDesk::BranefResolution::N3Return
       { 'ticket_id' => id.to_s, 'solution_id' => solution.fetch('id'), 'status' => ticket.fetch('status'),
         'content' => solution.fetch('content'), 'received_at' => Time.current.iso8601, 'solved_at' => solved_at(ticket) }.compact
     end
+  rescue JrcServiceDesk::Glpi::Error => e
+    raise unless e.code == 'ERROR_ITEM_NOT_FOUND' && e.http_status == 404
+
+    defer_missing_ticket
+  end
+
+  def defer_missing_ticket
+    @attendance.with_lock do
+      return if @attendance.resolution['n3_return'] && !@attendance.resolution[Notice::PENDING]
+
+      retry_at = 6.hours.from_now.utc.iso8601
+      @attendance.update!(resolution: @attendance.resolution.merge('n3_source_retry_at' => retry_at))
+    end
+    nil
   end
 
   def solved_at(ticket)
