@@ -1,6 +1,10 @@
 <!-- jrc-operational-init:v1 -->
 # Roadmap operacional — JRC Conversas Branef — GLPI
 
+## Homologação do retorno N3 em 28/12/2026
+
+A resolução direta, a abertura para o N3 por agente comum e o retorno único pelo WhatsApp passaram em dois casos de teste no Zero. A próxima verificação deve cobrir o carregamento de Atendimento após a sessão delegada, a transferência automática até o agente e a geração de análises com o NICO autenticado. Ver [evidências e limites da rodada](TASKS.md).
+
 ## Histórico de protocolos em 28/12/2026
 
 Consultar o diálogo público de cada atendimento na visão 360°, com acesso independente ao chamado pelo Service Desk. Manter a paginação adicional restrita à aba Protocolos e o acesso ao histórico sob a autorização da conversa. Ver [decisão sobre a consulta de protocolos](docs/adr/20261228-branef-protocolos.md).

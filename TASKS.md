@@ -6,7 +6,11 @@
 - [x] Publicar a [imagem 4b2eb12b](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52329687777) após as [regressões de agente, reentrada e filtros](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52328623503), [entrada integrada](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52328637273) e [laboratório GLPI](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52328630487).
 - [x] Reconciliar os controles de 18 históricos encerrados e o caso pendente sem responsável. As 25 conversas resolvidas passaram pela verificação de reentrada. O ciclo novo de teste confirmou um protocolo, um chamado solucionado na fila BOT e um acréscimo no indicador de inatividade. O encerramento terminou 22 segundos depois do limite.
 - [x] Validar abertura e resolução com agente sintético na API, grupo exclusivo N3, negativa sem prova de atribuição e importação repetida da mesma solução com uma nota. Preservar as permissões de consulta comuns. Confirmar os filtros de canal, situação e tipo de atendimento no Edge.
-- [ ] Acompanhar a próxima entrada real do contato pendente, verificar contagem transitória após retirar o canal e confirmar gravação N3 em sessão de agente comum com caso combinado. Verificar as seis referências históricas sem leitura com o GLPI.
+- [x] Validar no Zero com uma agente comum em sessão delegada. QA28-A criou e solucionou #8125. A reentrada de QA28-B abriu #8126 com os grupos 1 e 3. O administrador registrou a solução #3876 no Service Desk. O JRC exibiu uma nota privada e um aviso público. O WhatsApp recebeu o aviso uma vez e a varredura seguinte preservou o resultado. A agente assumiu os testes diretamente após o menu.
+- [x] Liberar 8,67 GB no Zero removendo quatro imagens antigas recuperáveis da BRANEF. Preservar as imagens ativa e de reversão. A ocupação caiu de 95% para 90%.
+- [ ] Investigar “Buscando conversas” no Atendimento do Super Admin após retorno da sessão delegada. A pesquisa global encontrou as duas mensagens de #8126. Verificar a inicialização da lista sem ampliar permissões.
+- [ ] Revalidar o NICO após substituição da credencial da Anthropic. A consulta direta retornou HTTP 401 com `invalid x-api-key`. O saldo não foi verificado.
+- [ ] Acompanhar a próxima entrada real do contato pendente e verificar a contagem transitória após retirar o canal. Verificar as seis referências históricas sem leitura com o GLPI.
 
 ## Atendimento, desempenho do GLPI e avisos do NICO em 28/12/2026
 
