@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'intake_delivery_test_helper'
+require_relative 'intake_branef_admin_queue_cases'
 
 module BranefRouteFixtures
   BAHIA_SELECTION = {
@@ -9,6 +10,8 @@ module BranefRouteFixtures
   PROFILE_LABELS = [
     %w[sisvisa agente_da_visa bahia admin-sisvisa #EB144C],
     %w[sivisa_plus agente_da_visa itabuna admin-sivisa-plus #FCB900],
+    %w[sivisa_plus agente_da_visa alagoinhas admin-sivisa-plus #FCB900],
+    %w[sivisa_plus agente_da_visa maringa admin-sivisa-plus #FCB900],
     %w[sivisa_plus regulado maringa regulado-maringa #FCB900],
     %w[sisvisa regulado bahia regulado-sisvisa #F78DA7],
     %w[sivisa_plus regulado itabuna regulado-sisvisa-plus-itabuna #FFFF00],
@@ -93,6 +96,7 @@ end
 
 class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
   include BranefRouteFixtures
+  include IntakeBranefAdminQueueCases
 
   def setup
     super
@@ -246,10 +250,10 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
     publish_profile_matrix
     expected = ['anterior']
     PROFILE_LABELS.each do |system, profile, location, title, color|
-      @account.labels.create!(title: title, color: color) unless title == @label.title
+      @account.labels.find_or_create_by!(title: title, color: color)
       @conversation.update!(status: :pending, team_id: nil)
       transfer(@input.merge('system' => system, 'profile' => profile, 'location' => location, 'reason' => '', 'subject' => '').compact)
-      expected << title
+      expected |= [title]
       assert_equal expected.sort, @conversation.reload.label_list.sort
     end
   end
