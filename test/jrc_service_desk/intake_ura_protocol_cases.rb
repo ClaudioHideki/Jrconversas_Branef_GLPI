@@ -33,7 +33,7 @@ module IntakeUraProtocolCases
     assert_equal demand.remote_id, attendance.remote_id
     assert attendance.closed_at
     title = @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('name')
-    assert_includes title, attendance.protocol
-    assert_includes title, @episode
+    assert_equal "[#{attendance.protocol}] Atendimento pela URA", title
+    assert_equal @episode, demand.episode_key
   end
 end

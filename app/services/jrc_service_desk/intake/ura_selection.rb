@@ -66,7 +66,7 @@ class JrcServiceDesk::Intake::UraSelection
   end
 
   def self.match(configuration, path)
-    return unless path && path['subject'] && path['location'] && path['system']
+    return if path.blank? || path.values_at('system', 'location', 'subject').any?(&:blank?)
 
     keys = JrcServiceDesk::Intake::Mapping::SELECTORS
     matches = configuration.mappings.fetch('routes').select { |route| route.values_at(*keys) == path.values_at(*keys) }
@@ -81,7 +81,7 @@ class JrcServiceDesk::Intake::UraSelection
   end
 
   def self.bot_route(conversation, path)
-    return {} unless path && path['location'] && path['system']
+    return {} if path.blank? || path.values_at('system', 'location').any?(&:blank?)
 
     config = JrcServiceDesk::IntakeConfiguration.find_by(
       account_id: conversation.account_id, inbox_id: conversation.inbox_id, current: true, enabled: true, remote_writes_enabled: true

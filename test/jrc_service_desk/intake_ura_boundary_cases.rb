@@ -16,6 +16,9 @@ module IntakeUraBoundaryCases
     mirror('outgoing', self.class::MENU)
     repeat_delivery(demand)
     assert_separate_results(previous, current, demand)
+    assert_no_previous_ticket(current)
+    assert_single_post('Ticket')
+    assert_single_post('ITILSolution')
   ensure
     ENV['BRANEF_GLPI_BOT_GROUP_ID'] = @previous_bot
   end
@@ -30,12 +33,16 @@ module IntakeUraBoundaryCases
     assert_equal 'confirmed', demand.reload.state
     @inbox.update!(csat_survey_enabled: true, csat_config: { 'message' => 'Synthetic survey' })
     resolve_next_human_attendance
+    assert_single_survey(current)
+  ensure
+    ENV['BRANEF_GLPI_BOT_GROUP_ID'] = @previous_bot
+  end
+
+  def assert_single_survey(current)
     event = Events::Base.new('conversation.status_changed', Time.current, conversation: @conversation.reload)
     2.times { CsatSurveyListener.instance.conversation_status_changed(event) }
     invitation = @conversation.messages.where(content_type: :input_csat).sole
     assert_equal current.protocol, invitation.content_attributes.fetch('branef_protocol')
-  ensure
-    ENV['BRANEF_GLPI_BOT_GROUP_ID'] = @previous_bot
   end
 
   def resolve_next_human_attendance
@@ -71,9 +78,6 @@ module IntakeUraBoundaryCases
     assert @conversation.reload.pending?
     assert_nil current.remote_id
     assert_equal false, JrcServiceDesk::Intake::Notification.owns_conversation?(@conversation)
-    assert_no_previous_ticket(current)
-    assert_single_post('Ticket')
-    assert_single_post('ITILSolution')
   end
 
   def assert_no_previous_ticket(current)
