@@ -1,6 +1,10 @@
 <!-- jrc-operational-init:v1 -->
 # Roadmap operacional — JRC Conversas Branef — GLPI
 
+## Histórico de protocolos em 28/12/2026
+
+Consultar o diálogo público de cada atendimento na visão 360°, com acesso independente ao chamado pelo Service Desk. Manter a paginação adicional restrita à aba Protocolos e o acesso ao histórico sob a autorização da conversa. Ver [decisão sobre a consulta de protocolos](docs/adr/20261228-branef-protocolos.md).
+
 ## Homologação de 21/12/2026
 
 Conferir o ciclo completo de reentrada e transferência com operador habilitado e uma conversa de teste. Distinguir a nota do cliente, a análise do diálogo e a análise do chamado. Conferir a atualização da coleta e a cobertura das análises antes de aprovar relatórios em lote. O Broker compartilhado tem implantação independente.

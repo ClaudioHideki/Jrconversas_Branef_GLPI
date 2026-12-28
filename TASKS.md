@@ -1,6 +1,12 @@
 <!-- jrc-operational-init:v1 -->
 # Backlog operacional — JRC Conversas Branef — GLPI
 
+## Protocolos na visão 360° em 28/12/2026
+
+- [x] Reproduzir a falta de vínculos após a primeira página do GLPI e o protocolo sem ação de consulta. A [execução inicial](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52298807170) registrou as duas falhas.
+- [x] Permitir consulta do diálogo público por atendimento, busca local e acesso ao chamado autorizado. Validar o isolamento de conversas e a continuidade da consulta do GLPI no [código c0ad22a6](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52299611066).
+- [ ] Homologar na imagem publicada uma conversa com mais de 25 vínculos, uma gravação sem confirmação e uma conta com acesso restrito. Verificar o retorno ao atendimento com o rascunho preservado.
+
 ## Homologação de atendimento e GLPI em 21/12/2026
 
 - [x] Validar na revisão 09410d6a a navegação 360°, o editor compacto, os filtros do atendimento, as abas de relatórios e a avaliação individual sem evidência humana.
