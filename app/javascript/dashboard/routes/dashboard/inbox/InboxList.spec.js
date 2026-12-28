@@ -82,6 +82,35 @@ const mountInbox = () =>
   });
 
 describe('omnichannel inbox', () => {
+  it('restores a hidden selection only after the server returns its authorized row', async () => {
+    const account = store.state.currentUser.accounts[0];
+    account.role = 'administrator';
+    account.permissions = ['administrator'];
+    ConversationAPI.sharedContext.mockResolvedValue({
+      data: { meta: { branef_workspace: true, branef_handling_filter: true } },
+    });
+    const row = { id: 33, inbox_id: 11, status: 'resolved', meta: {} };
+    store.state.workspacePages = [[row]];
+    store.state.workspaceTotal = 1;
+    mocks.route.params = { accountId: '1', type: 'conversation', id: 33 };
+    const wrapper = mountInbox();
+    await flushPromises();
+    const filter = () =>
+      wrapper.get(
+        'select[aria-label="JRC_CONTACT_CENTER.INBOX_360.HANDLING.FILTER"]'
+      );
+    store.state.workspacePages = [[]];
+    store.state.workspaceTotal = 0;
+    await filter().setValue('human');
+    await flushPromises();
+    expect(mocks.route.params.id).toBeUndefined();
+    store.state.workspacePages = [[row]];
+    store.state.workspaceTotal = 1;
+    await filter().setValue('all');
+    await flushPromises();
+    expect(mocks.route.params.id).toBe(33);
+  });
+
   it('keeps 31 shared Branef rows during refresh and respects a revoked inbox', async () => {
     const scope = { enabled: true, inbox_ids: [11], bot_inbox_ids: [11] };
     store.state.sharedScopeResult = scope;

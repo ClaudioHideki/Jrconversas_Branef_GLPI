@@ -962,10 +962,12 @@ onBeforeUnmount(() => {
           <div class="flex items-center justify-between gap-2">
             <h1 class="m-0 text-xs font-semibold leading-5 text-n-slate-12">
               {{
-                t('JRC_CONTACT_CENTER.INBOX_360.LABEL_COUNT', {
-                  label: listTitle,
-                  count: listCount,
-                })
+                !ready || (loading && !handlingConversations.length)
+                  ? t('CHAT_LIST.LOADING')
+                  : t('JRC_CONTACT_CENTER.INBOX_360.LABEL_COUNT', {
+                      label: listTitle,
+                      count: listCount,
+                    })
               }}
             </h1>
             <button
@@ -1079,6 +1081,10 @@ onBeforeUnmount(() => {
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto bg-n-slate-2 p-2.5">
           <InboxChannelGroups
+            v-if="
+              ready &&
+              (!loading || handlingConversations.length || listCalls.length)
+            "
             :calls="listCalls"
             :conversations="handlingConversations"
             :channels="channels"
@@ -1091,7 +1097,7 @@ onBeforeUnmount(() => {
             @select-call="selectCall"
             @select-conversation="selectConversation"
           />
-          <div v-if="loading" class="flex justify-center py-5">
+          <div v-if="!ready || loading" class="flex justify-center py-5">
             <Spinner />
           </div>
           <div

@@ -63,6 +63,17 @@ let listRequests = 0;
 let sharingRequest = false;
 let sharingDirty = false;
 let sharingTimer;
+let lastSelection;
+let loadedWindow;
+const windowKey = () =>
+  JSON.stringify([
+    accountId.value,
+    currentUser.value?.id,
+    route.query.channel,
+    route.query.status,
+    route.query.assignee,
+    route.query.handling,
+  ]);
 
 const accountId = computed(() => Number(route.params.accountId));
 const currentUser = useMapGetter('getCurrentUser');
@@ -409,6 +420,10 @@ const fetchConversations = async ({ reset = false } = {}) => {
                 : 0,
             }
           : null;
+        if (data?.meta) {
+          loadedWindow = { key: windowKey(), pages: page.value };
+          restoreSelection();
+        }
       }
       return true;
     }
@@ -456,12 +471,42 @@ const fetchVoiceCalls = async () => {
   }
 };
 
-const replaceInboxRoute = query =>
+// Only remember an ID. A newly authorized response must contain it before
+// restoring the detail. Never retain conversation data across a scope change.
+const restoreSelection = () => {
+  if (!lastSelection || route.params.id || channelFilter.value === 'voice')
+    return;
+  const { id, account, user } = lastSelection;
+  if (account !== accountId.value || user !== currentUser.value?.id) return;
+  const visible = conversations.value.some(
+    row =>
+      row.id === id &&
+      (handlingFilter.value === 'all' ||
+        branefHandling(row) === handlingFilter.value)
+  );
+  if (!visible) return;
+  lastSelection = null;
   router.replace({
+    name: 'inbox_view_conversation',
+    params: { accountId: route.params.accountId, type: 'conversation', id },
+    query: route.query,
+  });
+};
+
+const replaceInboxRoute = query => {
+  if (branefWorkspace.value && currentConversationId.value) {
+    lastSelection = {
+      id: currentConversationId.value,
+      user: currentUser.value?.id,
+      account: accountId.value,
+    };
+  }
+  return router.replace({
     name: 'inbox_view',
     params: { accountId: route.params.accountId },
     query,
   });
+};
 
 const setChannelFilter = async key => {
   channelFilter.value = key;
@@ -520,6 +565,7 @@ const setStatusFilter = async key => {
 };
 
 const openConversation = conversation => {
+  lastSelection = null;
   if (currentConversationId.value === conversation.id) return;
   router.push({
     name: 'inbox_view_conversation',
@@ -533,6 +579,7 @@ const openConversation = conversation => {
 };
 
 const openVoiceCall = call => {
+  lastSelection = null;
   if (currentCallId.value === call.id) return;
   router.push({
     name: 'inbox_view_conversation',
@@ -568,6 +615,20 @@ const loadMore = async () => {
 };
 
 const inboxFor = conversation => inboxById.value(conversation.inbox_id) || {};
+
+const restoreWindow = async pages => {
+  if (!(await fetchConversations({ reset: true }))) return;
+  while (
+    branefWorkspace.value &&
+    page.value < pages &&
+    workspacePage.value?.workspace_has_more
+  ) {
+    page.value += 1;
+    // Rebuild only from newly authorized pages, in server order.
+    // eslint-disable-next-line no-await-in-loop
+    if (!(await fetchConversations())) break;
+  }
+};
 
 watch(
   () => route.query.channel,
@@ -622,6 +683,7 @@ watch(
     hasContactCenter,
   ],
   async () => {
+    const pages = loadedWindow?.key === windowKey() ? loadedWindow.pages : 1;
     accountGeneration += 1;
     sharingGeneration += 1;
     sharingDirty = false;
@@ -667,7 +729,7 @@ watch(
       : 'all';
 
     await Promise.all([
-      fetchConversations({ reset: true }).finally(() => {
+      restoreWindow(pages).finally(() => {
         if (version === accountGeneration) isInitializing.value = false;
       }),
       fetchVoiceCalls(),
