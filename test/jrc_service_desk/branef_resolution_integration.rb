@@ -181,6 +181,59 @@ class BranefResolutionIntegrationTest < IntakeDeliveryTest
     assert_equal false, row.fetch('branef_resolution_enabled')
   end
 
+  def test_protocol_history_reads_only_the_selected_public_cycle
+    first = incoming('First issue')
+    write_message(:outgoing, @user, 'Internal', private: true)
+    last = write_message(:outgoing, @user, 'Public reply')
+    cycle = @conversation.branef_attendances.open.sole
+    cycle.update!(closed_at: Time.current, state: 'closed', error_code: 'write_not_confirmed', last_message_id: last.id)
+    incoming('Another request')
+    path = "/api/v1/accounts/#{@account.id}/conversations/#{@conversation.display_id}/branef_protocol"
+    http = ActionDispatch::Integration::Session.new(Rails.application)
+    headers = { 'api_access_token' => @access_token.token }
+    http.get(path, params: { protocol: cycle.protocol }, headers: headers, as: :json)
+    assert_equal 200, http.response.status, http.response.body
+    data = JSON.parse(http.response.body)
+    assert_equal 'unconfirmed', data.fetch('outcome')
+    assert_equal [first.id, last.id], data.fetch('messages').pluck('id')
+    assert_equal ['First issue', 'Public reply'], data.fetch('messages').pluck('text')
+    http.get(path, params: { protocol: "JRC-999999-#{first.id}" }, headers: headers, as: :json)
+    assert_equal 404, http.response.status
+    ENV.delete('BRANEF_GLPI_RESOLUTION_INBOX_IDS')
+    http.get(path, params: { protocol: cycle.protocol }, headers: headers, as: :json)
+    assert_equal 404, http.response.status
+  end
+
+  def test_protocol_history_continues_after_25_and_rechecks_remote_entity
+    27.times do |i|
+      id = i + 501
+      @remote.rows["Ticket/#{id}"] = { 'id' => id, 'entities_id' => i == 26 ? 999 : 0 }
+      ref = JrcServiceDesk::GlpiReference.create!(account: @account, glpi_connection: @connection, unit: @unit,
+                                                  itemtype: 'Ticket', remote_id: id, entity_id: 0)
+      JrcServiceDesk::GlpiReferenceLink.create!(account: @account, unit: @unit, glpi_reference: ref, conversation: @conversation, account_user: @member)
+      next if i < 25
+
+      message = incoming('Public question')
+      @conversation.branef_attendances.open.sole.update!(state: 'confirmed', closed_at: Time.current, remote_id: id, last_message_id: message.id)
+    end
+    path = "/api/v1/accounts/#{@account.id}/conversations/#{@conversation.display_id}"
+    http = ActionDispatch::Integration::Session.new(Rails.application)
+    headers = { 'api_access_token' => @access_token.token }
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      http.get(path, headers: headers, as: :json)
+      data = JSON.parse(http.response.body)
+      assert_equal 25, data.dig('glpi_references', 'items').length
+      cursor = data.dig('branef_resolution', 'next_link_id')
+      refute_nil cursor
+      http.get("#{path}/branef_protocol_links", params: { after: cursor }, headers: headers, as: :json)
+      assert_equal 200, http.response.status
+      page = JSON.parse(http.response.body)
+      assert_equal({ @conversation.branef_attendances.find_by!(remote_id: 526).protocol => 526 }, page.fetch('tickets'))
+      assert_nil page['next_link_id']
+      assert_empty @remote.writes
+    end
+  end
+
   def test_generic_toggle_preserves_open_attendance_until_canonical_resolution
     incoming('Synthetic attendance for the selected row.')
     @conversation.update!(status: :open)

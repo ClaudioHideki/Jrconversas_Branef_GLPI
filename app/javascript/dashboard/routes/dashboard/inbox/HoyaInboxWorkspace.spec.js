@@ -4,6 +4,7 @@ import { createStore } from 'vuex';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { useSipWebphone } from 'dashboard/routes/dashboard/webphone/useSipWebphone';
 import CCAPI from 'dashboard/api/jrcContactCenter';
+import ConversationApi from 'dashboard/api/inbox/conversation';
 import HoyaInboxWorkspace from './HoyaInboxWorkspace.vue';
 import { openEmbeddedSoftphone } from '../webphone/useEmbeddedSoftphone';
 import { CONVERSATION_TOOLS } from './conversationTools';
@@ -288,6 +289,23 @@ describe('inbox native SIP action guards', () => {
     expect(overview.text()).toContain('JRC-21-77');
     expect(overview.text()).toContain('JRC-21-66');
     expect(overview.text()).toContain('#123');
+    const history = overview.find('[data-protocol="JRC-21-66"]');
+    expect(history.exists()).toBe(true);
+    const read = vi.spyOn(ConversationApi, 'branefProtocol').mockResolvedValue({
+      data: {
+        protocol: 'JRC-21-66',
+        outcome: 'inactivity',
+        messages: [{ id: 66, role: 'customer', text: 'Minha pergunta' }],
+      },
+    });
+    await history.trigger('click');
+    await flushPromises();
+    expect(read).toHaveBeenCalledWith(21, 'JRC-21-66', null);
+    expect(overview.text()).toContain('Minha pergunta');
+    expect(history.attributes('aria-expanded')).toBe('true');
+    await history.trigger('click');
+    expect(overview.text()).not.toContain('Minha pergunta');
+    read.mockRestore();
     await wrapper
       .get('[data-conversation-tool="shared_files"]')
       .trigger('click');
