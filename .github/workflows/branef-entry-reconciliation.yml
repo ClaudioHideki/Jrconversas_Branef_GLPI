@@ -138,6 +138,10 @@ jobs:
         run: bundle exec ruby test/jrc_service_desk/branef_recovery_integration.rb
       - name: In-chat rating preserves the closed attendance and native CSAT
         run: bundle exec ruby test/jrc_service_desk/branef_chat_csat_integration.rb
+      - name: GLPI reports, historical ratings and NICO context
+        run: |
+          bundle exec ruby test/jrc_service_desk/glpi_historical_sentiment_integration.rb
+          bundle exec ruby test/jrc_service_desk/glpi_nico_template_integration.rb
       - name: Uncategorized inactivity through both real deadline paths
         run: bundle exec ruby test/jrc_service_desk/intake_ura_uncategorized_integration.rb
       - run: git diff --check
@@ -159,4 +163,10 @@ jobs:
         run: pnpm exec vitest run app/javascript/dashboard/components-next/sidebar/specs/temporaryVisibility.spec.js app/javascript/dashboard/routes/dashboard/serviceDesk/glpi/branefChoices.spec.js app/javascript/dashboard/routes/dashboard/inbox/HoyaInboxWorkspace.spec.js app/javascript/dashboard/components/widgets/conversation/specs/ConversationCard.spec.js --maxWorkers=2 --no-file-parallelism
       - name: Authorized conversation pages and filters
         run: pnpm exec vitest run app/javascript/dashboard/routes/dashboard/settings/reports/branefMetrics.spec.js app/javascript/dashboard/routes/dashboard/inbox/InboxList.spec.js app/javascript/dashboard/routes/dashboard/inbox/specs/InboxList.spec.js app/javascript/dashboard/routes/dashboard/inbox/omnichannelFilters.spec.js app/javascript/dashboard/store/modules/specs/conversations/listLoading.spec.js --maxWorkers=2 --no-file-parallelism
+      - name: BRANEF operational and bot reports and ticket analysis exports
+        run: |
+          pnpm exec vitest run \
+            app/javascript/dashboard/routes/dashboard/settings/reports/BranefReports.spec.js \
+            app/javascript/dashboard/routes/dashboard/serviceDesk/glpi/ticketAnalysisReport.spec.js \
+            --maxWorkers=2 --no-file-parallelism
       - run: pnpm exec eslint app/javascript/dashboard/routes/dashboard/inbox/branefHandling.js app/javascript/dashboard/routes/dashboard/inbox/BranefHandlingBadge.vue app/javascript/dashboard/routes/dashboard/inbox/branefHandling.spec.js app/javascript/dashboard/routes/dashboard/inbox/BranefHandlingBadge.spec.js app/javascript/dashboard/components/widgets/conversation/ConversationCard.vue app/javascript/dashboard/components/widgets/conversation/ConversationHeader.vue app/javascript/dashboard/routes/dashboard/inbox/HoyaInboxWorkspace.vue app/javascript/dashboard/components/buttons/ResolveAction.vue app/javascript/dashboard/components/buttons/BranefCategoryPicker.vue app/javascript/dashboard/components/buttons/ResolveAction.spec.js app/javascript/dashboard/components/buttons/BranefCategoryPicker.spec.js

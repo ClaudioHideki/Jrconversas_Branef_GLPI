@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class JrcServiceDesk::BranefResolution::N3Return
+  Notice = JrcServiceDesk::BranefResolution::N3WhatsappNotice
+
   def initialize(attendance)
     @attendance = attendance
     @conversation = attendance.conversation
@@ -17,7 +19,7 @@ class JrcServiceDesk::BranefResolution::N3Return
 
     @conversation.with_lock do
       @attendance.lock!
-      return if @attendance.resolution['n3_return']
+      return if @attendance.resolution['n3_return'] && !@attendance.resolution[Notice::PENDING]
       return if @attendance.closed_at && !@attendance.resolution['ticket_continues']
       return unless @attendance.state == 'confirmed' && @attendance.resolution['intent'] == 'plan'
       return unless @attendance.remote_id.to_s == result.fetch('ticket_id')
@@ -31,19 +33,38 @@ class JrcServiceDesk::BranefResolution::N3Return
   private
 
   def record_solution(result)
+    preserve_closed_reentry do
+      record_note(result) unless @attendance.resolution['n3_return']
+      notice = Notice.new(@attendance, @conversation, @identity.fetch(:user))
+      receipt = notice.enqueue(result)
+      resolution = @attendance.resolution.except(Notice::PENDING)
+      resolution['n3_return'] = result.except('content')
+      resolution['n3_whatsapp'] = receipt if receipt
+      resolution[Notice::PENDING] = true if !receipt && notice.pending?(result)
+      @attendance.resolution = resolution
+    end
+    @attendance.save!
+  end
+
+  def preserve_closed_reentry
     reentry = JrcServiceDesk::Intake::ResolvedMenuReentry
-    preserve_reentry = reentry.available?(@conversation, @attendance)
+    latest = @conversation.branef_attendances.order(id: :desc).first
+    latest = @attendance if latest&.id == @attendance.id
+    preserve = reentry.available?(@conversation, latest)
+    yield
+    return unless preserve
+
+    reentry.capture(@conversation, latest)
+    latest.save! unless latest == @attendance
+  end
+
+  def record_note(result)
     body = "Retorno automático do GLPI · N3 · #{@attendance.protocol} · GLPI ##{@attendance.remote_id}\n#{result.fetch('content')}"
     @conversation.messages.create!(
       account: @conversation.account, inbox: @conversation.inbox, sender: @identity.fetch(:user),
       message_type: :outgoing, private: true, content: body,
-      additional_attributes: { JrcServiceDesk::BranefResolution::N3WhatsappNotice::INTERNAL_MARKER => true }
+      additional_attributes: { Notice::INTERNAL_MARKER => true }
     )
-    receipt = JrcServiceDesk::BranefResolution::N3WhatsappNotice.new(@attendance, @conversation, @identity.fetch(:user)).enqueue(result)
-    @attendance.resolution = @attendance.resolution.merge('n3_return' => result.except('content'))
-    @attendance.resolution = @attendance.resolution.merge('n3_whatsapp' => receipt) if receipt
-    reentry.capture(@conversation, @attendance) if preserve_reentry
-    @attendance.save!
   end
 
   def authorize!
@@ -70,7 +91,16 @@ class JrcServiceDesk::BranefResolution::N3Return
       next if solution.blank? || solution['content'].blank?
 
       { 'ticket_id' => id.to_s, 'solution_id' => solution.fetch('id'), 'status' => ticket.fetch('status'),
-        'content' => solution.fetch('content'), 'received_at' => Time.current.iso8601 }
+        'content' => solution.fetch('content'), 'received_at' => Time.current.iso8601, 'solved_at' => solved_at(ticket) }.compact
     end
+  end
+
+  def solved_at(ticket)
+    value = ticket['solvedate']
+    return unless value.is_a?(String) && value.match?(/\A\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?\z/)
+
+    Time.find_zone!(@access.connection.timezone).parse(value).iso8601
+  rescue ArgumentError, RangeError
+    nil
   end
 end

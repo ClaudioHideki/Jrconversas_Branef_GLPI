@@ -80,6 +80,75 @@ module BranefTicketCycleCases
     ENV.delete('BRANEF_GLPI_N3_GROUP_ID')
   end
 
+  def test_customer_notice_waits_for_new_cycle_to_finish_and_preserves_its_reentry
+    scope = ENV['BRANEF_N3_WHATSAPP_SCOPE']
+    start = ENV['BRANEF_N3_WHATSAPP_START_AT']
+    ENV['BRANEF_N3_WHATSAPP_SCOPE'] = [@account.id, @inbox.id].join('/')
+    ENV['BRANEF_N3_WHATSAPP_START_AT'] = 2.minutes.ago.iso8601
+    ENV['BRANEF_GLPI_N3_GROUP_ID'] = '21'
+    @inbox.channel.update!(webhook_url: 'https://broker.example.org/callback')
+    @remote.rows['Group/21'] = @remote.rows.fetch('Group/20').merge('id' => 21)
+    incoming('Original N3 escalation')
+    @conversation.update!(status: :open, assignee: @user)
+    request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
+    params = { configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Original N3 escalation',
+               protocol: request.preview.fetch(:protocol), requester_email: 'client@example.org', intent: 'plan' }
+    reentry = JrcServiceDesk::Intake::ResolvedMenuReentry
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      reentry.stub(:menu_selected?, true) do
+        previous = request.submit(params)
+        JrcServiceDesk::BranefResolutionJob.perform_now(previous.id)
+        confirm_deferred_customer_notice(previous, reentry)
+      end
+    end
+  ensure
+    ENV['BRANEF_N3_WHATSAPP_SCOPE'] = scope
+    ENV['BRANEF_N3_WHATSAPP_START_AT'] = start
+    ENV.delete('BRANEF_GLPI_N3_GROUP_ID')
+  end
+
+  def test_customer_notice_rejects_previous_solution_and_other_inbox
+    scope = ENV['BRANEF_N3_WHATSAPP_SCOPE']
+    start = ENV['BRANEF_N3_WHATSAPP_START_AT']
+    ENV['BRANEF_N3_WHATSAPP_START_AT'] = Time.current.iso8601
+    @inbox.channel.update!(webhook_url: 'https://broker.example.org/callback')
+    incoming('Synthetic previous solution')
+    attendance = @conversation.branef_attendances.open.sole
+    attendance.update!(closed_at: Time.current, state: 'closed')
+    @conversation.update!(status: :resolved)
+    notice = JrcServiceDesk::BranefResolution::N3WhatsappNotice.new(attendance, @conversation, @user)
+    result = { 'ticket_id' => 101, 'solution_id' => 15, 'solved_at' => 5.minutes.ago.iso8601 }
+    ENV['BRANEF_N3_WHATSAPP_SCOPE'] = [@account.id, @inbox.id].join('/')
+    assert_nil notice.enqueue(result)
+    ENV['BRANEF_N3_WHATSAPP_SCOPE'] = [@account.id, @inbox.id + 1].join('/')
+    assert_nil notice.enqueue(result.merge('solved_at' => Time.current.iso8601))
+    assert_empty @conversation.messages.outgoing
+  ensure
+    ENV['BRANEF_N3_WHATSAPP_SCOPE'] = scope
+    ENV['BRANEF_N3_WHATSAPP_START_AT'] = start
+  end
+
+  def confirm_deferred_customer_notice(previous, reentry)
+    @conversation.update!(status: :pending, assignee: nil)
+    incoming('Different request while N3 was working')
+    current = @conversation.branef_attendances.open.sole
+    ticket = @remote.rows.fetch("Ticket/#{previous.remote_id}")
+    ticket.merge!('status' => 5, 'solvedate' => Time.current.iso8601)
+    simulate_solution(previous)
+    assert_equal true, previous.reload.resolution['n3_whatsapp_pending']
+    assert_empty @conversation.messages.outgoing.where(private: false)
+    current.update!(closed_at: Time.current, state: 'closed')
+    @conversation.update!(status: :resolved)
+    reentry.capture(@conversation, current)
+    current.save!
+    simulate_solution(previous)
+    assert previous.reload.resolution['n3_whatsapp']
+    assert_nil previous.resolution['n3_whatsapp_pending']
+    assert_equal 1, @conversation.messages.outgoing.where(private: false).count
+    assert_equal 1, @conversation.messages.outgoing.where(private: true).where('content LIKE ?', '%Synthetic N3 solution%').count
+    assert reentry.available?(@conversation.reload, current.reload)
+  end
+
   def test_new_input_during_ticket_creation_keeps_human_control
     incoming('Synthetic request')
     @conversation.update!(status: :open, assignee: @user)

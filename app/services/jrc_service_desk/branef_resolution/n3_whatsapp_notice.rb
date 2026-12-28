@@ -3,6 +3,16 @@
 class JrcServiceDesk::BranefResolution::N3WhatsappNotice
   MARKER = 'jrc_branef_n3_notice'
   INTERNAL_MARKER = 'jrc_branef_n3_note'
+  PENDING = 'n3_whatsapp_pending'
+
+  def self.production_start
+    value = ENV.fetch('BRANEF_N3_WHATSAPP_START_AT', '')
+    return unless value.match?(/T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})\z/)
+
+    Time.iso8601(value)
+  rescue ArgumentError
+    nil
+  end
 
   def initialize(attendance, conversation, actor)
     @attendance = attendance
@@ -13,8 +23,7 @@ class JrcServiceDesk::BranefResolution::N3WhatsappNotice
   # The caller holds both locks and commits the message, the Broker obligation
   # and the attendance receipt together.
   def enqueue(result)
-    return unless selected?
-    return if @attendance.resolution['n3_whatsapp'] || @attendance.resolution['branef_n3_whatsapp']
+    return unless ready? && eligible?(result)
 
     marker = { 'ticket_id' => Integer(result.fetch('ticket_id')), 'solution_id' => Integer(result.fetch('solution_id')),
                'protocol' => @attendance.protocol, 'contact_id' => @conversation.contact_id }
@@ -26,13 +35,37 @@ class JrcServiceDesk::BranefResolution::N3WhatsappNotice
     { 'message_id' => message.id, 'obligation_id' => obligation.id, 'solution_id' => marker.fetch('solution_id') }
   end
 
+  def pending?(result)
+    production_eligible?(result) && eligible_contact? && !ready?
+  end
+
   private
 
-  def selected?
+  def ready?
+    @conversation.resolved? && !@conversation.branef_attendances.open.exists?
+  end
+
+  def eligible?(result)
+    eligible_contact? && (test_contact? || production_eligible?(result))
+  end
+
+  def test_contact?
     scope = [@conversation.account_id, @conversation.inbox_id, @conversation.contact_id].join('/')
-    return false unless ENV['BRANEF_N3_WHATSAPP_TEST_SCOPE'] == scope && @conversation.inbox.channel_type == 'Channel::Api'
-    return false if @conversation.muted? || !@attendance.closed_at || !@conversation.resolved?
-    return false unless @conversation.branef_attendances.order(id: :desc).pick(:id) == @attendance.id
+    ENV['BRANEF_N3_WHATSAPP_TEST_SCOPE'] == scope && @conversation.branef_attendances.order(id: :desc).pick(:id) == @attendance.id
+  end
+
+  def production_eligible?(result)
+    scope = [@conversation.account_id, @conversation.inbox_id].join('/')
+    return false unless ENV['BRANEF_N3_WHATSAPP_SCOPE'] == scope
+
+    start = self.class.production_start
+    solved_at = result['solved_at']
+    start && solved_at.present? && Time.iso8601(solved_at) >= start
+  end
+
+  def eligible_contact?
+    return false if @attendance.resolution['n3_whatsapp'] || @attendance.resolution['branef_n3_whatsapp']
+    return false if @conversation.muted? || !@attendance.closed_at || @conversation.inbox.channel_type != 'Channel::Api'
 
     JrcBrokerInboxBinding.exists?(account_id: @conversation.account_id, inbox_id: @conversation.inbox_id)
   end
