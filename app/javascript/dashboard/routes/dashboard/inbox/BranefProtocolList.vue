@@ -46,28 +46,29 @@ watch(
     selected.value = null;
     links.value = {};
     linkError.value = false;
-    let cursor = props.cursor;
-    checking.value = !!cursor;
-    try {
-      while (cursor) {
-        const { data } = await ConversationApi.branefProtocolLinks(
-          props.conversationId,
-          cursor
-        );
-        if (!current) return;
-        Object.assign(links.value, data.tickets);
-        if (data.incomplete) linkError.value = true;
-        if (
-          data.next_link_id &&
-          String(data.next_link_id).localeCompare(cursor, 'en', {
-            numeric: true,
-          }) <= 0
-        ) {
-          linkError.value = true;
-          return;
-        }
-        cursor = data.next_link_id;
+    checking.value = !!props.cursor;
+    async function readPage(cursor) {
+      if (!cursor) return;
+      const { data } = await ConversationApi.branefProtocolLinks(
+        props.conversationId,
+        cursor
+      );
+      if (!current) return;
+      Object.assign(links.value, data.tickets);
+      if (data.incomplete) linkError.value = true;
+      if (
+        data.next_link_id &&
+        String(data.next_link_id).localeCompare(cursor, 'en', {
+          numeric: true,
+        }) <= 0
+      ) {
+        linkError.value = true;
+        return;
       }
+      await readPage(data.next_link_id);
+    }
+    try {
+      await readPage(props.cursor);
     } catch {
       if (current) linkError.value = true;
     } finally {
@@ -80,7 +81,8 @@ watch(
 let generation = 0;
 async function loadMessages() {
   if (!selected.value || busy.value) return;
-  const version = ++generation;
+  generation += 1;
+  const version = generation;
   const protocol = selected.value;
   failed.value = false;
   busy.value = true;
@@ -182,8 +184,9 @@ watch(
       <span
         v-else-if="entry.link_state || !checking"
         class="text-xs text-n-slate-11"
-        >{{ label(entry.link_state || 'UNAVAILABLE') }}</span
       >
+        {{ label(entry.link_state || 'UNAVAILABLE') }}
+      </span>
       <span class="ml-auto text-xs font-medium text-n-slate-11">{{
         entry.closed
           ? t('JRC_CONTACT_CENTER.INBOX.CYCLE_CLOSED')
