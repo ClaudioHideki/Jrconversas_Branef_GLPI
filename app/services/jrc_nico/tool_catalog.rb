@@ -73,6 +73,7 @@ class JrcNico::ToolCatalog
   def available
     domain_access = nil
     domain_permissions = {}
+    glpi_selected = JrcServiceDesk::NativeSourceGuard.selected_glpi?(@access.account)
     TOOLS.filter_map do |name, (description, group, mutation, fields)|
       next if name == 'delegate_conversations' && @access.account.custom_attributes['nico_customer_delegation_enabled'] != true
       next if group == 'automations' && !(@access.account.feature_enabled?('automations') && @access.policy(AutomationRule).create?)
@@ -81,10 +82,10 @@ class JrcNico::ToolCatalog
       next if group == 'campaigns' && !@access.campaigns?
       next if group == 'contacts' && !@access.policy(Contact).public_send(name == 'create_contact' ? :create? : :index?)
       next if group == 'service_desk_helpdesk' && !JrcNico::HelpdeskToolCatalog.available?(@access, name)
-      if group == 'service_desk' && name != 'service_desk_context' && JrcServiceDesk::NativeSourceGuard.selected_glpi?(@access.account)
+      if group == 'service_desk' && name != 'service_desk_context' && glpi_selected
         next
       end
-      if JrcServiceDesk::NativeSourceGuard.selected_glpi?(@access.account)
+      if glpi_selected
         next if (fields & %w[ticket_id* ticket_ids*]).any?
 
         fields = fields - %w[ticket_id ticket_ids]

@@ -56,13 +56,24 @@ class JrcServiceDesk::Glpi::ResourceQuery
     found = 0
     items = []
     errors = []
+    # A flat category has exactly one entity. Contextual forms still use MetadataScope for inheritance.
+    if kind == 'categories' && !metadata_scope
+      initial_identity = @identity
+      category_entities = access.entity_ids.to_set
+    end
     if kind == 'categories' && JrcServiceDesk::BranefCatalogue.enabled?(access)
       entities = client.get('getMyEntities/', 'is_recursive' => 'true').fetch('myentities')
       retired = JrcServiceDesk::BranefCatalogue.retired_entities(entities)
     end
     client.collection("#{type}/", { 'sort' => 'id', 'order' => 'ASC' }).each do |row|
       begin
-        metadata_scope ? metadata_scope.authorize!(type, row) : authorize_record!(access, client, type, row)
+        if category_entities
+          next unless category_entities.include?(JrcServiceDesk::Glpi::Identifiers.remote(row.fetch('entities_id')))
+        elsif metadata_scope
+          metadata_scope.authorize!(type, row)
+        else
+          authorize_record!(access, client, type, row)
+        end
         next if private?(access, row)
         next if retired && (retired.include?(row['entities_id'].to_s) || JrcServiceDesk::BranefCatalogue.retired?(row))
 
@@ -81,6 +92,11 @@ class JrcServiceDesk::Glpi::ResourceQuery
       end
     end
     metadata_scope&.recheck!
+    if category_entities
+      # Re-read grants after the last remote page, bypassing the request SQL cache.
+      ActiveRecord::Base.uncached { authorize_kind!(access, kind) }
+      raise Pundit::NotAuthorizedError unless @identity == initial_identity
+    end
     { items: items, meta: { page: page, per_page: size, total: found }, coverage: coverage(errors) }
   end
 
