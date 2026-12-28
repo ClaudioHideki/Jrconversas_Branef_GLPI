@@ -28,8 +28,8 @@ module JrcServiceDesk::Intake::UraMenuResume
     @attendance = @conversation.branef_attendances.open.find_by(state: 'open')
     return unless @attendance && resumable_wait?(user, token)
 
-    incoming = @conversation.messages.incoming.reorder(id: :desc).first
-    return unless incoming && live_mirror?(incoming) && incoming.sender == @conversation.contact
+    incoming = latest_live_input
+    return unless incoming
 
     capture_entry(user, token, incoming.id)
   rescue Pundit::NotAuthorizedError, ActiveRecord::RecordNotFound
@@ -37,6 +37,11 @@ module JrcServiceDesk::Intake::UraMenuResume
   end
 
   private
+
+  def latest_live_input
+    incoming = @conversation.messages.incoming.reorder(id: :desc).first
+    incoming if incoming && live_mirror?(incoming) && incoming.sender == @conversation.contact
+  end
 
   def resumable_wait?(user, token)
     @wait = @attendance.resolution['ura_wait']

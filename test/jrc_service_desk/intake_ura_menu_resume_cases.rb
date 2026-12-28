@@ -15,12 +15,16 @@ module IntakeUraMenuResumeCases
       mirror('outgoing', self.class::MENU)
       assert_new_deadline(attendance.reload, previous_wait, latest_input)
     end
-    deadline = Time.iso8601(attendance.reload.resolution.dig('ura_wait', 'deadline'))
-    assert deadline_jobs(attendance).any? { |job| (job.fetch(:at) - deadline.to_f).abs < 0.001 }
-    travel_to(deadline, with_usec: true) { confirm_menu_delivery(attendance) }
+    confirm_restart_expiry(attendance)
   end
 
   private
+
+  def confirm_restart_expiry(attendance)
+    deadline = Time.iso8601(attendance.reload.resolution.dig('ura_wait', 'deadline'))
+    assert(deadline_jobs(attendance).any? { |job| (job.fetch(:at) - deadline.to_f).abs < 0.001 })
+    travel_to(deadline, with_usec: true) { confirm_menu_delivery(attendance) }
+  end
 
   def restart_menu
     @http.post("/api/v1/accounts/#{@account.id}/conversations/#{@conversation.display_id}/toggle_status",
