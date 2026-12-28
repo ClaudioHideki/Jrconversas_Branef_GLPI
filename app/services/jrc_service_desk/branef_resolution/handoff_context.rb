@@ -12,7 +12,7 @@ class JrcServiceDesk::BranefResolution::HandoffContext
     ['pgcp', nil] => ['pgcp', '#0693E3']
   }.freeze
 
-  def self.capture(conversation, arguments)
+  def self.capture(conversation, arguments, &on_profile)
     return unless JrcServiceDesk::BranefAttendance.enabled?(conversation) && !arguments['capture_error']
 
     configuration = JrcServiceDesk::IntakeConfiguration.lock('FOR SHARE').find_by(
@@ -21,7 +21,7 @@ class JrcServiceDesk::BranefResolution::HandoffContext
     )
     return unless configuration
 
-    new(conversation, configuration, arguments.fetch('input')).capture
+    new(conversation, configuration, arguments.fetch('input')).capture(&on_profile)
   end
 
   def initialize(conversation, configuration, input)
@@ -38,6 +38,7 @@ class JrcServiceDesk::BranefResolution::HandoffContext
     return unless routes.any? { |route| route.values_at('system', 'profile', 'location') == profile }
 
     attendance = @conversation.branef_attendances.open.first
+    yield profile if attendance && block_given?
     labels = apply_label(profile, attendance)
     if attendance
       selectors = selected_route || navigation_hint(attendance, profile)

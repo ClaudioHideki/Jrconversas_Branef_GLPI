@@ -11,7 +11,7 @@ class JrcServiceDesk::Intake::Handoff
 
     target = authorized_target!
     JrcServiceDesk::BranefResolution::Transcript.handoff!(conversation)
-    intake, error = capture_intake
+    intake, error = capture_intake(target)
     conversation.update!(target.merge(status: :open, assignee_agent_bot_id: nil, waiting_since: conversation.waiting_since || Time.current))
     note(intake, error)
     { 'command' => 'service_desk_handoff', 'resource_type' => 'Conversation', 'resource_id' => conversation.id,
@@ -36,8 +36,12 @@ class JrcServiceDesk::Intake::Handoff
 
   private
 
-  def capture_intake
-    partial = JrcServiceDesk::BranefResolution::HandoffContext.capture(@conversation, @arguments)
+  def capture_intake(target)
+    partial = JrcServiceDesk::BranefResolution::HandoffContext.capture(@conversation, @arguments) do |profile|
+      if target[:team_id] && @arguments.dig('target', 'team_id')
+        target[:team_id] = JrcServiceDesk::BranefResolution::AdminQueue.for(@conversation, profile) || target[:team_id]
+      end
+    end
     return [nil, nil] if partial || (JrcServiceDesk::BranefAttendance.enabled?(@conversation) && ENV['BRANEF_GLPI_N3_GROUP_ID'].present?)
 
     admit
@@ -87,10 +91,19 @@ class JrcServiceDesk::Intake::Handoff
     [nil, 'intake_not_ready']
   end
 
-  def note(intake, error)
+  def note_body(intake, error)
+    if JrcServiceDesk::BranefAttendance.enabled?(@conversation)
+      summary = JrcServiceDesk::BranefResolution::HandoffNote.new(@conversation, @arguments.fetch('input', {})).text
+      return [summary, (error || intake&.fetch(:state))].compact.join("\n")
+    end
+
     status = error || intake&.fetch(:state) || 'coleta parcial, aguardando o atendente'
-    body = "Atendimento encaminhado à equipe. Registro GLPI: #{status}. Nenhum protocolo remoto foi confirmado nesta transferência.\n\n" \
-           "Dados da coleta:\n#{JSON.pretty_generate(@arguments.fetch('input'))}"
+    "Atendimento encaminhado à equipe. Registro GLPI: #{status}. Nenhum protocolo remoto foi confirmado nesta transferência.\n\n" \
+      "Dados da coleta:\n#{JSON.pretty_generate(@arguments.fetch('input'))}"
+  end
+
+  def note(intake, error)
+    body = note_body(intake, error)
     @conversation.messages.create!(
       account_id: @conversation.account_id, inbox_id: @conversation.inbox_id,
       sender: @authority.user, message_type: :outgoing, private: true, content: body,

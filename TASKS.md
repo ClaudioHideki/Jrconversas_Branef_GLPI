@@ -1,6 +1,12 @@
 <!-- jrc-operational-init:v1 -->
 # Backlog operacional — JRC Conversas Branef — GLPI
 
+## Filas da Vigilância em 28/12/2026
+
+- [x] Conferir a referência de atendimento do GreenChat e preservar o destino vigente de Maringá.
+- [x] Separar Admin SISVISA, Admin Alagoinhas e Admin Itabuna por perfil e localidade do catálogo vigente, mantendo o destino de suporte quando não houver fila habilitada com membros da caixa.
+- [ ] Conferir filas, recebimento da pesquisa e vínculos no ambiente publicado pelo contato de teste.
+
 ## Revisão da reentrada e do atendimento em 28/12/2026
 
 - [x] Conferir por leitura na origem o status, a fila, as entidades e categorias e o conflito entre dois assuntos no mesmo protocolo.

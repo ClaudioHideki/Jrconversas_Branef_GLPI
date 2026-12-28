@@ -1,6 +1,10 @@
 <!-- jrc-operational-init:v1 -->
 # Roadmap operacional — JRC Conversas Branef — GLPI
 
+## Atendimento administrativo da Vigilância
+
+Os destinos por município usam as equipes autorizadas do JRC. A separação de filas não altera o grupo técnico do GLPI. O resumo privado acompanha a transferência com o documento mascarado. Maringá permanece na rota anterior.
+
 ## Encerramento independente por protocolo
 
 O [novo fluxo da BRANEF](docs/adr/20261228-branef-episodios-e-canal-n3.md) separa os assuntos do cliente, usa a navegação para sugerir a categoria e deixa a resposta do N3 com o GLPI. Antes da ativação, conferir a entrega pelo servidor de e-mail e a fila de exceções. O catálogo publicado continua versionado. Uma rotina futura de comparação deve apresentar as divergências da árvore para revisão antes de atualizar as rotas.
