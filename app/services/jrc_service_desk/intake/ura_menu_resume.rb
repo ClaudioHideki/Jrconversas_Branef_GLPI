@@ -1,9 +1,17 @@
 # frozen_string_literal: true
 
 module JrcServiceDesk::Intake::UraMenuResume
+  def self.apply_status(conversation, user, token, params)
+    return restart(conversation, user, token) if params[:status] == 'pending' && params[:jrc_restart_ura] == true && !params[:snoozed_until]
+
+    conversation.status = params[:status]
+    conversation.snoozed_until = yield if params[:snoozed_until]
+    conversation.save!
+  end
+
   # Only the Broker's New Session command includes the restart flag. Keep the
   # open protocol and bind the next menu to the most recent live customer input.
-  def self.call(conversation, user, token)
+  def self.restart(conversation, user, token)
     conversation.with_lock('FOR NO KEY UPDATE') do
       conversation.pending!
       clock = JrcServiceDesk::Intake::UraMenuClock
@@ -12,6 +20,7 @@ module JrcServiceDesk::Intake::UraMenuResume
       true
     end
   end
+  private_class_method :restart
 
   def resume(user, token)
     return unless unattended?
