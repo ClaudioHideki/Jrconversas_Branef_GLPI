@@ -58,7 +58,7 @@ class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
       JrcServiceDesk::BranefN3ReturnJob.perform_now(attendance.id)
     end
     assert_equal 1, reads
-    assert_in_delta 6.hours, Time.iso8601(attendance.reload.resolution.fetch('n3_source_retry_at')) - Time.current, 2
+    assert_in_delta 6.hours.to_i, Time.iso8601(attendance.reload.resolution.fetch('n3_source_retry_at')) - Time.current, 2
     assert_nil attendance.resolution['n3_return']
     attendance.update!(resolution: attendance.resolution.merge('n3_source_retry_at' => 1.minute.ago.utc.iso8601))
   end

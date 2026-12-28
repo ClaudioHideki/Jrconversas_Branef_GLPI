@@ -98,6 +98,7 @@ module BranefTicketCycleCases
       reentry.stub(:menu_selected?, true) do
         previous = request.submit(params)
         JrcServiceDesk::BranefResolutionJob.perform_now(previous.id)
+        assert_equal 'confirmed', previous.reload.state, previous.error_code
         confirm_deferred_customer_notice(previous, reentry)
       end
     end
