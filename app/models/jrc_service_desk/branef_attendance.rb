@@ -49,6 +49,14 @@ class JrcServiceDesk::BranefAttendance < ApplicationRecord
     "JRC-#{conversation.display_id}-#{first_message_id}"
   end
 
+  def protocol_link_state
+    return 'unconfirmed' if error_code == 'write_not_confirmed' || state == 'needs_attention'
+    return 'pending' if state == 'queued'
+    return 'no_link' if remote_id.nil? && closed_at && state == 'closed'
+
+    nil
+  end
+
   def self.survey_messages(conversation)
     messages = conversation.messages.where(content_type: :input_csat)
     return messages unless enabled?(conversation)

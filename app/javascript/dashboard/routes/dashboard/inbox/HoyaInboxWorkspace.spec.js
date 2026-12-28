@@ -318,6 +318,61 @@ describe('inbox native SIP action guards', () => {
     expect(wrapper.find('[data-testid="customer-column"]').exists()).toBe(true);
   });
 
+  it('continues GLPI links only in the open overview and discards late dialogue', async () => {
+    scopedConversation.value.meta.sender.id = 44;
+    scopedConversation.value.branef_resolution = {
+      enabled: true,
+      next_link_id: '25',
+      history: [{ protocol: 'JRC-21-77', closed: true }],
+    };
+    const links = vi
+      .spyOn(ConversationApi, 'branefProtocolLinks')
+      .mockResolvedValueOnce({ data: { tickets: {}, next_link_id: '50' } })
+      .mockResolvedValueOnce({ data: { tickets: { 'JRC-21-77': 8109 } } });
+    let finish;
+    const detail = vi
+      .spyOn(ConversationApi, 'branefProtocol')
+      .mockImplementation(
+        () =>
+          new Promise(resolve => {
+            finish = resolve;
+          })
+      );
+    const wrapper = mount(HoyaInboxWorkspace, {
+      props: {
+        ...props,
+        branefWorkspace: true,
+        context: null,
+        currentCallId: null,
+        currentConversationId: 21,
+        conversations: [scopedConversation.value],
+      },
+      global: { ...global, plugins: [scopedStore] },
+    });
+    await flushPromises();
+    expect(links).not.toHaveBeenCalled();
+    await wrapper.get('nav').findAll('button')[1].trigger('click');
+    await flushPromises();
+    expect(links.mock.calls).toEqual([
+      [21, '25'],
+      [21, '50'],
+    ]);
+    expect(wrapper.text()).toContain('GLPI #8109');
+    await wrapper.get('[data-protocol="JRC-21-77"]').trigger('click');
+    await wrapper.setProps({ currentConversationId: 23 });
+    finish({
+      data: {
+        protocol: 'JRC-21-77',
+        messages: [{ id: 77, text: 'Old issue' }],
+      },
+    });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Old issue');
+    expect(wrapper.text()).not.toContain('GLPI #8109');
+    links.mockRestore();
+    detail.mockRestore();
+  });
+
   it('loads authorized history when a live event supplies only one protocol', async () => {
     scopedConversation.value.meta.sender.id = 44;
     scopedConversation.value.branef_resolution = {

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class JrcServiceDesk::Glpi::LinkedReferences
-  def call(user_context:, conversation_id: nil, incident_id: nil, page: 1)
+  def call(user_context:, conversation_id: nil, incident_id: nil, page: 1, after_link_id: nil)
     raise ArgumentError unless conversation_id.nil? != incident_id.nil?
 
     context = JrcServiceDesk::OperationalContext.new(user_context)
@@ -12,6 +12,7 @@ class JrcServiceDesk::Glpi::LinkedReferences
     page = JrcServiceDesk::Input.id(page)
     key = conversation_id ? { conversation_id: local.id } : { incident_id: local.id }
     rows = JrcServiceDesk::GlpiReferenceLink.where(account_id: context.account.id, **key).includes(:glpi_reference).order(:id)
+    rows = rows.where('id > ?', JrcServiceDesk::Input.id(after_link_id)) if after_link_id
     items = []
     errors = []
     visible = 0

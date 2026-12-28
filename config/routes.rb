@@ -458,6 +458,8 @@ Rails.application.routes.draw do
               resource :participants, only: [:show, :create, :update, :destroy]
               resource :direct_uploads, only: [:create]
               resource :draft_messages, only: [:show, :update, :destroy]
+              get :branef_protocol, to: 'branef_protocols#show'
+              get :branef_protocol_links, to: 'branef_protocols#links'
             end
             member do
               post :mute

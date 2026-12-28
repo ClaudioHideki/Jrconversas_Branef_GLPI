@@ -15,7 +15,10 @@ if Current.user.is_a?(User) && Current.account_user
     json.branef_resolution do
       json.enabled true
       unless attendance_only
-        history = @conversation.branef_attendances.order(id: :desc).select(:id, :conversation_id, :first_message_id, :closed_at, :remote_id)
+        if references.dig(:meta, :next_page)
+          json.next_link_id references.fetch(:items).last.fetch(:link_id)
+        end
+        history = @conversation.branef_attendances.order(id: :desc).select(:id, :conversation_id, :first_message_id, :closed_at, :remote_id, :state, :error_code)
         visible = references.fetch(:items).filter_map do |item|
           reference = item.fetch(:reference)
           reference['remote_id'] if reference['itemtype'] == 'Ticket'
@@ -27,6 +30,7 @@ if Current.user.is_a?(User) && Current.account_user
           json.protocol "JRC-#{@conversation.display_id}-#{entry.first_message_id}"
           json.closed entry.closed_at.present?
           json.ticket entry.remote_id if entry.remote_id && visible.include?(entry.remote_id)
+          json.link_state entry.protocol_link_state if entry.protocol_link_state
         end
       end
       json.protocol attendance&.protocol

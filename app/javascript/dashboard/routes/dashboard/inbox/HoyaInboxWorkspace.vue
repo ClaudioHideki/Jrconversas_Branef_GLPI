@@ -2,6 +2,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import BranefHandlingBadge from './BranefHandlingBadge.vue';
 import BranefOverviewNav from './BranefOverviewNav.vue';
+import BranefProtocolList from './BranefProtocolList.vue';
 import { branefHandling } from './branefHandling';
 import { useI18n } from 'vue-i18n';
 import {
@@ -1704,34 +1705,14 @@ onBeforeUnmount(() => {
             <p v-else-if="!cycleHistory.length">
               {{ t('JRC_CONTACT_CENTER.INBOX.NO_PROTOCOL') }}
             </p>
-            <div
-              v-for="entry in cycleHistory"
-              :key="entry.protocol"
-              class="mb-1 flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2"
-              :class="
-                entry.closed
-                  ? 'border-n-weak bg-n-solid-1'
-                  : 'border-n-teal-6 bg-n-teal-2'
-              "
-            >
-              <strong>{{ entry.protocol }}</strong>
-              <span
-                v-if="entry.ticket"
-                class="rounded bg-n-blue-2 px-2 py-1 font-medium text-n-blue-11"
-              >
-                {{ `GLPI #${entry.ticket}` }}
-              </span>
-              <span
-                v-if="entry.closed !== undefined"
-                class="ml-auto text-xs font-medium text-n-slate-11"
-              >
-                {{
-                  entry.closed
-                    ? t('JRC_CONTACT_CENTER.INBOX.CYCLE_CLOSED')
-                    : t('JRC_CONTACT_CENTER.INBOX.CYCLE_ACTIVE')
-                }}
-              </span>
-            </div>
+            <BranefProtocolList
+              v-else
+              :key="`${accountId}:${currentUserId}:${currentConversationId}`"
+              :account-id="accountId"
+              :conversation-id="currentConversationId"
+              :entries="cycleHistory"
+              :cursor="cycleContext?.next_link_id"
+            />
           </div>
         </section>
         <InboxCustomerOverview

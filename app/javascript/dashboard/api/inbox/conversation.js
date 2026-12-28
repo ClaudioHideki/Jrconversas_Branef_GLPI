@@ -69,6 +69,18 @@ class ConversationApi extends ApiClient {
     return attributes ? axios.post(url, attributes) : axios.get(url);
   }
 
+  branefProtocolLinks(conversationId, after) {
+    return axios.get(`${this.url}/${conversationId}/branef_protocol_links`, {
+      params: { after },
+    });
+  }
+
+  branefProtocol(conversationId, protocol, after) {
+    return axios.get(`${this.url}/${conversationId}/branef_protocol`, {
+      params: { protocol, after },
+    });
+  }
+
   togglePriority({ conversationId, priority }) {
     return axios.post(`${this.url}/${conversationId}/toggle_priority`, {
       priority,
