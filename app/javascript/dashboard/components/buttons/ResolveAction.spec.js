@@ -181,7 +181,7 @@ it('opens a new ticket without asking the generic conversation closer', async ()
   expect(dispatch).not.toHaveBeenCalledWith('toggleStatus', expect.anything());
 });
 
-it('allows N3 without email on anonymous routes and displays only the masked document', async () => {
+it('requires a return email for N3 even on anonymous routes and masks the document', async () => {
   ConversationApi.branefResolution.mockResolvedValueOnce({
     data: {
       enabled: true,
@@ -197,15 +197,19 @@ it('allows N3 without email on anonymous routes and displays only the masked doc
   });
   const wrapper = shallowMount(ResolveAction);
   await wrapper.vm.$.setupState.onCmdOpenBranefTicket();
-  expect(wrapper.get('input[type=email]').element.required).toBe(false);
+  expect(wrapper.get('input[type=email]').element.required).toBe(true);
+  await wrapper.get('input[type=email]').setValue('client@example.org');
   expect(wrapper.text()).toContain('CNPJ •••• 1234');
   ConversationApi.branefResolution.mockResolvedValueOnce({
-    data: { current_status: 'snoozed' },
+    data: { current_status: 'resolved' },
   });
   await wrapper.get('form').trigger('submit');
   expect(ConversationApi.branefResolution).toHaveBeenLastCalledWith(
     11,
-    expect.objectContaining({ intent: 'plan', requester_email: '' })
+    expect.objectContaining({
+      intent: 'plan',
+      requester_email: 'client@example.org',
+    })
   );
 });
 

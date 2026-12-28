@@ -212,15 +212,7 @@ class JrcServiceDesk::Intake::UraInactivity
       identity = access!.context.to_h
       attendance = completed_attendance
       @demand.update!(state: 'confirmed', completion_cause: faq? ? FAQ_CAUSE : CAUSE, completed_at: Time.current, error_code: nil)
-      JrcServiceDesk::NativeExecutionContext.with(identity) do
-        if attendance&.resolution&.key?(JrcServiceDesk::Intake::UraCycleBoundary::KEY)
-          attendance.save!
-        elsif attendance
-          @demand.conversation.resolve_branef_attendance!(attendance)
-        else
-          @demand.conversation.resolved!
-        end
-      end
+      JrcServiceDesk::NativeExecutionContext.with(identity) { JrcServiceDesk::Intake::UraCycleBoundary.finish(@demand, attendance) }
     end
     @demand.receipt
   end

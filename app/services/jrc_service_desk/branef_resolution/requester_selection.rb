@@ -39,7 +39,7 @@ module JrcServiceDesk::BranefResolution::RequesterSelection
     email = params.fetch(:requester_email, attendance.resolution['requester_email']).to_s.strip.presence
     email = attendance.resolution['requester_email'] if attendance.remote_id
     route = configuration!.mappings.fetch('routes')[selection['route_index']] if selection['route_index']
-    if !email && !attendance.remote_id && !anonymous_requester?(route)
+    if !email && !attendance.remote_id && (params[:intent] == 'plan' || !anonymous_requester?(route))
       raise JrcServiceDesk::BranefResolution::Invalid, 'requester_required'
     end
     raise JrcServiceDesk::BranefResolution::Invalid, 'invalid_requester' if email && (email.size > 254 || !URI::MailTo::EMAIL_REGEXP.match?(email))

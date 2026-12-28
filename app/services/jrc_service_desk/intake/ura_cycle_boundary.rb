@@ -13,6 +13,13 @@ class JrcServiceDesk::Intake::UraCycleBoundary
     JrcServiceDesk::BranefAttendance.create!(conversation_id: message.conversation_id, first_message_id: message.id)
   end
 
+  def self.finish(demand, attendance)
+    return demand.conversation.resolved! unless attendance
+    return attendance.save! if attendance.resolution.key?(KEY)
+
+    demand.conversation.resolve_branef_attendance!(attendance)
+  end
+
   def self.sealed(demand)
     source = demand.source_context
     return unless source['attendance_id'] && !source['native_run_id']

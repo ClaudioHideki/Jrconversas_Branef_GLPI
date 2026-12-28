@@ -50,6 +50,7 @@ module IntakeUraBoundaryCases
     assert_equal current.id, @conversation.branef_attendances.open.sole.id
     assert @conversation.reload.pending?
     assert_nil current.remote_id
+    assert_equal false, JrcServiceDesk::Intake::Notification.owns_conversation?(@conversation)
     assert_single_post('Ticket')
     assert_single_post('ITILSolution')
   end

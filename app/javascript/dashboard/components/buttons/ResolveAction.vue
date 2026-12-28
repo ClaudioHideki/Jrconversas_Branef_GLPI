@@ -69,7 +69,7 @@ const needsEmail = computed(
   () =>
     branefDraft.value?.requires_requester &&
     !branefDraft.value?.requester_locked &&
-    !selectedRoute.value?.email_optional
+    (branefIntent.value === 'plan' || !selectedRoute.value?.email_optional)
 );
 const incident = computed(
   () => selectedRoute.value?.selectors?.reason === 'bug'

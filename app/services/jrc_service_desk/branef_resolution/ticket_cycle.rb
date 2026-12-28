@@ -4,6 +4,21 @@ class JrcServiceDesk::BranefResolution::TicketCycle
   Reentry = JrcServiceDesk::Intake::ResolvedMenuReentry
   KEY = 'ticket_open_control'
 
+  # A GLPI link may be recorded after the customer starts a new menu.
+  def self.current_records(intake, links, attendance, first)
+    history = attendance.conversation.branef_attendances.where('id < ?', attendance.id)
+    prior = intake.where("source_context->>'attendance_id' IN (?)", history.select('id::text'))
+    table = JrcServiceDesk::GlpiReference.table_name
+    current = links.where(created_at: first..).where.not(table => { remote_id: history.where.not(remote_id: nil).select(:remote_id) })
+    current = current.where.not(table => { remote_id: prior.where.not(remote_id: nil).select(:remote_id) })
+    [intake.where(created_at: first..).where.not(id: prior.select(:id)), current]
+  end
+
+  def self.submit(conversation, attendance)
+    snooze(conversation, attendance)
+    attendance.save! if attendance.changed?
+  end
+
   def self.snooze(conversation, attendance)
     if attendance.resolution['n3_group_id'] && Reentry.menu_selected?(conversation)
       finish_local(attendance, conversation)
