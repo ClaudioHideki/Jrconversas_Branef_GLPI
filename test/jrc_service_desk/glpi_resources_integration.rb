@@ -3,6 +3,41 @@
 require_relative 'glpi_test_helper'
 
 class GlpiResourcesTest < GlpiIntegrationTest
+  def test_category_page_rechecks_scope_without_refreshing_identity_per_row
+    rows = (1..80).map { |id| { 'id' => id, 'entities_id' => id.odd? ? 0 : 999, 'name' => "Category #{id}" } }
+    client = Minitest::Mock.new
+    client.expect(:collection, rows, ['ITILCategory/', { 'sort' => 'id', 'order' => 'ASC' }])
+    access = JrcServiceDesk::Glpi::Access.new(@identity)
+    refreshes = 0
+    original = JrcServiceDesk::Glpi::Access.method(:new)
+    factory = lambda do |*args|
+      refreshes += 1
+      original.call(*args)
+    end
+    result = JrcServiceDesk::Glpi::Access.stub(:new, factory) do
+      JrcServiceDesk::Glpi::ResourceQuery.new.call(access: access, client: client, kind: 'categories',
+                                                  filters: { 'page' => 2, 'per_page' => 3, 'search' => 'category' })
+    end
+    client.verify
+    assert_equal [7, 9, 11], result[:items].map { |item| item['id'] }
+    assert_equal 40, result[:meta][:total]
+    assert_equal 2, refreshes
+  end
+
+  def test_category_page_rejects_revocation_before_returning_results
+    client = Minitest::Mock.new
+    rows = Enumerator.new do |stream|
+      stream << { 'id' => 1, 'entities_id' => 0, 'name' => 'Previously available' }
+      @unit.update_column(:active, false)
+    end
+    client.expect(:collection, rows, ['ITILCategory/', { 'sort' => 'id', 'order' => 'ASC' }])
+    assert_raises(Pundit::NotAuthorizedError) do
+      JrcServiceDesk::Glpi::ResourceQuery.new.call(access: JrcServiceDesk::Glpi::Access.new(@identity), client: client,
+                                                  kind: 'categories', filters: {})
+    end
+    client.verify
+  end
+
   def test_asset_candidates_are_typed_scoped_searchable_and_distinct_from_associations
     client = Minitest::Mock.new
     client.expect(:get, { 'id' => 101, 'entities_id' => 0 }, ['Ticket/101'])

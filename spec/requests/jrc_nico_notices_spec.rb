@@ -12,6 +12,24 @@ RSpec.describe 'NICO customer actions and notices', type: :request do
       event_key: 'test-action', kind: 'action', request: 'Atualize meu email para marina@example.test', body: 'Cliente pediu atualização de cadastro')
   end
 
+  it 'checks tools once per notice list and refreshes them for the next request' do
+    %w[create_contact update_contact create_contact].each_with_index do |tool, i|
+      JrcNico::Notice.publish!(account: account, user: admin, event_key: "list-#{i}", kind: 'attention',
+                               body: 'Synthetic notice', metadata: { 'tool' => tool })
+    end
+    catalog = instance_double(JrcNico::ToolCatalog)
+    allow(JrcNico::ToolCatalog).to receive(:new).and_return(catalog)
+    allow(catalog).to receive(:available).and_return([{ name: 'create_contact' }], [{ name: 'update_contact' }])
+
+    get "#{base}/notices", headers: headers
+    expect(catalog).to have_received(:available).once
+    expect(response.parsed_body['unread_count']).to eq(2)
+    expect(response.parsed_body['notices'].pluck('metadata').pluck('tool').uniq).to eq(['create_contact'])
+    get "#{base}/notices", headers: headers
+    expect(catalog).to have_received(:available).twice
+    expect(response.parsed_body['notices'].pluck('metadata').pluck('tool')).to eq(['update_contact'])
+  end
+
   it 'prepares a customer action without cancelling the operator task, then notifies its real result' do
     post "#{base}/prepare", params: { request_id: SecureRandom.uuid, message: 'Outro trabalho', tool: 'create_contact',
       arguments: { name: 'Outro cliente', email: 'outro@example.test' } }, headers: headers, as: :json
