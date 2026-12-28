@@ -24,6 +24,24 @@ describe ConversationFinder do
   end
 
   describe 'Branef handling filter' do
+    it 'distinguishes waiting customers from agents who have replied' do
+      with_modified_env BRANEF_GLPI_RESOLUTION_ACCOUNT_ID: account.id.to_s,
+                        BRANEF_GLPI_RESOLUTION_INBOX_IDS: inbox.id.to_s do
+        chat = create(:conversation, account: account, inbox: inbox, status: :open, assignee: user_1)
+        ids = lambda do |key|
+          described_class.new(admin, { status: 'all', handling: key }).perform[:conversations].map(&:id)
+        end
+        chat.update!(waiting_since: Time.current)
+        expect(ids.call('needs_reply')).to include(chat.id)
+        expect(ids.call('in_service')).not_to include(chat.id)
+        chat.update!(waiting_since: nil)
+        expect(ids.call('in_service')).to include(chat.id)
+        expect(ids.call('active')).to include(chat.id)
+        chat.resolved!
+        expect(ids.call('active')).not_to include(chat.id)
+      end
+    end
+
     it 'filters before pagination and keeps the administrative and inbox scope' do
       with_modified_env BRANEF_GLPI_RESOLUTION_ACCOUNT_ID: account.id.to_s,
                         BRANEF_GLPI_RESOLUTION_INBOX_IDS: inbox.id.to_s,

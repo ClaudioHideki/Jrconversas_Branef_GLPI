@@ -229,6 +229,12 @@ class ConversationFinder
     active = @conversations.where(inbox_id: JrcServiceDesk::BranefAttendance.inbox_ids, status: %i[open pending])
     without_bot = active.where(assignee_agent_bot_id: nil)
     @conversations = case params[:handling]
+                     when 'active'
+                       active
+                     when 'needs_reply'
+                       without_bot.open.where(assignee_id: nil).or(without_bot.where.not(assignee_id: nil).where.not(waiting_since: nil))
+                     when 'in_service'
+                       without_bot.where.not(assignee_id: nil).where(waiting_since: nil)
                      when 'bot'
                        active.where.not(assignee_agent_bot_id: nil).or(without_bot.pending.where(assignee_id: nil))
                      when 'human'

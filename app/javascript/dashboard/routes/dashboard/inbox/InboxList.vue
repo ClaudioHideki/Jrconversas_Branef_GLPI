@@ -15,7 +15,7 @@ import JrcContactCenterAPI from 'dashboard/api/jrcContactCenter';
 import ConversationAPI from 'dashboard/api/conversations';
 
 import HoyaInboxWorkspace from './HoyaInboxWorkspace.vue';
-import { branefHandling } from './branefHandling';
+import { matchesBranefQueue } from './branefHandling';
 import {
   ASSIGNEE_FILTERS,
   matchesAssigneeFilter,
@@ -35,7 +35,9 @@ const workspacePage = ref(null);
 const canFilterHandling = ref(false);
 const handlingFilter = computed(() =>
   canFilterHandling.value &&
-  ['bot', 'human', 'waiting'].includes(route.query.handling)
+  ['bot', 'human', 'waiting', 'active', 'needs_reply', 'in_service'].includes(
+    route.query.handling
+  )
     ? route.query.handling
     : 'all'
 );
@@ -327,8 +329,8 @@ const workspaceVisibleCount = computed(() => {
   if (channelFilter.value === 'voice' || handlingFilter.value === 'all') {
     return conversations.value.length;
   }
-  return conversations.value.filter(
-    conversation => branefHandling(conversation) === handlingFilter.value
+  return conversations.value.filter(conversation =>
+    matchesBranefQueue(conversation, handlingFilter.value)
   ).length;
 });
 const workspaceTotal = computed(() => {
@@ -480,10 +482,7 @@ const restoreSelection = () => {
   const { id, account, user } = lastSelection;
   if (account !== accountId.value || user !== currentUser.value?.id) return;
   const visible = conversations.value.some(
-    row =>
-      row.id === id &&
-      (handlingFilter.value === 'all' ||
-        branefHandling(row) === handlingFilter.value)
+    row => row.id === id && matchesBranefQueue(row, handlingFilter.value)
   );
   if (!visible) return;
   lastSelection = null;
@@ -531,6 +530,17 @@ const openScope = async mine => {
     assignee: mine ? ASSIGNEE_FILTERS.ME : sharedOpenKey.value,
     status: 'open',
     handling: undefined,
+  });
+};
+
+const openQueue = key => {
+  if (!branefWorkspace.value || !canFilterHandling.value) return;
+  return replaceInboxRoute({
+    ...route.query,
+    channel: undefined,
+    assignee: sharedOpenKey.value || assigneeFilter.value,
+    status: 'all',
+    handling: key === 'all' ? undefined : key,
   });
 };
 
@@ -780,6 +790,7 @@ onBeforeUnmount(() => {
     :conversation-error="channelFilter !== 'voice' && conversationError"
     :can-load-more="canLoadMore"
     @open-scope="openScope"
+    @open-queue="openQueue"
     @select-call="openVoiceCall"
     @select-conversation="openConversation"
     @channel-change="setChannelFilter"

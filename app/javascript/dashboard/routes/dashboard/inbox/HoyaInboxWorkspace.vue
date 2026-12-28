@@ -3,7 +3,7 @@ import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import BranefHandlingBadge from './BranefHandlingBadge.vue';
 import BranefOverviewNav from './BranefOverviewNav.vue';
 import BranefProtocolList from './BranefProtocolList.vue';
-import { branefHandling } from './branefHandling';
+import { branefHandling, matchesBranefQueue } from './branefHandling';
 import { useI18n } from 'vue-i18n';
 import {
   inbox360Labels,
@@ -84,6 +84,7 @@ const emit = defineEmits([
   'channelChange',
   'assigneeChange',
   'openScope',
+  'openQueue',
   'statusChange',
   'handlingChange',
   'loadMore',
@@ -104,6 +105,22 @@ const moreOpen = ref(false);
 const tab = ref('CONVERSATION');
 const voiceSection = ref('journey');
 const listOpen = ref(false);
+const filtersOpen = ref(false);
+const queueKeys = ['active', 'needs_reply', 'in_service', 'bot'];
+const quickQueues = computed(
+  () =>
+    props.branefWorkspace &&
+    props.canFilterHandling &&
+    props.channelFilter !== 'voice'
+);
+const queueLabel = key => t(`JRC_CONTACT_CENTER.INBOX_360.QUEUES.${key}`);
+const extraFilters = computed(
+  () =>
+    props.statusFilter !== 'all' ||
+    props.channelFilter !== 'all' ||
+    (props.sharedOpenKey && props.assigneeFilter !== props.sharedOpenKey) ||
+    ['waiting', 'human'].includes(props.handlingFilter)
+);
 const layoutElement = ref(null);
 const listElement = ref(null);
 const customerElement = ref(null);
@@ -172,6 +189,8 @@ const listCalls = computed(() => {
   ];
 });
 const listTitle = computed(() => {
+  if (quickQueues.value && queueKeys.includes(props.handlingFilter))
+    return queueLabel(props.handlingFilter);
   if (props.channelFilter === 'voice')
     return t('JRC_CONTACT_CENTER.INBOX.CALLS_LOADED');
   const titles = {
@@ -185,8 +204,8 @@ const handlingConversations = computed(() =>
   props.canFilterHandling &&
   props.channelFilter !== 'voice' &&
   props.handlingFilter !== 'all'
-    ? props.conversations.filter(
-        chat => branefHandling(chat) === props.handlingFilter
+    ? props.conversations.filter(chat =>
+        matchesBranefQueue(chat, props.handlingFilter)
       )
     : props.conversations
 );
@@ -1018,37 +1037,105 @@ onBeforeUnmount(() => {
               })
             }}
           </p>
-          <div v-if="sharedOpenKey" class="mt-2 flex gap-1.5">
-            <button
-              v-for="key in ['me', sharedOpenKey]"
-              :key="key"
-              type="button"
-              :aria-pressed="
-                assigneeFilter === key &&
-                statusFilter === 'open' &&
-                handlingFilter === 'all'
-              "
-              class="flex-1 rounded-md border border-n-weak px-1 py-2 text-xs font-semibold text-n-slate-12 aria-pressed:bg-n-brand aria-pressed:text-white"
-              @click="emit('openScope', key === 'me')"
-            >
-              {{
-                t(
-                  key === 'me'
-                    ? 'JRC_CONTACT_CENTER.INBOX.MY_OPEN'
-                    : 'JRC_CONTACT_CENTER.INBOX.ALL_OPEN'
-                )
-              }}
-            </button>
-          </div>
-          <div class="mt-2 flex gap-1.5">
+          <template v-if="quickQueues">
+            <div class="mt-2 grid grid-cols-2 gap-1">
+              <button
+                v-for="key in queueKeys"
+                :key="key"
+                type="button"
+                :data-queue="key"
+                :aria-pressed="handlingFilter === key && !extraFilters"
+                class="rounded-md border border-n-weak bg-n-solid-1 px-1 py-2 text-[11px] font-semibold leading-tight text-n-slate-12 hover:border-n-brand aria-pressed:bg-n-brand aria-pressed:text-white"
+                @click="emit('openQueue', key)"
+              >
+                {{ queueLabel(key) }}
+              </button>
+            </div>
+            <div class="mt-1 flex items-center justify-between gap-1 text-xs">
+              <button
+                type="button"
+                :aria-pressed="handlingFilter === 'all' && !extraFilters"
+                class="rounded px-1 py-1.5 text-n-slate-11 aria-pressed:font-semibold aria-pressed:text-n-brand"
+                @click="emit('openQueue', 'all')"
+              >
+                {{ queueLabel('all') }}
+              </button>
+              <button
+                type="button"
+                :aria-expanded="filtersOpen"
+                class="flex items-center gap-1 rounded p-1 text-n-slate-11"
+                @click="filtersOpen = !filtersOpen"
+              >
+                <span class="i-lucide-sliders-horizontal size-3" />
+                {{ queueLabel(extraFilters ? 'filtered' : 'filters') }}
+              </button>
+            </div>
+          </template>
+          <div v-show="!quickQueues || filtersOpen">
+            <div v-if="sharedOpenKey" class="mt-2 flex gap-1.5">
+              <button
+                v-for="key in ['me', sharedOpenKey]"
+                :key="key"
+                type="button"
+                :aria-pressed="
+                  assigneeFilter === key &&
+                  statusFilter === 'open' &&
+                  handlingFilter === 'all'
+                "
+                class="flex-1 rounded-md border border-n-weak px-1 py-2 text-xs font-semibold text-n-slate-12 aria-pressed:bg-n-brand aria-pressed:text-white"
+                @click="emit('openScope', key === 'me')"
+              >
+                {{
+                  t(
+                    key === 'me'
+                      ? 'JRC_CONTACT_CENTER.INBOX.MY_OPEN'
+                      : 'JRC_CONTACT_CENTER.INBOX.ALL_OPEN'
+                  )
+                }}
+              </button>
+            </div>
+            <div class="mt-2 flex gap-1.5">
+              <select
+                :value="assigneeFilter"
+                :aria-label="
+                  t('JRC_CONTACT_CENTER.INBOX.ASSIGNEE_FILTER_LABEL')
+                "
+                class="h-8 min-w-0 flex-1 rounded-md border border-n-weak bg-n-solid-1 px-1.5 !py-0 text-[11px] text-n-slate-11"
+                @change="emit('assigneeChange', $event.target.value)"
+              >
+                <option
+                  v-for="option in assignees"
+                  :key="option.key"
+                  :value="option.key"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
+              <select
+                :value="channelFilter"
+                :aria-label="t('JRC_CONTACT_CENTER.INBOX.CHANNEL_FILTER_LABEL')"
+                class="h-8 min-w-0 flex-1 rounded-md border border-n-weak bg-n-solid-1 px-1.5 !py-0 text-[11px] text-n-slate-11"
+                @change="emit('channelChange', $event.target.value)"
+              >
+                <option
+                  v-for="option in channels"
+                  :key="option.key"
+                  :value="option.key"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
+            </div>
             <select
-              :value="assigneeFilter"
-              :aria-label="t('JRC_CONTACT_CENTER.INBOX.ASSIGNEE_FILTER_LABEL')"
-              class="h-8 min-w-0 flex-1 rounded-md border border-n-weak bg-n-solid-1 px-1.5 !py-0 text-[11px] text-n-slate-11"
-              @change="emit('assigneeChange', $event.target.value)"
+              v-if="channelFilter !== 'voice'"
+              :value="statusFilter"
+              :aria-label="t('JRC_CONTACT_CENTER.INBOX.STATUS_FILTER_LABEL')"
+              class="mt-1.5 h-8 w-full min-w-0 rounded-md border border-n-weak bg-n-solid-1 px-1.5 !py-0 text-[11px] text-n-slate-11"
+              data-testid="conversation-status-filter"
+              @change="emit('statusChange', $event.target.value)"
             >
               <option
-                v-for="option in assignees"
+                v-for="option in statuses"
                 :key="option.key"
                 :value="option.key"
               >
@@ -1056,56 +1143,33 @@ onBeforeUnmount(() => {
               </option>
             </select>
             <select
-              :value="channelFilter"
-              :aria-label="t('JRC_CONTACT_CENTER.INBOX.CHANNEL_FILTER_LABEL')"
-              class="h-8 min-w-0 flex-1 rounded-md border border-n-weak bg-n-solid-1 px-1.5 !py-0 text-[11px] text-n-slate-11"
-              @change="emit('channelChange', $event.target.value)"
+              v-if="canFilterHandling && channelFilter !== 'voice'"
+              :value="handlingFilter"
+              :aria-label="t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.FILTER')"
+              class="mt-1.5 h-8 w-full rounded-md border border-n-weak bg-n-solid-1 px-2 text-xs"
+              @change="emit('handlingChange', $event.target.value)"
             >
+              <option value="all">
+                {{ t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.ALL') }}
+              </option>
+              <option value="bot">
+                {{ t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.BOT') }}
+              </option>
+              <option value="human">
+                {{ t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.HUMAN') }}
+              </option>
+              <option value="waiting">
+                {{ t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.WAITING') }}
+              </option>
               <option
-                v-for="option in channels"
-                :key="option.key"
-                :value="option.key"
+                v-for="key in ['active', 'needs_reply', 'in_service']"
+                :key="key"
+                :value="key"
               >
-                {{ option.label }}
+                {{ queueLabel(key) }}
               </option>
             </select>
           </div>
-          <select
-            v-if="channelFilter !== 'voice'"
-            :value="statusFilter"
-            :aria-label="t('JRC_CONTACT_CENTER.INBOX.STATUS_FILTER_LABEL')"
-            class="mt-1.5 h-8 w-full min-w-0 rounded-md border border-n-weak bg-n-solid-1 px-1.5 !py-0 text-[11px] text-n-slate-11"
-            data-testid="conversation-status-filter"
-            @change="emit('statusChange', $event.target.value)"
-          >
-            <option
-              v-for="option in statuses"
-              :key="option.key"
-              :value="option.key"
-            >
-              {{ option.label }}
-            </option>
-          </select>
-          <select
-            v-if="canFilterHandling && channelFilter !== 'voice'"
-            :value="handlingFilter"
-            :aria-label="t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.FILTER')"
-            class="mt-1.5 h-8 w-full rounded-md border border-n-weak bg-n-solid-1 px-2 text-xs"
-            @change="emit('handlingChange', $event.target.value)"
-          >
-            <option value="all">
-              {{ t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.ALL') }}
-            </option>
-            <option value="bot">
-              {{ t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.BOT') }}
-            </option>
-            <option value="human">
-              {{ t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.HUMAN') }}
-            </option>
-            <option value="waiting">
-              {{ t('JRC_CONTACT_CENTER.INBOX_360.HANDLING.WAITING') }}
-            </option>
-          </select>
         </header>
         <div
           ref="listViewport"

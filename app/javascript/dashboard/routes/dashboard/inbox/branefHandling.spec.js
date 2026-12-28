@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { branefHandling } from './branefHandling';
+import { branefHandling, matchesBranefQueue } from './branefHandling';
 
 const selected = {
   branef_resolution_enabled: true,
@@ -8,6 +8,26 @@ const selected = {
 };
 
 describe('Branef conversation handling', () => {
+  it('keeps unanswered customers separate from ongoing replies and the bot', () => {
+    const person = {
+      ...selected,
+      status: 'open',
+      meta: { assignee: { id: 7 } },
+    };
+    const rows = [
+      selected,
+      { ...selected, status: 'open' },
+      { ...person, waiting_since: 123 },
+      { ...person, waiting_since: null },
+      { ...person, status: 'resolved' },
+    ];
+    const queue = key => rows.filter(item => matchesBranefQueue(item, key));
+    expect(queue('active')).toEqual(rows.slice(0, 4));
+    expect(queue('needs_reply')).toEqual(rows.slice(1, 3));
+    expect(queue('in_service')).toEqual([rows[3]]);
+    expect(queue('bot')).toEqual([selected]);
+    expect(queue('all')).toEqual(rows);
+  });
   it('identifies the pending URA and an explicitly assigned agent bot', () => {
     expect(branefHandling(selected)).toBe('bot');
     expect(

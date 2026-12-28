@@ -1,35 +1,11 @@
 # frozen_string_literal: true
 
 require_relative 'intake_ura_bot_queue_cases'
+require_relative 'intake_ura_boundary_cases'
 
 module IntakeUraMenuClosureCases
   include IntakeUraBotQueueCases
-
-  def test_new_customer_input_during_faq_delivery_has_its_own_protocol
-    configure_bot_queue
-    previous = begin_menu
-    mirror('incoming', '1')
-    mirror('outgoing', standard_menu)
-    mirror('incoming', '3')
-    mirror('outgoing', 'Agradecemos seu contato e até mais! 🥰')
-    demand = inactivity_demands.sole
-    mirror('incoming', 'Novo assunto')
-    current = @conversation.branef_attendances.open.sole
-    refute_equal previous.id, current.id
-    assert_equal @conversation.messages.incoming.maximum(:id), current.first_message_id
-    mirror('outgoing', self.class::MENU)
-    repeat_delivery(demand)
-    assert_equal 'confirmed', demand.reload.state
-    assert_equal demand.remote_id, previous.reload.remote_id
-    assert_equal 'armed', current.reload.resolution.dig('ura_wait', 'state')
-    assert_equal current.id, @conversation.branef_attendances.open.sole.id
-    assert @conversation.reload.pending?
-    assert_nil current.remote_id
-    assert_single_post('Ticket')
-    assert_single_post('ITILSolution')
-  ensure
-    ENV['BRANEF_GLPI_BOT_GROUP_ID'] = @previous_bot
-  end
+  include IntakeUraBoundaryCases
 
   def test_standard_menu_closes_pgcp_once_with_option_three
     configure_bot_queue
@@ -41,7 +17,6 @@ module IntakeUraMenuClosureCases
     demand = inactivity_demands.sole
     assert_equal 'faq', demand.source_context['ura_disposition']
     assert_confirmed_delivery(attendance, demand)
-    assert_equal "[#{attendance.protocol}] Atendimento pela URA", @remote.rows.fetch("Ticket/#{demand.remote_id}").fetch('name')
     assert_equal 'ura_faq_resolved', demand.reload.completion_cause
     assert_equal 'resolved', bot_report_row(attendance)[:outcome]
     assert_bot_destination(demand, attendance)

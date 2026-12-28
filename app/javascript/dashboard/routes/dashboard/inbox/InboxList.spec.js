@@ -298,6 +298,24 @@ describe('omnichannel inbox', () => {
     });
   });
 
+  it('opens a queue in one step without carrying conflicting filters', async () => {
+    store.state.currentUser.accounts[0].role = 'administrator';
+    store.state.currentUser.accounts[0].permissions = ['administrator'];
+    ConversationAPI.sharedContext.mockResolvedValue({
+      data: { meta: { branef_workspace: true, branef_handling_filter: true } },
+    });
+    mocks.route.query = { assignee: 'me', status: 'pending' };
+    const wrapper = mountInbox();
+    await flushPromises();
+    await wrapper.get('[data-queue="needs_reply"]').trigger('click');
+    await flushPromises();
+    expect(store.state.filters).toMatchObject({
+      assigneeType: 'all',
+      status: 'all',
+      handling: 'needs_reply',
+    });
+  });
+
   it('keeps responsibility, channel and status when switching Bot and Human', async () => {
     store.state.currentUser.accounts[0].role = 'administrator';
     store.state.currentUser.accounts[0].permissions = ['administrator'];

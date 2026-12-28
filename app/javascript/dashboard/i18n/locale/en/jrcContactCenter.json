@@ -1541,6 +1541,15 @@
         "created": "Iniciada",
         "transferred": "Transferida"
       },
+      "QUEUES": {
+        "active": "Abertos",
+        "needs_reply": "Pendentes",
+        "in_service": "Em andamento",
+        "bot": "Na URA",
+        "all": "Todos e histórico",
+        "filters": "Filtros",
+        "filtered": "Filtros ativos"
+      },
       "HANDLING": {
         "BOT": "Em atendimento com o bot",
         "HUMAN": "Em atendimento humano",
