@@ -27,7 +27,7 @@ module IntakeClosureReviewCases
     @conversation.reload
   end
 
-  def test_review_does_not_send_and_only_next_customer_input_releases_historical_assignment
+  def review_without_sending
     prepare_legacy_resolution
     reentry = JrcServiceDesk::Intake::ResolvedMenuReentry
     assert_equal false, reentry.available?(@conversation, nil)
@@ -36,6 +36,10 @@ module IntakeClosureReviewCases
     assert_equal count, @conversation.messages.count
     assert @conversation.reload.team_id
     assert reentry.available?(@conversation, nil)
+  end
+
+  def test_review_does_not_send_and_only_next_customer_input_releases_historical_assignment
+    review_without_sending
     mirror('incoming', 'oi')
     assert @conversation.reload.pending?
     assert_nil @conversation.team_id
