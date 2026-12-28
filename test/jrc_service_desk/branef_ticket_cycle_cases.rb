@@ -166,4 +166,41 @@ module BranefTicketCycleCases
       end
     end
   end
+
+  def test_missing_n3_source_is_rechecked_after_the_cooldown
+    ENV['BRANEF_GLPI_N3_GROUP_ID'] = '21'
+    @remote.rows['Group/21'] = @remote.rows.fetch('Group/20').merge('id' => 21)
+    incoming('Synthetic unavailable N3 ticket')
+    @conversation.update!(status: :open, assignee: @user)
+    request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
+    params = { configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Unavailable N3 ticket',
+               protocol: request.preview.fetch(:protocol), requester_email: 'client@example.org', intent: 'plan' }
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      attendance = request.submit(params)
+      JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id)
+      assert_equal 'confirmed', attendance.reload.state, attendance.error_code
+      verify_missing_ticket_is_deferred(attendance)
+      @remote.rows.fetch("Ticket/#{attendance.remote_id}")['status'] = 5
+      simulate_solution(attendance)
+      assert attendance.reload.resolution['n3_return']
+      assert_nil attendance.resolution['n3_source_retry_at']
+    end
+  ensure
+    ENV.delete('BRANEF_GLPI_N3_GROUP_ID')
+  end
+
+  def verify_missing_ticket_is_deferred(attendance)
+    reads = 0
+    missing = lambda do |_path, *_args|
+      reads += 1
+      raise JrcServiceDesk::Glpi::Error.new('ERROR_ITEM_NOT_FOUND', 404)
+    end
+    @remote.stub(:get, missing) do
+      2.times { JrcServiceDesk::BranefN3ReturnJob.perform_now(attendance.id) }
+    end
+    assert_equal 1, reads
+    assert_in_delta 6.hours.to_i, Time.iso8601(attendance.reload.resolution.fetch('n3_source_retry_at')) - Time.current, 2
+    assert_nil attendance.resolution['n3_return']
+    attendance.update!(resolution: attendance.resolution.merge('n3_source_retry_at' => 1.minute.ago.utc.iso8601))
+  end
 end
