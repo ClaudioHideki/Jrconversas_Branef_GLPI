@@ -1,13 +1,19 @@
 <!-- jrc-operational-init:v1 -->
 # Backlog operacional — JRC Conversas Branef — GLPI
 
+## Entrada, atendimento e N3 em 28/12/2026
+
+- [x] Publicar a [imagem 4b2eb12b](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52329687777) após as [regressões de agente, reentrada e filtros](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52328623503), [entrada integrada](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52328637273) e [laboratório GLPI](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52328630487).
+- [x] Reconciliar os controles de 18 históricos encerrados e o caso pendente sem responsável. As 25 conversas resolvidas passaram pela verificação de reentrada. O ciclo novo de teste confirmou um protocolo, um chamado solucionado na fila BOT e um acréscimo no indicador de inatividade. O encerramento terminou 22 segundos depois do limite.
+- [x] Validar abertura e resolução com agente sintético na API, grupo exclusivo N3, negativa sem prova de atribuição e importação repetida da mesma solução com uma nota. Preservar as permissões de consulta comuns. Confirmar os filtros de canal, situação e tipo de atendimento no Edge.
+- [ ] Acompanhar a próxima entrada real do contato pendente, verificar contagem transitória após retirar o canal e confirmar gravação N3 em sessão de agente comum com caso combinado. Verificar as seis referências históricas sem leitura com o GLPI.
+
 ## Atendimento, desempenho do GLPI e avisos do NICO em 28/12/2026
 
 - [x] Reproduzir a repetição de consultas de acesso e validar a revogação de permissão na [regressão inicial](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52308671979). Aprovar a [correção 0fc25b66](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52309173328).
 - [x] Confirmar no contato de teste o encerramento por inatividade, o registro solucionado no grupo BOT e a classificação do relatório antes da troca. Publicar a [imagem do JRCBranef](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52311409724) em Rails e Sidekiq. Após a troca, três leituras de categorias e oito de avisos retornaram HTTP 200. A média foi 1,48 s para categorias e 5,99 s para avisos.
 - [ ] Investigar a latência restante dos avisos e validar o acesso do provedor antes de homologar nova análise de IA. A consulta ao catálogo do provedor retornou HTTP 401.
-- [ ] Reconciliar o caso pendente sem execução ativa e os históricos sem indicação de reentrada. Proteger atribuições humanas e entregas incertas. Verificar criação, solução, escala N3 e retorno único na sessão de agente comum.
-- [ ] Evitar o zero temporário durante a busca e a perda de posição após reconectar. Rever as consultas a módulos indisponíveis e a falha do agendador de telefonia.
+- [ ] Rever as consultas a módulos indisponíveis e a falha do agendador de telefonia.
 
 ## Protocolos na visão 360° em 28/12/2026
 
