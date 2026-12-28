@@ -11,7 +11,7 @@ class JrcServiceDesk::BranefResolution::EscalationReceipt < ActiveSupport::Curre
 
   def matches?(access, client, ticket)
     member = access.context.account_user
-    return false unless attendance.account_id == access.context.account.id && attendance.account_user_id == member.id
+    return false unless attendance.conversation.account_id == access.context.account.id && attendance.account_user_id == member.id
     return false unless %w[queued confirmed].include?(attendance.state) && attendance.remote_id.present?
 
     selection = attendance.resolution
@@ -28,7 +28,7 @@ class JrcServiceDesk::BranefResolution::EscalationReceipt < ActiveSupport::Curre
     entity = JrcServiceDesk::Glpi::Identifiers.remote(ticket.fetch('entities_id'))
     return false unless JrcServiceDesk::BranefResolution::Permission.entity_allowed?(access, entity)
 
-    receipt = JrcServiceDesk::GlpiCommand.find_by(account_id: attendance.account_id, glpi_connection: access.connection,
+    receipt = JrcServiceDesk::GlpiCommand.find_by(account_id: attendance.conversation.account_id, glpi_connection: access.connection,
       connection_version: access.connection.lock_version, account_user: member, entity_id: entity, remote_id: attendance.remote_id,
       state: 'succeeded', operation: 'ticket.create', idempotency_key: "branef-resolution/#{attendance.protocol}/plan/create")
     return false unless receipt&.template_policy&.fetch('branef_new', false) && receipt.request_payload['_groups_id_assign'].to_s == group

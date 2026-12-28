@@ -65,6 +65,11 @@ module BranefAgentJourneyCases
       JrcServiceDesk::BranefResolution::EscalationReceipt.set(attendance: cycle) do
         access.authorize_ticket!(@remote, ticket)
         assert_raises(Pundit::NotAuthorizedError) { access.authorize_ticket!(@remote, ticket.merge('name' => 'Other protocol')) }
+        original = @remote.method(:collection)
+        without_group = ->(path, *args) { path.end_with?('/Group_Ticket/') ? [] : original.call(path, *args) }
+        @remote.stub(:collection, without_group) do
+          assert_raises(Pundit::NotAuthorizedError) { access.authorize_ticket!(@remote, ticket) }
+        end
       end
       ticket['status'] = 5
       simulate_solution(cycle)
