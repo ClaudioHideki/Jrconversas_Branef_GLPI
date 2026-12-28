@@ -15,11 +15,14 @@ class JrcServiceDesk::Intake::ResolvedMenuReentry
   # Broker. Recheck the control revision when the incoming message arrives.
   def self.available?(conversation, attendance)
     return false if attendance && !closed_cycle?(conversation, attendance)
-    return false unless conversation.resolved? && !conversation.muted? && !conversation.assignee_agent_bot_id
-    return false unless menu_selected?(conversation)
+    return false unless resolved_menu?(conversation)
 
     control = attendance&.resolution&.fetch('closed_control', nil)
     control == conversation.slice(*CONTROL_FIELDS) || JrcServiceDesk::Intake::MenuClosureReview.available?(conversation, attendance)
+  end
+
+  def self.resolved_menu?(conversation)
+    conversation.resolved? && !conversation.muted? && !conversation.assignee_agent_bot_id && menu_selected?(conversation)
   end
 
   def self.closed_cycle?(conversation, attendance)
