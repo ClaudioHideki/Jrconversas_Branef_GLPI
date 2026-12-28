@@ -21,7 +21,7 @@ class JrcServiceDesk::Intake::Visibility
 
     access = JrcServiceDesk::Glpi::Access.new(@context.to_h).ready!
     entity = if demand.source_context['ura_inactivity'] == true
-               JrcServiceDesk::Intake::UraInactivity.route!(demand.intake_configuration.mappings.fetch('ura_inactivity_test')).fetch('entity_id')
+               JrcServiceDesk::Intake::UraSelection.destination(demand).fetch('entity_id')
              else
                JrcServiceDesk::Intake::Mapping.new(demand).route.fetch('entity_id')
              end

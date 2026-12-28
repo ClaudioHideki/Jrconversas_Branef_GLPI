@@ -11,6 +11,12 @@ class JrcServiceDesk::Intake::UraSelection
     'Perdi o meu acesso ou cadastrei meu usuário com o e-mail errado.' => 'acesso_e_cadastro',
     'Como acessar o PGCP?' => 'acesso_e_cadastro',
     'Como faço para recuperar minha senha?' => 'acesso_e_cadastro',
+    'Como cadastrar um usuário?' => 'acesso_e_cadastro',
+    'Como cadastrar minha empresa?' => 'acesso_e_cadastro',
+    'Como solicitar o alvará da vigilância sanitária para o meu CNPJ?' => 'alvara',
+    'Como solicitar o alvará da vigilância sanitária para o meu veículo?' => 'alvara',
+    'Como solicitar a assunção de responsabilidade técnica?' => 'assuncao',
+    'Como anexar documentos que foram solicitados na inspeção/vistoria' => 'documentacao',
     'Como solicitar o alvará da vigilância sanitária no SIVISA+?' => 'alvara',
     'Sou pessoa física, posso pedir alvará para o meu CPF?' => 'alvara',
     'Como solicitar a Licença Inicial?' => 'alvara',
@@ -27,13 +33,24 @@ class JrcServiceDesk::Intake::UraSelection
     return {} if %w[0 voltar].include?(value.downcase)
     return previous unless value.match?(/\A[1-9]\d?\z/)
 
-    label = menu.lines.map(&:strip).find { |line| line.start_with?("#{value} - ") }&.delete_prefix("#{value} - ")
+    label = option_label(menu, value)
     return previous unless label
+    return classify(previous, label) unless SYSTEMS.key?(label) || PLACES.key?(label)
+
+    destination_choice(previous, label)
+  end
+
+  def self.option_label(menu, value)
+    prefix = "#{value} - "
+    matches = menu.lines.map(&:strip).select { |line| line.start_with?(prefix) }
+    matches.first.delete_prefix(prefix) if matches.one?
+  end
+
+  def self.destination_choice(previous, label)
     return { 'system' => 'sisvisa', 'location' => 'bahia' } if SYSTEMS[label] == 'sisvisa'
     return { 'system' => SYSTEMS[label] } if SYSTEMS.key?(label)
-    return previous.slice('system').merge('location' => PLACES[label]) if PLACES.key?(label)
 
-    classify(previous, label)
+    previous.slice('system').merge('location' => PLACES.fetch(label))
   end
 
   def self.classify(previous, label)
@@ -43,7 +60,7 @@ class JrcServiceDesk::Intake::UraSelection
 
     path = previous.slice('system', 'location', 'profile')
     return path.merge('reason' => 'question', 'subject' => SUBJECTS[label]) if SUBJECTS.key?(label)
-    return path if ['Outra dúvida', 'Informar os dados do pedido', 'Voltar aos menus de dúvidas'].include?(label)
+    return path if ['Outra dúvida', 'Informar os dados do pedido', 'Voltar aos menus de dúvidas', 'Corrigir motivo ou assunto'].include?(label)
 
     previous
   end

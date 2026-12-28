@@ -166,7 +166,7 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
 
   def test_authenticated_menu_can_fill_a_partial_handoff_for_the_same_profile
     attendance = @conversation.branef_attendances.open.sole
-    attendance.update!(resolution: { 'ura_wait' => { 'navigation' => BAHIA_SELECTION } })
+    attendance.update!(resolution: { 'ura_wait' => { 'state' => 'cancelled', 'navigation' => BAHIA_SELECTION } })
     transfer(@input.merge('reason' => '', 'subject' => ''))
     assert_prefilled_category(preview)
     assert_empty @remote.writes

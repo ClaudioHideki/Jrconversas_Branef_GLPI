@@ -82,7 +82,16 @@ module IntakeUraBoundaryCases
     assert @conversation.reload.pending?
     assert_nil current.remote_id
     assert_equal false, JrcServiceDesk::Intake::Notification.owns_conversation?(@conversation)
+    assert_no_previous_ticket(current)
     assert_single_post('Ticket')
     assert_single_post('ITILSolution')
+  end
+
+  def assert_no_previous_ticket(current)
+    links = JrcServiceDesk::GlpiReferenceLink.where(conversation: @conversation).joins(:glpi_reference)
+    demands = JrcServiceDesk::IntakeDemand.where(conversation: @conversation)
+    assert_equal 1, links.count
+    records = JrcServiceDesk::BranefResolution::TicketCycle.current_records(demands, links, current, 1.day.ago)
+    records.each { |rows| assert_empty rows.to_a }
   end
 end
