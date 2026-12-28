@@ -5,6 +5,17 @@ require_relative 'intake_single_thread_cases'
 module IntakeUraMenuReentryCases
   include IntakeSingleThreadCases
 
+  def test_two_live_inputs_before_the_first_menu_keep_one_protocol_and_deadline
+    mirror('incoming', 'Oi')
+    mirror('incoming', 'Preciso de suporte')
+    latest = @conversation.messages.incoming.maximum(:id)
+    mirror('outgoing', self.class::MENU)
+    current = @conversation.branef_attendances.open.sole
+    assert_equal latest, current.resolution.dig('ura_wait', 'last_incoming_id')
+    assert_equal 'armed', current.resolution.dig('ura_wait', 'state')
+    assert_equal 1, deadline_jobs(current).size
+  end
+
   def review_closure(cycle)
     JrcServiceDesk::Intake::MenuClosureReview.record!(
       @conversation, attendance_id: cycle&.id, revision: @conversation.jrc_effect_control_revision,

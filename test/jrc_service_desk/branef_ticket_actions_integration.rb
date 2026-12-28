@@ -6,10 +6,12 @@
 require_relative 'branef_resolution_integration'
 require_relative 'branef_n3_rule_cases'
 require_relative 'branef_ticket_cycle_cases'
+require_relative 'branef_agent_journey_cases'
 
 class BranefTicketActionsIntegrationTest < BranefResolutionIntegrationTest
   include BranefN3RuleCases
   include BranefTicketCycleCases
+  include BranefAgentJourneyCases
 
   def test_escalation_keeps_support_owner_and_imports_solution_once
     incoming('Synthetic escalation')
