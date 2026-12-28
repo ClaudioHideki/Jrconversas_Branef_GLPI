@@ -1,6 +1,39 @@
 # frozen_string_literal: true
 
 module BranefTicketCycleCases
+  def test_n3_receipt_and_canary_whatsapp_notice_keep_closed_reentry_and_enqueue_once
+    incoming('Synthetic N3 test')
+    @conversation.update!(status: :open, assignee: @user)
+    ENV['BRANEF_GLPI_N3_GROUP_ID'] = '21'
+    scope = ENV['BRANEF_N3_WHATSAPP_TEST_SCOPE']
+    ENV['BRANEF_N3_WHATSAPP_TEST_SCOPE'] = [@account.id, @inbox.id, @conversation.contact_id].join('/')
+    @inbox.channel.update!(webhook_url: 'https://broker.example.org/callback')
+    @remote.rows['Group/21'] = @remote.rows.fetch('Group/20').merge('id' => 21)
+    request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
+    params = { configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Synthetic N3 test',
+               protocol: request.preview.fetch(:protocol), requester_email: 'client@example.org', intent: 'plan' }
+    reentry = JrcServiceDesk::Intake::ResolvedMenuReentry
+    JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
+      reentry.stub(:menu_selected?, true) do
+        attendance = request.submit(params)
+        JrcServiceDesk::BranefResolutionJob.perform_now(attendance.id)
+        assert reentry.available?(@conversation.reload, attendance.reload)
+        @remote.rows.fetch("Ticket/#{attendance.remote_id}")['status'] = 5
+        simulate_solution(attendance)
+        delivery = attendance.reload.resolution.fetch('n3_whatsapp')
+        message = @conversation.messages.find(delivery.fetch('message_id'))
+        assert_equal false, message.private?
+        assert_equal 15, message.additional_attributes.dig('jrc_branef_n3_notice', 'solution_id')
+        assert_equal 1, @conversation.messages.outgoing.where(private: false).count
+        assert_equal delivery.fetch('obligation_id'), JrcBrokerWebhookObligation.find_by!(message: message).id
+        assert reentry.available?(@conversation.reload, attendance)
+      end
+    end
+  ensure
+    ENV['BRANEF_N3_WHATSAPP_TEST_SCOPE'] = scope
+    ENV.delete('BRANEF_GLPI_N3_GROUP_ID')
+  end
+
   def test_only_confirmed_silent_import_is_ignored_when_reviewing_an_empty_cycle
     request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
     id = SecureRandom.uuid

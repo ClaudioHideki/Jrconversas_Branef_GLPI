@@ -91,8 +91,7 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
     if bot_handoff?
       @conversation.bot_handoff!
     elsif params[:status].present?
-      set_conversation_status
-      @status = @conversation.save!
+      @status = set_conversation_status
     else
       @status = @conversation.toggle_status
     end
@@ -200,8 +199,13 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
   end
 
   def set_conversation_status
+    if params[:status] == 'pending' && params[:jrc_restart_ura] == true && !params[:snoozed_until]
+      return JrcServiceDesk::Intake::UraMenuResume.call(@conversation, Current.user, @access_token)
+    end
+
     @conversation.status = params[:status]
     @conversation.snoozed_until = parse_date_time(params[:snoozed_until].to_s) if params[:snoozed_until]
+    @conversation.save!
   end
 
   def handle_human_open

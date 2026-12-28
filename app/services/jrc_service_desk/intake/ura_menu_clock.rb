@@ -3,6 +3,7 @@
 # One episode per attendance, with a new deadline for each authenticated prompt.
 class JrcServiceDesk::Intake::UraMenuClock
   include JrcServiceDesk::Intake::UraMenuTurns
+  include JrcServiceDesk::Intake::UraMenuResume
   WAIT = 'ura_wait'
 
   def self.configuration_id(conversation)
@@ -129,7 +130,7 @@ class JrcServiceDesk::Intake::UraMenuClock
       JrcFlowEffects::Request::UUID.match?(attributes['jrc_broker_message_id'].to_s)
   end
 
-  def capture_entry(user, token)
+  def capture_entry(user, token, input_id = @attendance.first_message_id)
     config = configuration
     return unless config && JrcServiceDesk::Intake::UraInactivity.enabled?(config, @conversation)
 
@@ -142,7 +143,7 @@ class JrcServiceDesk::Intake::UraMenuClock
     origin = reopen_for_ura(origin) if @conversation.resolved?
     @wait = { 'episode_key' => SecureRandom.uuid, 'configuration_id' => config.id.to_s, 'member_id' => member.id,
               'origin' => origin, 'revision' => @conversation.jrc_effect_control_revision, 'menu_sha256' => ENV.fetch('BRANEF_URA_MENU_SHA256'),
-              'last_incoming_id' => @attendance.first_message_id }
+              'last_incoming_id' => input_id }
     update('entry')
   end
 

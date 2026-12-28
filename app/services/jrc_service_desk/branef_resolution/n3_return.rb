@@ -23,14 +23,28 @@ class JrcServiceDesk::BranefResolution::N3Return
       return unless @attendance.remote_id.to_s == result.fetch('ticket_id')
 
       authorize!
-      @attendance.update!(resolution: @attendance.resolution.merge('n3_return' => result.except('content')))
-      body = "Retorno automático do GLPI · N3 · #{@attendance.protocol} · GLPI ##{@attendance.remote_id}\n#{result.fetch('content')}"
-      Messages::MessageBuilder.new(@identity.fetch(:user), @conversation, content: body, private: true).perform
+      record_solution(result)
       @conversation.update!(status: :open, snoozed_until: nil) if !@attendance.closed_at && @conversation.snoozed?
     end
   end
 
   private
+
+  def record_solution(result)
+    reentry = JrcServiceDesk::Intake::ResolvedMenuReentry
+    preserve_reentry = reentry.available?(@conversation, @attendance)
+    body = "Retorno automático do GLPI · N3 · #{@attendance.protocol} · GLPI ##{@attendance.remote_id}\n#{result.fetch('content')}"
+    @conversation.messages.create!(
+      account: @conversation.account, inbox: @conversation.inbox, sender: @identity.fetch(:user),
+      message_type: :outgoing, private: true, content: body,
+      additional_attributes: { JrcServiceDesk::BranefResolution::N3WhatsappNotice::INTERNAL_MARKER => true }
+    )
+    receipt = JrcServiceDesk::BranefResolution::N3WhatsappNotice.new(@attendance, @conversation, @identity.fetch(:user)).enqueue(result)
+    @attendance.resolution = @attendance.resolution.merge('n3_return' => result.except('content'))
+    @attendance.resolution = @attendance.resolution.merge('n3_whatsapp' => receipt) if receipt
+    reentry.capture(@conversation, @attendance) if preserve_reentry
+    @attendance.save!
+  end
 
   def authorize!
     raise Pundit::NotAuthorizedError unless JrcServiceDesk::BranefAttendance.enabled?(@conversation) &&
