@@ -7,6 +7,8 @@ module BranefTicketCycleCases
     ENV['BRANEF_GLPI_N3_GROUP_ID'] = '21'
     scope = ENV['BRANEF_N3_WHATSAPP_TEST_SCOPE']
     ENV['BRANEF_N3_WHATSAPP_TEST_SCOPE'] = [@account.id, @inbox.id, @conversation.contact_id].join('/')
+    channel = ENV['BRANEF_N3_RETURN_CHANNEL']
+    ENV['BRANEF_N3_RETURN_CHANNEL'] = 'whatsapp'
     @inbox.channel.update!(webhook_url: 'https://broker.example.org/callback')
     @remote.rows['Group/21'] = @remote.rows.fetch('Group/20').merge('id' => 21)
     request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
@@ -31,6 +33,7 @@ module BranefTicketCycleCases
     end
   ensure
     ENV['BRANEF_N3_WHATSAPP_TEST_SCOPE'] = scope
+    ENV['BRANEF_N3_RETURN_CHANNEL'] = channel
     ENV.delete('BRANEF_GLPI_N3_GROUP_ID')
   end
 
@@ -55,7 +58,8 @@ module BranefTicketCycleCases
     JrcServiceDesk::Glpi::Client.stub(:new, @remote) do
       JrcServiceDesk::Intake::ResolvedMenuReentry.stub(:menu_selected?, true) do
         previous = request.submit(params)
-        assert @conversation.reload.snoozed?
+        assert @conversation.reload.resolved?
+        assert previous.reload.closed_at
         JrcServiceDesk::BranefResolutionJob.perform_now(previous.id)
         assert @conversation.reload.resolved?
         assert previous.reload.closed_at
@@ -81,6 +85,8 @@ module BranefTicketCycleCases
   end
 
   def test_customer_notice_waits_for_new_cycle_to_finish_and_preserves_its_reentry
+    channel = ENV['BRANEF_N3_RETURN_CHANNEL']
+    ENV['BRANEF_N3_RETURN_CHANNEL'] = 'whatsapp'
     scope = ENV['BRANEF_N3_WHATSAPP_SCOPE']
     start = ENV['BRANEF_N3_WHATSAPP_START_AT']
     ENV['BRANEF_N3_WHATSAPP_SCOPE'] = [@account.id, @inbox.id].join('/')
@@ -103,12 +109,15 @@ module BranefTicketCycleCases
       end
     end
   ensure
+    ENV['BRANEF_N3_RETURN_CHANNEL'] = channel
     ENV['BRANEF_N3_WHATSAPP_SCOPE'] = scope
     ENV['BRANEF_N3_WHATSAPP_START_AT'] = start
     ENV.delete('BRANEF_GLPI_N3_GROUP_ID')
   end
 
   def test_customer_notice_rejects_previous_solution_and_other_inbox
+    channel = ENV['BRANEF_N3_RETURN_CHANNEL']
+    ENV['BRANEF_N3_RETURN_CHANNEL'] = 'whatsapp'
     scope = ENV['BRANEF_N3_WHATSAPP_SCOPE']
     start = ENV['BRANEF_N3_WHATSAPP_START_AT']
     ENV['BRANEF_N3_WHATSAPP_START_AT'] = Time.current.iso8601
@@ -121,10 +130,14 @@ module BranefTicketCycleCases
     result = { 'ticket_id' => 101, 'solution_id' => 15, 'solved_at' => 5.minutes.ago.iso8601 }
     ENV['BRANEF_N3_WHATSAPP_SCOPE'] = [@account.id, @inbox.id].join('/')
     assert_nil notice.enqueue(result)
+    ENV.delete('BRANEF_N3_RETURN_CHANNEL')
+    assert_nil notice.enqueue(result.merge('solved_at' => Time.current.iso8601))
+    ENV['BRANEF_N3_RETURN_CHANNEL'] = 'whatsapp'
     ENV['BRANEF_N3_WHATSAPP_SCOPE'] = [@account.id, @inbox.id + 1].join('/')
     assert_nil notice.enqueue(result.merge('solved_at' => Time.current.iso8601))
     assert_empty @conversation.messages.outgoing
   ensure
+    ENV['BRANEF_N3_RETURN_CHANNEL'] = channel
     ENV['BRANEF_N3_WHATSAPP_SCOPE'] = scope
     ENV['BRANEF_N3_WHATSAPP_START_AT'] = start
   end

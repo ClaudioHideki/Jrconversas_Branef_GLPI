@@ -98,6 +98,12 @@ jobs:
           test "$POSTGRES_DATABASE" = branef_glpi_test
           bundle exec rails db:schema:load
           bundle exec rails runner 'raise "Expected disposable test database" unless Rails.env.test? && ActiveRecord::Base.connection_db_config.database == "branef_glpi_test"; migrations = ActiveRecord::MigrationContext.new(Rails.root.join("db/migrate")); migrations.migrate; raise "Pending migrations" if migrations.needs_migration?'
+      - name: Immediate reentry, human closure and GLPI email ownership
+        run: |
+          result=0
+          bundle exec ruby test/jrc_service_desk/intake_ura_menu_clock_integration.rb --name '/during_faq_delivery|standard_menu_closes_pgcp/' || result=1
+          bundle exec ruby test/jrc_service_desk/branef_ticket_actions_integration.rb --name '/ticket_can_continue|customer_notice_rejects/' || result=1
+          exit "$result"
       - name: GLPI category scope and NICO notice permissions
         run: |
           bundle exec ruby test/jrc_service_desk/glpi_resources_integration.rb
