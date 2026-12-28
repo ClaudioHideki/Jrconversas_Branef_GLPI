@@ -1,6 +1,13 @@
 <!-- jrc-operational-init:v1 -->
 # Backlog operacional — JRC Conversas Branef — GLPI
 
+## Revisão da reentrada e do atendimento em 28/12/2026
+
+- [x] Conferir por leitura na origem o status, a fila, as entidades e categorias e o conflito entre dois assuntos no mesmo protocolo.
+- [x] Separar o protocolo de uma nova entrada durante a entrega do bot. Manter o destino do N3 por e-mail e as notas privadas internas.
+- [ ] Homologar com um endereço de teste o recebimento do e-mail pelo GLPI, uma única pesquisa na resolução humana e nenhuma mensagem pública no N3.
+- [ ] Confirmar com a operação o destino das dúvidas sobre taxas. Atualizar a cópia do Flow antes de aplicar a proposta de linguagem.
+
 ## Entrada, atendimento e N3 em 28/12/2026
 
 - [x] Publicar a [imagem 4b2eb12b](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52329687777) após as [regressões de agente, reentrada e filtros](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52328623503), [entrada integrada](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52328637273) e [laboratório GLPI](https://github.com/ClaudioHideki/Jrconversas_Branef_GLPI/actions/runs/52328630487).

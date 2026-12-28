@@ -1,6 +1,10 @@
 <!-- jrc-operational-init:v1 -->
 # Roadmap operacional — JRC Conversas Branef — GLPI
 
+## Encerramento independente por protocolo
+
+O [novo fluxo da BRANEF](docs/adr/20261228-branef-episodios-e-canal-n3.md) separa os assuntos do cliente, usa a navegação para sugerir a categoria e deixa a resposta do N3 com o GLPI. Antes da ativação, conferir a entrega pelo servidor de e-mail e a fila de exceções. O catálogo publicado continua versionado. Uma rotina futura de comparação deve apresentar as divergências da árvore para revisão antes de atualizar as rotas.
+
 ## Homologação do retorno N3 em 28/12/2026
 
 A resolução direta, a abertura para o N3 por agente comum e o retorno único pelo WhatsApp passaram em dois casos de teste no Zero. A próxima verificação deve cobrir o carregamento de Atendimento após a sessão delegada, a transferência automática até o agente e a geração de análises com o NICO autenticado. Ver [evidências e limites da rodada](TASKS.md).

@@ -34,6 +34,7 @@ class JrcServiceDesk::Intake::UraBotGroup
 
   def self.applies?(client, group, entity)
     parent = group['entities_id'].to_s
+    return true if parent == '0' && entity.to_s == '0'
     return false unless parent.match?(/\A[1-9]\d*\z/)
     return true if parent == entity.to_s
     return false unless [1, '1', true].include?(group['is_recursive'])
