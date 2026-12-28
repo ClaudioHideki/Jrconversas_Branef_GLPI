@@ -46,6 +46,31 @@ class IntakeUraMenuClockIntegrationTest < IntakeUraInactivityIntegrationTest
     @conversation.branef_attendances.open.sole
   end
 
+  def test_broker_restart_arms_a_fresh_deadline_without_a_new_customer_message
+    attendance = begin_menu
+    previous_wait = attendance.resolution.fetch('ura_wait')
+    @conversation.update!(status: :open, assignee: @user)
+    mirror('incoming', 'Mensagem recebida durante atendimento humano')
+    latest_input = @conversation.messages.incoming.maximum(:id)
+    @conversation.update!(assignee: nil)
+    @http.post("/api/v1/accounts/#{@account.id}/conversations/#{@conversation.display_id}/toggle_status",
+               params: { status: 'pending', jrc_restart_ura: true },
+               headers: { 'api_access_token' => @access_token.token }, as: :json)
+    assert_equal 200, @http.response.status
+
+    travel 6.minutes do
+      mirror('outgoing', 'Nova saudação sintética')
+      mirror('outgoing', MENU)
+      wait = attendance.reload.resolution.fetch('ura_wait')
+      assert_equal 'armed', wait.fetch('state')
+      refute_equal previous_wait.fetch('episode_key'), wait.fetch('episode_key')
+      assert_equal latest_input, wait.fetch('last_incoming_id')
+      assert_in_delta 600, Time.iso8601(wait.fetch('deadline')) - Time.current, 1
+      JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id)
+      assert_empty inactivity_demands
+    end
+  end
+
   def test_new_attendance_can_enter_pending_after_the_incoming_mirror
     @conversation.open!
     mirror('incoming', 'Entrada sintética em conversa aberta')
