@@ -7,7 +7,7 @@ module IntakeUraBoundaryCases
     demand = inactivity_demands.sole
     mirror('incoming', 'Novo assunto')
     current = @conversation.branef_attendances.open.sole
-    assert_not_equal previous.id, current.id
+    assert previous.id != current.id
     assert_equal @conversation.messages.incoming.maximum(:id), current.first_message_id
     mirror('outgoing', self.class::MENU)
     repeat_delivery(demand)
@@ -30,6 +30,17 @@ module IntakeUraBoundaryCases
     mirror('incoming', '3')
     mirror('outgoing', 'Agradecemos seu contato e até mais! 🥰')
     attendance
+  end
+
+  def test_standard_menu_closes_pgcp_without_borrowing_another_systems_category
+    choice = JrcServiceDesk::Intake::UraSelection
+    city = choice.select({ 'system' => 'sivisa_plus' }, "Município\n3 - Maringá", '3')
+    person = choice.select(city, "Perfil\n1 - Sou um Estabelecimento", '1')
+    selected = choice.select(person, "Menu\n9 - O sistema solicita PBA para Licença Inicial ou Renovação", '9')
+    assert_equal %w[sivisa_plus maringa regulado question documentacao], selected.values_at(*%w[system location profile reason subject])
+    assert_equal({ 'system' => 'pgcp' }, choice.select(selected, "Sistema\n3 - PGCP", '3'))
+    assert_empty choice.select(selected, "Menu\n9 - Outro assunto", '0')
+    assert_nil choice.select(person, "Menu\n9 - Outro assunto", '9')['subject']
   end
 
   def assert_separate_results(previous, current, demand)

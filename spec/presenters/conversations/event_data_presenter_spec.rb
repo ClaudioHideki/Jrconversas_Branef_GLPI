@@ -55,6 +55,8 @@ RSpec.describe Conversations::EventDataPresenter do
         attendance.update!(state: 'confirmed', resolution: { 'n3_group_id' => 3, 'requester_email' => 'synthetic@example.org' })
         expect(presenter.push_data[:branef_resolution]).to include(n3_waiting: true, escalated: true)
         expect(presenter.push_data[:branef_resolution].keys).not_to include(:requester_email, :remote_id)
+        attendance.update!(closed_at: Time.current)
+        expect(presenter.push_data[:branef_resolution]).to include(n3_waiting: false, escalated: true)
         attendance.update!(resolution: attendance.resolution.merge('n3_return' => { 'status' => 5 }))
         expect(presenter.push_data[:branef_resolution]).to include(n3_waiting: false, escalated: true)
       end
