@@ -38,6 +38,6 @@ class JrcServiceDesk::BranefResolution::HandoffNote
   end
 
   def description
-    @input['description'].to_s.gsub(/\b\d{2,3}[. ]?\d{3}[. ]?\d{3}(?:[\/ ]?\d{4})?[- ]?\d{2}\b/, '[documento]').strip.first(1600)
+    @input['description'].to_s.gsub(%r{\b\d{2,3}[. ]?\d{3}[. ]?\d{3}(?:[/ ]?\d{4})?[- ]?\d{2}\b}, '[documento]').strip.first(1600)
   end
 end
