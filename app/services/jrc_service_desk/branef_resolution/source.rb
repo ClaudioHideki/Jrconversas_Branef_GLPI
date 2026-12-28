@@ -18,6 +18,10 @@ class JrcServiceDesk::BranefResolution::Source
   end
 
   def deliver!
+    JrcServiceDesk::BranefResolution::EscalationReceipt.set(attendance: @attendance) { deliver_ticket! }
+  end
+
+  def deliver_ticket!
     ticket = existing_ticket
     return confirm_completed_ticket(ticket) if ticket && @selection['n3_return'] && expected_status == 5
 

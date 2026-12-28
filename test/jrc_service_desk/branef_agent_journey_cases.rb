@@ -38,7 +38,8 @@ module BranefAgentJourneyCases
     assert_equal 200, http.response.status, http.response.body
     cycle = @conversation.branef_attendances.sole
     2.times { JrcServiceDesk::BranefResolutionJob.perform_now(cycle.id) }
-    assert_equal 'confirmed', cycle.reload.state, cycle.error_code
+    assert_equal 'confirmed', cycle.reload.state, [cycle.error_code, cycle.remote_id,
+      JrcServiceDesk::GlpiCommand.where(account_id: @account.id).pluck(:operation, :state, :error_code)].inspect
     assert_equal 1, ticket_creations.size
     @remote.rows.fetch("Ticket/#{cycle.remote_id}")
   end
@@ -58,6 +59,16 @@ module BranefAgentJourneyCases
       assert_equal 1, ticket.fetch('status').to_i
       assert_equal 21, ticket.fetch('_groups_id_assign').to_i
       assert_nil ticket['_users_id_assign']
+      access = JrcServiceDesk::Glpi::Access.new(account: @account, user: @user, account_user: @member).ready!
+      assert_raises(Pundit::NotAuthorizedError) { access.authorize_ticket!(@remote, ticket) }
+      cycle = @conversation.branef_attendances.sole
+      JrcServiceDesk::BranefResolution::EscalationReceipt.set(attendance: cycle) do
+        access.authorize_ticket!(@remote, ticket)
+        assert_raises(Pundit::NotAuthorizedError) { access.authorize_ticket!(@remote, ticket.merge('name' => 'Other protocol')) }
+      end
+      ticket['status'] = 5
+      simulate_solution(cycle)
+      assert_equal 1, @conversation.messages.where(private: true).where('content LIKE ?', '%Synthetic N3 solution%').count
     end
   end
 end

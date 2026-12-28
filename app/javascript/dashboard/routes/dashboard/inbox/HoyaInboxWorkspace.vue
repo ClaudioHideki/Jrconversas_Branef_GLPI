@@ -75,6 +75,7 @@ const props = defineProps({
   conversationError: { type: Boolean, default: false },
   canLoadMore: { type: Boolean, default: false },
   ready: { type: Boolean, default: true },
+  restoringWindow: { type: Boolean, default: false },
   softphoneAccess: { type: Boolean, default: false },
 });
 const emit = defineEmits([
@@ -196,6 +197,33 @@ const listCount = computed(() => {
     ? loaded
     : `${loaded}/${props.conversationTotal}`;
 });
+const listViewport = ref(null);
+let previousViewport;
+watch(
+  () => props.ready,
+  async ready => {
+    if (!ready) {
+      previousViewport =
+        props.restoringWindow && listViewport.value
+          ? {
+              position: listViewport.value.scrollTop,
+              conversation: props.currentConversationId,
+            }
+          : null;
+      return;
+    }
+    const saved = previousViewport;
+    previousViewport = null;
+    if (!saved || !props.branefWorkspace) return;
+    await nextTick();
+    if (
+      listViewport.value &&
+      props.ready &&
+      saved.conversation === props.currentConversationId
+    )
+      listViewport.value.scrollTop = saved.position;
+  }
+);
 const hasSelection = computed(
   () =>
     !phoneOpen.value &&
@@ -1079,7 +1107,10 @@ onBeforeUnmount(() => {
             </option>
           </select>
         </header>
-        <div class="min-h-0 flex-1 overflow-y-auto bg-n-slate-2 p-2.5">
+        <div
+          ref="listViewport"
+          class="min-h-0 flex-1 overflow-y-auto bg-n-slate-2 p-2.5"
+        >
           <InboxChannelGroups
             v-if="
               ready &&

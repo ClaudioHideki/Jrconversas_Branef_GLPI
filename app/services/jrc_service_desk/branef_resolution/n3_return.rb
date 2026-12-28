@@ -14,7 +14,7 @@ class JrcServiceDesk::BranefResolution::N3Return
 
   def call
     authorize!
-    result = read_solution
+    result = JrcServiceDesk::BranefResolution::EscalationReceipt.set(attendance: @attendance) { read_solution }
     return unless result
 
     @conversation.with_lock do

@@ -78,6 +78,8 @@ class JrcServiceDesk::Glpi::Access
 
       actor['users_id'].to_s == glpi_user_id.to_s && [1, 2].include?(actor['type'].to_i)
     end
+    return if !authorized && JrcServiceDesk::BranefResolution::EscalationReceipt.allowed?(self, client, ticket)
+
     raise Pundit::NotAuthorizedError unless authorized
   end
 

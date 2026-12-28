@@ -9,7 +9,7 @@ module JrcServiceDesk::Intake::UraMenuTurns
   def observe_turn(message, user, token)
     return unless @wait && original_actor?(user, token)
 
-    if return_from_closed_hours?(message)
+    if awaiting_first_prompt?(message)
       update('entry', 'last_incoming_id' => message.id)
     elsif subsequent_input?(message)
       update('cancelled', 'revision' => @conversation.jrc_effect_control_revision, 'last_incoming_id' => message.id)
@@ -22,8 +22,10 @@ module JrcServiceDesk::Intake::UraMenuTurns
     %w[entry cancelled armed].include?(@wait['state']) && message.outgoing? && message.sender == user
   end
 
-  def return_from_closed_hours?(message)
-    @wait['state'] == 'outside_hours' && new_customer_input?(message) && same_prompt_owner? &&
+  # Several customer messages can arrive before the first prompt is mirrored.
+  # Advance only the input watermark. The menu itself starts the deadline.
+  def awaiting_first_prompt?(message)
+    %w[entry outside_hours].include?(@wait['state']) && new_customer_input?(message) && same_prompt_owner? &&
       selected_menu? && @conversation.jrc_effect_control_revision == @wait.fetch('revision')
   end
 

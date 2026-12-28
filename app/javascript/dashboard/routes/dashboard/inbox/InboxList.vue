@@ -55,6 +55,7 @@ const voiceLoading = ref(false);
 const contactCenterContext = ref(null);
 const voiceError = ref(false);
 const isInitializing = ref(true);
+const restoringWindow = ref(false);
 let accountGeneration = 0;
 let voiceGeneration = 0;
 let sharingGeneration = 0;
@@ -683,7 +684,8 @@ watch(
     hasContactCenter,
   ],
   async () => {
-    const pages = loadedWindow?.key === windowKey() ? loadedWindow.pages : 1;
+    restoringWindow.value = loadedWindow?.key === windowKey();
+    const pages = restoringWindow.value ? loadedWindow.pages : 1;
     accountGeneration += 1;
     sharingGeneration += 1;
     sharingDirty = false;
@@ -772,6 +774,7 @@ onBeforeUnmount(() => {
     :context="contactCenterContext"
     :loading="isCurrentListLoading"
     :ready="!isInitializing"
+    :restoring-window="restoringWindow"
     :softphone-access="hasSoftphoneAccess"
     :voice-error="voiceError"
     :conversation-error="channelFilter !== 'voice' && conversationError"
