@@ -32,7 +32,7 @@ module IntakeUraMenuResumeCases
   def assert_new_deadline(attendance, previous_wait, latest_input)
     wait = attendance.resolution.fetch('ura_wait')
     assert_equal 'armed', wait.fetch('state')
-    assert previous_wait.fetch('episode_key') != wait.fetch('episode_key')
+    assert previous_wait.fetch('episode_key') != wait.fetch('episode_key'), 'the previous bot episode must be replaced'
     assert_equal latest_input, wait.fetch('last_incoming_id')
     assert_in_delta 600, Time.iso8601(wait.fetch('deadline')) - Time.current, 1
     JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id)

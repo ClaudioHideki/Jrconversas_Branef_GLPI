@@ -28,7 +28,7 @@ module JrcServiceDesk::Intake::UraMenuResume
     @attendance = @conversation.branef_attendances.open.find_by(state: 'open')
     return unless @attendance && resumable_wait?(user, token)
 
-    incoming = @conversation.messages.incoming.order(id: :desc).first
+    incoming = @conversation.messages.incoming.reorder(id: :desc).first
     return unless incoming && live_mirror?(incoming) && incoming.sender == @conversation.contact
 
     capture_entry(user, token, incoming.id)
