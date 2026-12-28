@@ -16,6 +16,26 @@ module BranefRouteFixtures
     ['pgcp', nil, 'sesab', 'pgcp', '#0693E3']
   ].freeze
 
+  def test_authenticated_menu_can_fill_a_partial_handoff_for_the_same_profile
+    attendance = @conversation.branef_attendances.open.sole
+    attendance.update!(resolution: { 'ura_wait' => { 'state' => 'cancelled', 'navigation' => BAHIA_SELECTION } })
+    transfer(@input.merge('reason' => '', 'subject' => ''))
+    assert_prefilled_category(preview)
+    assert_empty @remote.writes
+  end
+
+  def test_bot_uses_only_an_unambiguous_route_for_the_current_inbox
+    choice = JrcServiceDesk::Intake::UraSelection
+    path = BAHIA_SELECTION
+    expected = bahia_route.slice('entity_id', 'category_id')
+    assert_equal expected, choice.bot_route(@conversation, path)
+    assert_equal expected.slice('entity_id'), choice.bot_route(@conversation, path.except('subject'))
+    assert_empty choice.bot_route(@conversation, path.merge('location' => 'maringa'))
+    @config.update!(current: false)
+    create_configuration(@config.catalogue, [bahia_route, bahia_route.merge('category_id' => 59)], 4)
+    assert_equal expected.slice('entity_id'), choice.bot_route(@conversation, path)
+  end
+
   private
 
   def configure_glpi_source
@@ -162,26 +182,6 @@ class BranefRouteHandoffIntegrationTest < IntakeDeliveryTest
     assert_empty @remote.writes
     result = close_with_edited_subject(draft)
     assert_confirmed_ticket(result)
-  end
-
-  def test_authenticated_menu_can_fill_a_partial_handoff_for_the_same_profile
-    attendance = @conversation.branef_attendances.open.sole
-    attendance.update!(resolution: { 'ura_wait' => { 'state' => 'cancelled', 'navigation' => BAHIA_SELECTION } })
-    transfer(@input.merge('reason' => '', 'subject' => ''))
-    assert_prefilled_category(preview)
-    assert_empty @remote.writes
-  end
-
-  def test_bot_uses_only_an_unambiguous_route_for_the_current_inbox
-    choice = JrcServiceDesk::Intake::UraSelection
-    path = BAHIA_SELECTION
-    expected = bahia_route.slice('entity_id', 'category_id')
-    assert_equal expected, choice.bot_route(@conversation, path)
-    assert_equal expected.slice('entity_id'), choice.bot_route(@conversation, path.except('subject'))
-    assert_empty choice.bot_route(@conversation, path.merge('location' => 'maringa'))
-    @config.update!(current: false)
-    create_configuration(@config.catalogue, [bahia_route, bahia_route.merge('category_id' => 59)], 4)
-    assert_equal expected.slice('entity_id'), choice.bot_route(@conversation, path)
   end
 
   def test_only_a_profile_applies_its_label_and_offers_manual_category

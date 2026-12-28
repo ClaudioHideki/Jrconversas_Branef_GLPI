@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
+require_relative 'intake_ura_selection_cases'
+
 module IntakeUraBoundaryCases
+  include IntakeUraSelectionCases
+
   def test_new_customer_input_during_faq_delivery_has_its_own_protocol
     configure_bot_queue
     previous = close_synthetic_faq
@@ -14,6 +18,33 @@ module IntakeUraBoundaryCases
     assert_separate_results(previous, current, demand)
   ensure
     ENV['BRANEF_GLPI_BOT_GROUP_ID'] = @previous_bot
+  end
+
+  def test_human_resolution_during_faq_delivery_surveys_only_the_new_protocol_once
+    configure_bot_queue
+    close_synthetic_faq
+    demand = inactivity_demands.sole
+    mirror('incoming', 'Outro assunto')
+    current = @conversation.branef_attendances.open.sole
+    repeat_delivery(demand)
+    assert_equal 'confirmed', demand.reload.state
+    @inbox.update!(csat_survey_enabled: true, csat_config: { 'message' => 'Synthetic survey' })
+    resolve_next_human_attendance
+    event = Events::Base.new('conversation.status_changed', Time.current, conversation: @conversation.reload)
+    2.times { CsatSurveyListener.instance.conversation_status_changed(event) }
+    invitation = @conversation.messages.where(content_type: :input_csat).sole
+    assert_equal current.protocol, invitation.content_attributes.fetch('branef_protocol')
+  ensure
+    ENV['BRANEF_GLPI_BOT_GROUP_ID'] = @previous_bot
+  end
+
+  def resolve_next_human_attendance
+    @conversation.reload.update!(status: :open, assignee: @user)
+    @configuration.update!(current: false)
+    @delivery_configuration.update!(current: true)
+    request = JrcServiceDesk::BranefResolution::Request.new(@conversation, @member)
+    request.close(configuration_id: @delivery_configuration.id, route_index: 0, subject: 'Segundo assunto')
+    assert @conversation.reload.resolved?
   end
 
   def test_standard_menu_closes_pgcp_with_readable_title
@@ -30,48 +61,6 @@ module IntakeUraBoundaryCases
     mirror('incoming', '3')
     mirror('outgoing', 'Agradecemos seu contato e até mais! 🥰')
     attendance
-  end
-
-  def test_standard_menu_closes_pgcp_without_borrowing_another_systems_category
-    choice = JrcServiceDesk::Intake::UraSelection
-    city = choice.select({ 'system' => 'sivisa_plus' }, "Município\n3 - Maringá", '3')
-    person = choice.select(city, "Perfil\n1 - Sou um Estabelecimento", '1')
-    selected = choice.select(person, "Menu\n9 - O sistema solicita PBA para Licença Inicial ou Renovação", '9')
-    assert_equal %w[sivisa_plus maringa regulado question documentacao], selected.values_at(*%w[system location profile reason subject])
-    assert_equal({ 'system' => 'pgcp' }, choice.select(selected, "Sistema\n3 - PGCP", '3'))
-    assert_empty choice.select(selected, "Menu\n9 - Outro assunto", '0')
-    assert_nil choice.select(person, "Menu\n9 - Outro assunto", '9')['subject']
-  end
-
-  def test_bot_group_must_be_recursive_and_have_a_verified_ancestor
-    group = { 'entities_id' => 1, 'is_recursive' => 1 }
-    rows = { 'Entity/24' => { 'id' => 24, 'entities_id' => 10 }, 'Entity/10' => { 'id' => 10, 'entities_id' => 1 } }
-    client = Object.new
-    client.define_singleton_method(:get) { |path| rows.fetch(path) }
-    policy = JrcServiceDesk::Intake::UraBotGroup
-    assert policy.applies?(client, group, 24)
-    assert_equal false, policy.applies?(client, group.merge('is_recursive' => 0), 24)
-    rows['Entity/10']['entities_id'] = 24
-    assert_equal false, policy.applies?(client, group, 24)
-    rows['Entity/10']['entities_id'] = 0
-    assert_equal false, policy.applies?(client, group, 24)
-  end
-
-  def test_menu_choices_are_saved_before_the_automatic_farewell
-    attendance = begin_menu
-    mirror('incoming', '1')
-    choose('2', 'SIVISA+ (Maringá, Itabuna e Alagoinhas)')
-    choose('3', 'Maringá')
-    choose('1', 'Sou um Estabelecimento')
-    choose('9', 'O sistema solicita PBA para Licença Inicial ou Renovação')
-    path = attendance.reload.resolution.dig('ura_wait', 'navigation')
-    assert_equal %w[sivisa_plus maringa regulado question documentacao], path.values_at(*%w[system location profile reason subject])
-  end
-
-  def choose(number, label)
-    hint = JrcServiceDesk::Intake::UraPrompt::BACK_HINT
-    mirror('outgoing', "Escolha uma opção\n#{number} - #{label}\n#{hint}")
-    mirror('incoming', number)
   end
 
   def assert_separate_results(previous, current, demand)
@@ -91,7 +80,9 @@ module IntakeUraBoundaryCases
     links = JrcServiceDesk::GlpiReferenceLink.where(conversation: @conversation).joins(:glpi_reference)
     demands = JrcServiceDesk::IntakeDemand.where(conversation: @conversation)
     assert_equal 1, links.count
-    records = JrcServiceDesk::BranefResolution::TicketCycle.current_records(demands, links, current, 1.day.ago)
-    records.each { |rows| assert_empty rows.to_a }
+    active, visible = JrcServiceDesk::BranefResolution::TicketCycle.current_records(demands, links, current, 1.day.ago)
+    # The fixture also creates a standalone, unlinked request. Only the prior cycle is excluded.
+    assert_equal [@demand.id], active.ids
+    assert_empty visible.to_a
   end
 end

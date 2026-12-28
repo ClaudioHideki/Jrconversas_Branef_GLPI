@@ -28,19 +28,29 @@ class JrcServiceDesk::Intake::UraCycleBoundary
     prior = cycles.find_by(id: source['attendance_id'], state: 'closed')
     return unless prior&.closed_at && matches?(demand, prior, prior.resolution['ura_wait'])
 
-    first = prior.resolution[KEY]
-    return unless first && prior.last_message_id && first > prior.last_message_id && cycles.where('id > ?', prior.id).exists?(first_message_id: first)
+    prior if next_cycle?(cycles, prior)
+  end
 
-    prior
+  def self.next_cycle?(cycles, prior)
+    first = prior.resolution[KEY]
+    first && prior.last_message_id && first > prior.last_message_id && cycles.where('id > ?', prior.id).exists?(first_message_id: first)
   end
 
   def self.matches?(demand, attendance, wait)
-    return false unless demand && wait && wait['state'] == 'admitted' && wait['demand_id'] == demand.id
+    return false unless demand && wait && wait['state'] == 'admitted'
+    return false if attendance.account_user_id || attendance.resolution['human_handoff']
 
-    source = demand.source_context
-    source['ura_inactivity'] == true && source['attendance_id'] == attendance.id && source['branef_protocol'] == attendance.protocol &&
-      source['last_incoming_id'] == wait['last_incoming_id'] && demand.episode_key == wait['episode_key'] &&
-      demand.account_user_id == wait['member_id'] && attendance.account_user_id.nil? && !attendance.resolution['human_handoff']
+    same_episode?(demand, wait) && same_protocol?(demand, attendance)
   end
-  private_class_method :matches?
+
+  def self.same_protocol?(demand, attendance)
+    source = demand.source_context
+    source['ura_inactivity'] == true && source['attendance_id'] == attendance.id && source['branef_protocol'] == attendance.protocol
+  end
+
+  def self.same_episode?(demand, wait)
+    wait['demand_id'] == demand.id && demand.source_context['last_incoming_id'] == wait['last_incoming_id'] &&
+      demand.episode_key == wait['episode_key'] && demand.account_user_id == wait['member_id']
+  end
+  private_class_method :matches?, :same_episode?, :same_protocol?, :next_cycle?
 end

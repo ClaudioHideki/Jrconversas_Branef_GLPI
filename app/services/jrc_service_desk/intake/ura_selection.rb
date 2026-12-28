@@ -83,15 +83,21 @@ class JrcServiceDesk::Intake::UraSelection
   def self.bot_route(conversation, path)
     return {} unless path && path['location'] && path['system']
 
-    config = JrcServiceDesk::IntakeConfiguration.find_by(account_id: conversation.account_id, inbox_id: conversation.inbox_id,
-                                                        current: true, enabled: true, remote_writes_enabled: true)
+    config = JrcServiceDesk::IntakeConfiguration.find_by(
+      account_id: conversation.account_id, inbox_id: conversation.inbox_id, current: true, enabled: true, remote_writes_enabled: true
+    )
     return {} unless config
 
     route = match(config, path)
     return route.slice('entity_id', 'category_id') if route
 
+    location_route(config, path)
+  end
+
+  def self.location_route(config, path)
     rows = config.mappings.fetch('routes').select { |row| row.values_at('system', 'location') == path.values_at('system', 'location') }
     ids = rows.pluck('entity_id').compact.uniq
     ids.one? ? { 'entity_id' => ids.first } : {}
   end
+  private_class_method :option_label, :destination_choice, :classify, :location_route
 end
