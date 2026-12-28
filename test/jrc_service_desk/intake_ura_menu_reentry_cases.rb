@@ -5,6 +5,44 @@ require_relative 'intake_single_thread_cases'
 module IntakeUraMenuReentryCases
   include IntakeSingleThreadCases
 
+  def review_closure(cycle)
+    JrcServiceDesk::Intake::MenuClosureReview.record!(
+      @conversation, attendance_id: cycle&.id, revision: @conversation.jrc_effect_control_revision,
+      message_id: @conversation.messages.maximum(:id), reason: 'reviewed historical resolution'
+    )
+  end
+
+  def test_review_does_not_send_and_only_next_customer_input_releases_historical_assignment
+    select_config(configuration_without_category)
+    @conversation.update!(team: @account.teams.create!(name: 'Legacy'), status: :resolved)
+    @conversation.messages.create!(account: @account, inbox: @inbox, message_type: :activity, content: 'Resolved')
+    @conversation.reload
+    reentry = JrcServiceDesk::Intake::ResolvedMenuReentry
+    refute reentry.available?(@conversation, nil)
+    count = @conversation.messages.count
+    review_closure(nil)
+    assert_equal count, @conversation.messages.count
+    assert @conversation.reload.team_id
+    assert reentry.available?(@conversation, nil)
+    mirror('incoming', 'oi')
+    assert @conversation.reload.pending?
+    assert_nil @conversation.team_id
+    assert_equal 'entry', @conversation.branef_attendances.open.sole.resolution.dig('ura_wait', 'state')
+  end
+
+  def test_review_is_bound_to_revision_and_closed_cycle
+    previous = closed_human_attendance(assignee: @user)
+    previous.update!(resolution: previous.resolution.except('closed_control'), state: 'closed')
+    @conversation.reload
+    review_closure(previous)
+    assert JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation.reload, previous)
+    @conversation.update!(assignee: nil)
+    @conversation.update!(assignee: @user)
+    refute JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation.reload, previous)
+    @conversation.update!(status: :open)
+    assert_raises(ArgumentError) { review_closure(previous) }
+  end
+
   def test_resolved_human_queue_reenters_the_pilot_on_a_new_public_greeting
     select_config(configuration_without_category)
     previous = closed_human_attendance

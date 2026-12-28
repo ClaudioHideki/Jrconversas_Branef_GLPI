@@ -114,6 +114,10 @@ describe('omnichannel inbox', () => {
       .trigger('click');
     await flushPromises();
     expect(wrapper.get('h1').text()).toContain('31/31');
+    store.commit(mutationTypes.INVALIDATE_CONVERSATION_ACCESS);
+    await store.dispatch('emptyAllConversations');
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toContain('31/31');
     let done;
     ConversationAPI.sharedContext.mockImplementationOnce(
       () =>
@@ -151,11 +155,25 @@ describe('omnichannel inbox', () => {
     await flushPromises();
     expect(wrapper.get('h1').text()).toContain('25/26');
 
+    let resume;
+    ConversationAPI.sharedContext.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resume = resolve;
+        })
+    );
+
     const remaining = rows.slice(1);
     store.state.workspaceTotal = remaining.length;
     store.state.workspacePages = [remaining];
     store.commit(mutationTypes.INVALIDATE_CONVERSATION_ACCESS);
     await store.dispatch('emptyAllConversations');
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toContain('CHAT_LIST.LOADING');
+    expect(wrapper.findAll('[data-testid="conversation"]')).toHaveLength(0);
+    resume({
+      data: { meta: { branef_workspace: true, branef_handling_filter: true } },
+    });
     await flushPromises();
 
     expect(wrapper.get('h1').text()).toContain('25/25');
