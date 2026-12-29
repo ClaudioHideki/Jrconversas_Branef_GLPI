@@ -45,8 +45,10 @@ class JrcServiceDesk::Intake::ResolvedMenuReentry
   end
 
   def self.closure_control_matches?(conversation, attendance, before_message_id: nil)
+    return false unless attendance
+
     current = conversation.slice(*CONTROL_FIELDS)
-    closed = attendance&.resolution&.fetch('closed_control', nil)
+    closed = attendance.resolution['closed_control']
     return true if closed == current
     return false unless closed && closed.except(REVISION) == current.except(REVISION)
     return false unless closed[REVISION].is_a?(Integer)
