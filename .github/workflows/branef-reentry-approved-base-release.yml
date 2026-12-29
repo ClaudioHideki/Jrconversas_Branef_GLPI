@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
-      SOURCE_SHA: 3ed7b682302d32634c5c03a2e5c9869e78fc94e3
+      SOURCE_SHA: 299481366423334dd37447e1a1052fa12c9beca2
       BASE_SHA: 28746d255570150f57def92e66b8cc27fb269ed3
       BASE_IMAGE: ghcr.io/claudiohideki/jrconversas_branef_glpi@sha256:a525d53545da24f35ee1e3414dacfee6ecbdc5bdf808ab97300ef83fcaa71214
       IMAGE: claudiohideki/jrconversas_branef_glpi
@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3ed7b682302d32634c5c03a2e5c9869e78fc94e3
+          ref: 299481366423334dd37447e1a1052fa12c9beca2
           fetch-depth: 0
           persist-credentials: false
       - name: Confirmar a revisão, os testes aprovados e os arquivos de aplicação
@@ -34,7 +34,7 @@ jobs:
           git merge-base --is-ancestor "$BASE_SHA" "$SOURCE_SHA"
           expected=$(printf '%s\n' $PATCH_FILES)
           test "$(git diff --name-only "$BASE_SHA" "$SOURCE_SHA" -- . ":!.github/workflows" ":!test")" = "$expected"
-          for run in 52555417350 52555426556 52555610583; do
+          for run in 52557489223 52557496139 52557502093; do
             gh run view "$run" --json conclusion,headSha,status | jq -e --arg sha "$SOURCE_SHA" \
               '.headSha==$sha and .status=="completed" and .conclusion=="success"' >/dev/null
           done
