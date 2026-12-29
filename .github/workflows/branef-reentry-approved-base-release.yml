@@ -1,7 +1,5 @@
-name: BRANEF - imagem de reentrada a partir da base aprovada
+name: BRANEF - imagem URA 24h a partir da base aprovada
 on:
-  push:
-    branches: [codex/branef-reentrada-release-2912]
   workflow_dispatch:
 
 permissions:
@@ -14,61 +12,59 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
-      SOURCE_SHA: 28746d255570150f57def92e66b8cc27fb269ed3
-      BASE_SHA: 37134c49104d4058fcbdffaceb6340d7c1f57cc0
-      BASE_IMAGE: ghcr.io/claudiohideki/jrconversas_branef_glpi@sha256:43f41a032109c82e56bbdc7b5e96c3cd12640ab1815569035ce11a8c09ce158d
+      SOURCE_SHA: 3ed7b682302d32634c5c03a2e5c9869e78fc94e3
+      BASE_SHA: 28746d255570150f57def92e66b8cc27fb269ed3
+      BASE_IMAGE: ghcr.io/claudiohideki/jrconversas_branef_glpi@sha256:a525d53545da24f35ee1e3414dacfee6ecbdc5bdf808ab97300ef83fcaa71214
       IMAGE: claudiohideki/jrconversas_branef_glpi
-      PATCH_FILE: app/services/jrc_service_desk/intake/resolved_menu_reentry.rb
+      PATCH_FILES: app/services/jrc_service_desk/glpi/branef_bot_report.rb app/services/jrc_service_desk/intake/ura_hours.rb app/services/jrc_service_desk/intake/ura_menu_clock.rb
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 28746d255570150f57def92e66b8cc27fb269ed3
+          ref: 3ed7b682302d32634c5c03a2e5c9869e78fc94e3
           fetch-depth: 0
           persist-credentials: false
-      - name: Confirmar a revisão, os testes aprovados e o único arquivo de aplicação alterado
+      - name: Confirmar a revisão, os testes aprovados e os arquivos de aplicação
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = 'ClaudioHideki/Jrconversas_Branef_GLPI'
-          test "$GITHUB_REF_NAME" = 'codex/branef-reentrada-release-2912'
+          test "$GITHUB_REF_NAME" = 'codex/branef-ura24-2912'
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           git merge-base --is-ancestor "$BASE_SHA" "$SOURCE_SHA"
-          expected=$(printf '%s\n' '.github/workflows/branef-entry-reconciliation.yml' "$PATCH_FILE" 'test/jrc_service_desk/intake_closure_review_cases.rb')
-          test "$(git diff --name-only "$BASE_SHA" "$SOURCE_SHA")" = "$expected"
-          for run in 52523553234 52523584744; do
+          expected=$(printf '%s\n' $PATCH_FILES)
+          test "$(git diff --name-only "$BASE_SHA" "$SOURCE_SHA" -- . ":!.github/workflows" ":!test")" = "$expected"
+          for run in 52555417350 52555426556 52555610583; do
             gh run view "$run" --json conclusion,headSha,status | jq -e --arg sha "$SOURCE_SHA" \
               '.headSha==$sha and .status=="completed" and .conclusion=="success"' >/dev/null
           done
-          gh run view 52523591271 --json headSha,jobs | jq -e --arg sha "$SOURCE_SHA" \
-            '.headSha==$sha and ([.jobs[] | select(.name=="glpi-integration" or .name=="glpi-frontend")]| length==2 and all(.conclusion=="success"))' >/dev/null
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Gerar imagem a partir do digest aprovado com a única alteração de runtime
+      - name: Gerar imagem a partir do digest aprovado com as alterações da URA
         run: |
           set -euo pipefail
           docker pull --platform linux/amd64 "$BASE_IMAGE"
           test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$BASE_IMAGE")" = "$BASE_SHA"
           test "$(docker run --rm --network none --entrypoint cat "$BASE_IMAGE" /app/.git_sha)" = "$BASE_SHA"
           context_dir=$(mktemp -d)
-          install -m 0644 "$PATCH_FILE" "$context_dir/resolved_menu_reentry.rb"
+          for file in $PATCH_FILES; do install -Dm0644 "$file" "$context_dir/$file"; done
           printf '%s\n' "$SOURCE_SHA" > "$context_dir/revision"
           cat > "$context_dir/Dockerfile" <<'DOCKER'
           ARG BASE_IMAGE
           FROM $BASE_IMAGE
           ARG SOURCE_SHA
           LABEL org.opencontainers.image.revision=$SOURCE_SHA
-          COPY --chmod=0644 resolved_menu_reentry.rb /app/app/services/jrc_service_desk/intake/resolved_menu_reentry.rb
+          COPY app/ /app/app/
           COPY --chmod=0644 revision /app/.git_sha
           DOCKER
           ref="ghcr.io/$IMAGE:sha-$SOURCE_SHA"
           docker build --network none --platform linux/amd64 --build-arg BASE_IMAGE="$BASE_IMAGE" \
             --build-arg SOURCE_SHA="$SOURCE_SHA" -t "$ref" "$context_dir"
-          docker run --rm --network none --entrypoint ruby "$ref" -c "/app/$PATCH_FILE"
-          docker run --rm --network none --entrypoint cat "$ref" "/app/$PATCH_FILE" | cmp - "$PATCH_FILE"
+          for file in $PATCH_FILES; do docker run --rm --network none --entrypoint ruby "$ref" -c "/app/$file"; done
+          for file in $PATCH_FILES; do docker run --rm --network none --entrypoint cat "$ref" "/app/$file" | cmp - "$file"; done
           test "$(docker run --rm --network none --entrypoint cat "$ref" /app/.git_sha)" = "$SOURCE_SHA"
           for key in Entrypoint Cmd User WorkingDir; do
             test "$(docker image inspect -f "{{json .Config.$key}}" "$ref")" = "$(docker image inspect -f "{{json .Config.$key}}" "$BASE_IMAGE")"
@@ -87,7 +83,7 @@ jobs:
           docker pull --platform linux/amd64 "$ref"
           test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = "$SOURCE_SHA"
           test "$(docker run --rm --network none --entrypoint cat "$ref" /app/.git_sha)" = "$SOURCE_SHA"
-          docker run --rm --network none --entrypoint cat "$ref" "/app/$PATCH_FILE" | cmp - "$PATCH_FILE"
+          for file in $PATCH_FILES; do docker run --rm --network none --entrypoint cat "$ref" "/app/$file" | cmp - "$file"; done
           echo "Digest: $digest"
           echo "Revisão: $SOURCE_SHA"
           printf 'Base %s\nRevisão %s\nImagem %s\n' "$BASE_IMAGE" "$SOURCE_SHA" "$ref" >> "$GITHUB_STEP_SUMMARY"
