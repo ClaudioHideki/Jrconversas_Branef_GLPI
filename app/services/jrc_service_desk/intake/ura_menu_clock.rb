@@ -78,7 +78,7 @@ class JrcServiceDesk::Intake::UraMenuClock
     @attendance = attendance
     @wait = attendance.resolution[WAIT]
     return unless due?
-    return update('cancelled') unless unchanged? && selected_menu?
+    return update('cancelled') unless current_menu?
 
     config = configuration
     return update('category_pending') unless classification_ready?(config)
@@ -195,6 +195,8 @@ class JrcServiceDesk::Intake::UraMenuClock
     entered_pending = @wait.fetch('origin').fetch('conversation_status') != 'pending' && @conversation.pending?
     @wait.fetch('revision') + (entered_pending ? 2 : 1)
   end
+
+  def current_menu? = unchanged? && selected_menu?
 
   def unchanged?
     JrcServiceDesk::Intake::UraInactivity.waiting_for_customer?(@conversation) &&
