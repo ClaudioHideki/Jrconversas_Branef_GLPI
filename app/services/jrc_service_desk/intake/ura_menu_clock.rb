@@ -84,6 +84,9 @@ class JrcServiceDesk::Intake::UraMenuClock
     return update('category_pending') unless classification_ready?(config)
     return update('configuration_changed') if @wait['state'] == 'armed' && @wait['configuration_id'] != config.id.to_s
 
+    hours = JrcServiceDesk::Intake::UraHours
+    return hours.abandon(@conversation, @attendance, @wait) if hours.local_timeout?(@conversation, @wait)
+
     create_demand(config)
   end
 

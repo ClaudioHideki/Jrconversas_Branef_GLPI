@@ -12,6 +12,28 @@ class JrcServiceDesk::Intake::UraHours
     'pgcp' => ['PGCP', 'a secretaria desejada', { 'SESAB' => 2, 'SAEB' => 14, 'SEDUR' => 11 }]
   }.freeze
 
+  # Use the deadline even if the job runs after the office opens.
+  def self.local_timeout?(conversation, wait)
+    return false unless conversation.account.custom_attributes['branef_ura24_inbox'] == conversation.inbox_id
+
+    outside?(Time.iso8601(wait.fetch('deadline')))
+  end
+
+  def self.outside?(time)
+    local = time.in_time_zone('America/Sao_Paulo')
+    local.on_weekend? || local.hour < 9 || local.hour >= (local.friday? ? 16 : 17)
+  end
+
+  def self.abandon(conversation, attendance, wait)
+    return if attendance.resolution['human_handoff'] || attendance.account_user_id || conversation.assignee_agent_bot_id
+
+    JrcServiceDesk::BranefResolution::Transcript.capture_bot!(conversation)
+    data = attendance.reload.resolution.merge('ura_wait' => wait.merge('state' => 'expired_outside_hours'),
+                                              'ura_completion_cause' => 'ura_inactivity')
+    attendance.assign_attributes(state: 'closed', closed_at: Time.current, resolution: data)
+    conversation.finish_reopened_branef!(attendance)
+  end
+
   def self.links(forms)
     forms.map { |name, id| "#{name}: #{URL}#{id}" }.join("\n")
   end

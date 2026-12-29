@@ -80,6 +80,7 @@ class JrcServiceDesk::Glpi::BranefBotReport
       when Inactivity::CAUSE then return 'inactive'
       end
     end
+    return 'inactive' if record.closed_at && prompt['state'] == 'expired_outside_hours'
     return 'other' if record.closed_at
     return 'human' if record.conversation.team_id || record.conversation.assignee_id
     return 'outside_hours' if prompt['state'] == 'outside_hours'

@@ -102,7 +102,7 @@ jobs:
         run: |
           result=0
           bundle exec rubocop app/services/jrc_service_desk/intake/resolved_menu_reentry.rb test/jrc_service_desk/intake_closure_review_cases.rb test/jrc_service_desk/intake_ura_menu_reentry_cases.rb || result=1
-          bundle exec ruby test/jrc_service_desk/intake_ura_menu_clock_integration.rb --name '/during_faq_delivery|standard_menu_closes_pgcp|menu_choices_are_saved|group_must_be_recursive|timeout_closes_the_entry_protocol|agent_followup|assignment_changed_after_close/' || result=1
+          bundle exec ruby test/jrc_service_desk/intake_ura_menu_clock_integration.rb --name '/ura24|during_faq_delivery|standard_menu_closes_pgcp|menu_choices_are_saved|group_must_be_recursive|timeout_closes_the_entry_protocol|agent_followup|assignment_changed_after_close/' || result=1
           bundle exec ruby test/jrc_service_desk/intake_branef_route_handoff_integration.rb --name '/authenticated_menu|unambiguous_route|admin_queue/' || result=1
           bundle exec rubocop app/services/jrc_service_desk/intake/handoff.rb app/services/jrc_service_desk/branef_resolution/{admin_queue,handoff_note}.rb test/jrc_service_desk/intake_branef_admin_queue_cases.rb || result=1
           bundle exec ruby test/jrc_service_desk/branef_ticket_actions_integration.rb --name '/ticket_can_continue|customer_notice_rejects/' || result=1
