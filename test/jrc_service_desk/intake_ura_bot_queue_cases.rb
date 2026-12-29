@@ -49,7 +49,7 @@ module IntakeUraBotQueueCases
     travel_to(Time.iso8601('2026-12-28T09:05:00-03:00'))
     2.times { JrcServiceDesk::UraMenuDeadlineJob.perform_now(attendance.id) }
     assert_local_abandonment(attendance)
-    assert_not_equal attendance.id, begin_menu.id
+    assert_operator begin_menu.id, :>, attendance.id
   ensure
     travel_back
   end
@@ -64,11 +64,11 @@ module IntakeUraBotQueueCases
 
   def test_ura24_weekly_boundaries
     hours = JrcServiceDesk::Intake::UraHours
-    assert_not hours.outside?(Time.iso8601('2026-12-24T16:59:59-03:00'))
+    assert_equal false, hours.outside?(Time.iso8601('2026-12-24T16:59:59-03:00'))
     assert hours.outside?(Time.iso8601('2026-12-24T17:00:00-03:00'))
     assert hours.outside?(Time.iso8601('2026-12-25T16:00:00-03:00'))
     assert hours.outside?(Time.iso8601('2026-12-26T10:00:00-03:00'))
-    assert_not hours.outside?(Time.iso8601('2026-12-28T09:00:00-03:00'))
+    assert_equal false, hours.outside?(Time.iso8601('2026-12-28T09:00:00-03:00'))
   end
 
   private
