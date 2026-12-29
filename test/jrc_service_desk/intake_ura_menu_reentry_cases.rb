@@ -84,6 +84,24 @@ module IntakeUraMenuReentryCases
     assert_nil @conversation.branef_attendances.open.sole.resolution['ura_wait']
   end
 
+  def test_public_agent_followup_after_resolution_preserves_survey_and_allows_reentry
+    previous = closed_human_attendance(assignee: @user)
+    survey = @conversation.messages.create!(account: @account, inbox: @inbox, message_type: :template, content_type: :input_csat)
+    @conversation.messages.create!(account: @account, inbox: @inbox, message_type: :outgoing, sender: @user, content: 'Orientação final')
+    reentry = JrcServiceDesk::Intake::ResolvedMenuReentry
+
+    assert reentry.available?(@conversation.reload, previous)
+    mirror('incoming', '5', metadata: { in_reply_to: survey.id })
+    assert @conversation.reload.resolved?
+    mirror('incoming', 'Olá')
+
+    assert @conversation.reload.pending?
+    assert_nil @conversation.assignee_id
+    assert_nil @conversation.team_id
+    assert_operator previous.protocol, :!=, @conversation.branef_attendances.open.sole.protocol
+    assert_equal [survey.id], @conversation.messages.input_csat.pluck(:id)
+  end
+
   def assert_named_closure(previous)
     jobs = ActiveJob::Base.queue_adapter.enqueued_jobs
     count = jobs.count { |job| job[:job] == JrcServiceDesk::BranefResolutionJob && job[:args] == [previous.id] }
