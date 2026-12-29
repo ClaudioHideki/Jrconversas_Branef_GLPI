@@ -58,4 +58,39 @@ module IntakeClosureReviewCases
     @conversation.update!(status: :open)
     assert_raises(ArgumentError) { review_closure(previous) }
   end
+
+  def test_public_agent_followup_after_resolution_preserves_survey_and_allows_reentry
+    previous = closed_human_attendance(assignee: @user)
+    survey = @conversation.messages.create!(account: @account, inbox: @inbox, message_type: :template, content_type: :input_csat)
+    agent_followup
+    assert JrcServiceDesk::Intake::ResolvedMenuReentry.available?(@conversation.reload, previous)
+
+    mirror('incoming', '5', metadata: { in_reply_to: survey.id })
+    assert @conversation.reload.resolved?
+    mirror('incoming', 'Olá')
+
+    assert_new_protocol_and_single_survey(previous, survey)
+  end
+
+  def test_private_agent_followup_still_invalidates_the_closure
+    previous = closed_human_attendance(assignee: @user)
+    reentry = JrcServiceDesk::Intake::ResolvedMenuReentry
+    agent_followup(private_note: true)
+    assert_equal false, reentry.available?(@conversation.reload, previous)
+    agent_followup
+    assert_equal false, reentry.available?(@conversation.reload, previous)
+  end
+
+  def agent_followup(private_note: false)
+    @conversation.messages.create!(account: @account, inbox: @inbox, message_type: :outgoing, sender: @user,
+                                   private: private_note, content: 'Orientação final')
+  end
+
+  def assert_new_protocol_and_single_survey(previous, survey)
+    assert @conversation.reload.pending?
+    assert_nil @conversation.assignee_id
+    assert_nil @conversation.team_id
+    assert_operator previous.protocol, :!=, @conversation.branef_attendances.open.sole.protocol
+    assert_equal [survey.id], @conversation.messages.input_csat.pluck(:id)
+  end
 end

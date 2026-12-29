@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 class JrcServiceDesk::Intake::ResolvedMenuReentry
-  CONTROL_FIELDS = %w[assignee_id team_id assignee_agent_bot_id jrc_effect_control_revision].freeze
+  REVISION = 'jrc_effect_control_revision'
+  CONTROL_FIELDS = ['assignee_id', 'team_id', 'assignee_agent_bot_id', REVISION].freeze
 
   def self.capture(conversation, attendance)
     return unless JrcServiceDesk::Intake::NativeEntryProtocol.selected?(conversation) || menu_selected?(conversation)
@@ -47,15 +48,16 @@ class JrcServiceDesk::Intake::ResolvedMenuReentry
     current = conversation.slice(*CONTROL_FIELDS)
     closed = attendance&.resolution&.fetch('closed_control', nil)
     return true if closed == current
-    return false unless closed
+    return false unless closed && closed.except(REVISION) == current.except(REVISION)
+    return false unless closed[REVISION].is_a?(Integer)
 
-    revision_key = 'jrc_effect_control_revision'
-    return false unless closed.except(revision_key) == current.except(revision_key)
-    return false unless closed[revision_key].is_a?(Integer)
+    delta = current.fetch(REVISION) - closed.fetch(REVISION)
+    delta.positive? && public_followups(conversation, attendance, closed, before_message_id) == delta
+  end
 
-    delta = current.fetch(revision_key) - closed.fetch(revision_key)
+  def self.public_followups(conversation, attendance, closed, before_message_id)
     agent_id = closed['assignee_id'] || attendance.account_user&.user_id
-    return false unless delta.positive? && agent_id
+    return 0 unless agent_id
 
     # The message trigger advances the revision once for each User's outbound message.
     # Require evidence for every advance and keep private replies and assignment changes fenced.
@@ -64,7 +66,7 @@ class JrcServiceDesk::Intake::ResolvedMenuReentry
     ).where('created_at > ?', attendance.closed_at)
     followups = followups.where('id > ?', attendance.last_message_id) if attendance.last_message_id
     followups = followups.where('id < ?', before_message_id) if before_message_id
-    followups.count == delta
+    followups.count
   end
-  private_class_method :closure_control_matches?
+  private_class_method :closure_control_matches?, :public_followups
 end
