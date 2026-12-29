@@ -102,6 +102,16 @@ module IntakeUraMenuReentryCases
     assert_equal [survey.id], @conversation.messages.input_csat.pluck(:id)
   end
 
+  def test_private_agent_followup_still_invalidates_the_closure
+    previous = closed_human_attendance(assignee: @user)
+    reentry = JrcServiceDesk::Intake::ResolvedMenuReentry
+    attributes = { account: @account, inbox: @inbox, message_type: :outgoing, sender: @user, content: 'Nota interna' }
+    @conversation.messages.create!(**attributes, private: true)
+    assert_equal false, reentry.available?(@conversation.reload, previous)
+    @conversation.messages.create!(**attributes, content: 'Orientação final')
+    assert_equal false, reentry.available?(@conversation.reload, previous)
+  end
+
   def assert_named_closure(previous)
     jobs = ActiveJob::Base.queue_adapter.enqueued_jobs
     count = jobs.count { |job| job[:job] == JrcServiceDesk::BranefResolutionJob && job[:args] == [previous.id] }

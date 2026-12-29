@@ -17,8 +17,7 @@ class JrcServiceDesk::Intake::ResolvedMenuReentry
     return false if attendance && !closed_cycle?(conversation, attendance)
     return false unless resolved_menu?(conversation)
 
-    control = attendance&.resolution&.fetch('closed_control', nil)
-    control == conversation.slice(*CONTROL_FIELDS) || JrcServiceDesk::Intake::MenuClosureReview.available?(conversation, attendance)
+    closure_control_matches?(conversation, attendance) || JrcServiceDesk::Intake::MenuClosureReview.available?(conversation, attendance)
   end
 
   def self.resolved_menu?(conversation)
@@ -37,10 +36,35 @@ class JrcServiceDesk::Intake::ResolvedMenuReentry
 
   def self.permitted?(conversation, attendance)
     previous = conversation.branef_attendances.where.not(closed_at: nil).where('id < ?', attendance.id).order(id: :desc).first
-    return true if previous && previous.resolution['closed_control'] == conversation.slice(*CONTROL_FIELDS)
+    return true if closure_control_matches?(conversation, previous, before_message_id: attendance.first_message_id)
     return true if JrcServiceDesk::Intake::MenuClosureReview.available?(conversation, previous)
     return false unless previous
 
     !previous.resolution['closed_control'] && conversation.assignee_id.nil? && conversation.team_id.nil?
   end
+
+  def self.closure_control_matches?(conversation, attendance, before_message_id: nil)
+    current = conversation.slice(*CONTROL_FIELDS)
+    closed = attendance&.resolution&.fetch('closed_control', nil)
+    return true if closed == current
+    return false unless closed
+
+    revision_key = 'jrc_effect_control_revision'
+    return false unless closed.except(revision_key) == current.except(revision_key)
+    return false unless closed[revision_key].is_a?(Integer)
+
+    delta = current.fetch(revision_key) - closed.fetch(revision_key)
+    agent_id = closed['assignee_id'] || attendance.account_user&.user_id
+    return false unless delta.positive? && agent_id
+
+    # The message trigger advances the revision once for each User's outbound message.
+    # Require evidence for every advance and keep private replies and assignment changes fenced.
+    followups = conversation.messages.outgoing.where(
+      account_id: conversation.account_id, inbox_id: conversation.inbox_id, private: false, sender_type: 'User', sender_id: agent_id
+    ).where('created_at > ?', attendance.closed_at)
+    followups = followups.where('id > ?', attendance.last_message_id) if attendance.last_message_id
+    followups = followups.where('id < ?', before_message_id) if before_message_id
+    followups.count == delta
+  end
+  private_class_method :closure_control_matches?
 end
